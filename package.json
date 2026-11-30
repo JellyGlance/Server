@@ -73,7 +73,7 @@
       "minimatch": "11.0.9"
     },
     "swagger-jsdoc": {
-      "glob": "14.0.6"
+      "glob": "14.0.7"
     }
   },
   "engines": {
