@@ -1033,8 +1033,9 @@ function playingTitle(session = {}) {
   return item.Name || session.NowPlayingItemName || "Playback";
 }
 
-async function buildNowPlayingWidgets() {
-  const sessions = await jellyfinApi.getSessions().catch(() => []);
+async function buildNowPlayingWidgets(options = {}) {
+  const all = await jellyfinApi.getSessions().catch(() => []);
+  const sessions = typeof options.filterSessions === "function" ? options.filterSessions(Array.isArray(all) ? all : []) : all;
   const playing = (Array.isArray(sessions) ? sessions : []).filter((session) => session?.NowPlayingItem);
   return widgetPayload({
     playing: playing.length,

@@ -61,6 +61,7 @@ const {
   getJellyfinStatus,
 } = require("../classes/command-center");
 const { canViewAllUsers } = require("../classes/stats-access");
+const { visibleSessions } = require("../classes/session-visibility");
 
 function canUseWidgetWrite(req) {
   if (req.apiKeyScope === "widgets-write" || req.apiKeyScope === "full") return true;
@@ -299,7 +300,9 @@ for (const [slug, builder, summary] of extraWidgetRoutes) {
       return res.status(403).send({ error: "This widget is only available to admins" });
     }
     try {
-      res.send(await builder());
+      // Now Playing names viewers, so it follows the same rules as the live sessions feed.
+      const options = slug === "nowplaying" ? { filterSessions: (sessions) => visibleSessions(req, sessions) } : undefined;
+      res.send(await builder(options));
     } catch (error) {
       console.error(`${summary} widget failed:`, error);
       res.status(503).send({ error: `Unable to load ${slug} widget` });

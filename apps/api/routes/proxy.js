@@ -1,4 +1,5 @@
 const express = require("express");
+const { visibleSessions } = require("../classes/session-visibility");
 const { mediaServerAuthHeaders, chooseServerType, withServerType } = require("../classes/server-type");
 
 const { axios } = require("../classes/axios");
@@ -322,7 +323,7 @@ router.get("/Plugins/Images/", async (req, res) => {
 
 router.get("/getSessions", async (req, res) => {
   try {
-    const sessions = await API.getSessions();
+    const sessions = visibleSessions(req, await API.getSessions());
     res.send(await attachSonarrSessionRatings(sessions));
   } catch (error) {
     res.status(503);
