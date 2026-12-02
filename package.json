@@ -73,9 +73,6 @@
     "deepmerge": "4.3.1",
     "@eslint/config-array": {
       "minimatch": "11.0.9"
-    },
-    "swagger-jsdoc": {
-      "glob": "14.0.7"
     }
   },
   "engines": {
