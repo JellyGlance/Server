@@ -936,7 +936,7 @@ function installShutdownHandlers(server) {
     const server = http.createServer(app);
     server.requestTimeout = 0;
     server.headersTimeout = 0;
-    setupWebSocketServer(server, BASE_NAME);
+    setupWebSocketServer(server, BASE_NAME, { resolveAccess: resolveTokenAccess });
     installShutdownHandlers(server);
     server.listen(PORT, LISTEN_IP, async () => {
       console.log(`[JellyGlance] Server listening on http://${LISTEN_IP}:${PORT}`);
