@@ -60,3 +60,43 @@ export function groupArrApps(apps = []) {
   if (strays.length) groups[0].apps = [...groups[0].apps, ...strays];
   return groups.filter((group) => group.apps.length > 0);
 }
+
+// What the credentials of an app look like on its row:
+// "optional" the app does not need a key, "saved" a key is on the server (or the app answers),
+// "missing" the app is filled in but nothing usable is saved, so it cannot connect until re-entered
+// (for example when a stored key can no longer be decrypted).
+export function credentialState(app, { secretOptional = false } = {}) {
+  if (secretOptional) return "optional";
+  if (String(app?.values?.secret || "").trim() || isLiveConnected(app)) return "saved";
+  return String(app?.values?.url || "").trim() ? "missing" : "saved";
+}
+
+// Recent checks for one app, newest first. Percent healthy, latest result and, when the
+// latest check failed, since when it has been failing.
+export function healthSummary(entries = []) {
+  const list = Array.isArray(entries) ? entries : [];
+  if (!list.length) return { total: 0, percent: null, latest: null, failingSince: null };
+  const ok = list.filter((entry) => entry?.ok).length;
+  let failingSince = null;
+  if (!list[0]?.ok) {
+    for (const entry of list) {
+      if (entry?.ok) break;
+      failingSince = entry?.checkedAt || failingSince;
+    }
+  }
+  return { total: list.length, percent: Math.round((ok / list.length) * 100), latest: list[0], failingSince };
+}
+
+// Oldest to newest, capped, for the small uptime strip.
+export function healthTimeline(entries = [], limit = 24) {
+  return [...(Array.isArray(entries) ? entries : [])]
+    .sort((a, b) => new Date(a?.checkedAt || 0) - new Date(b?.checkedAt || 0))
+    .slice(-limit);
+}
+
+// Configured apps first, "not configured" ones after them. Order is otherwise kept.
+export function configuredFirst(apps = []) {
+  const set = apps.filter((app) => integrationState(app) !== "unset");
+  const unset = apps.filter((app) => integrationState(app) === "unset");
+  return [...set, ...unset];
+}

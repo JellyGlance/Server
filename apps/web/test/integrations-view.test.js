@@ -1,7 +1,18 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { displayUrl, groupArrApps, integrationState, isLiveConnected, summarizeStates, urlStatus } from "../src/lib/integrations-view.js";
+import {
+  configuredFirst,
+  credentialState,
+  displayUrl,
+  groupArrApps,
+  healthSummary,
+  healthTimeline,
+  integrationState,
+  isLiveConnected,
+  summarizeStates,
+  urlStatus,
+} from "../src/lib/integrations-view.js";
 
 describe("integration state", () => {
   test("connected wins over everything else", () => {
@@ -67,5 +78,57 @@ describe("groupArrApps", () => {
     const groups = groupArrApps([app("whisparr", "w"), app("prowlarr", "p")]);
     assert.deepEqual(groups.map((group) => group.id), ["library", "indexers"]);
     assert.equal(groups[0].apps[0].instanceId, "w");
+  });
+});
+
+describe("credentialState", () => {
+  test("optional keys are never missing", () => {
+    assert.equal(credentialState({ values: { url: "http://a" } }, { secretOptional: true }), "optional");
+  });
+
+  test("a saved key, or an app that answers, counts as saved", () => {
+    assert.equal(credentialState({ values: { url: "http://a", secret: "x" } }), "saved");
+    assert.equal(credentialState({ connected: true, values: { url: "http://a", secret: "" } }), "saved");
+  });
+
+  test("filled in with nothing usable saved is missing", () => {
+    assert.equal(credentialState({ values: { url: "http://a", secret: "" } }), "missing");
+    assert.equal(credentialState({ messageType: "error", message: "Connected to x", values: { url: "http://a" } }), "missing");
+  });
+
+  test("an app that is not set up has nothing to flag", () => {
+    assert.equal(credentialState({ values: {} }), "saved");
+  });
+});
+
+describe("health helpers", () => {
+  const entry = (ok, at) => ({ ok, checkedAt: at });
+
+  test("healthSummary with no checks", () => {
+    assert.deepEqual(healthSummary([]), { total: 0, percent: null, latest: null, failingSince: null });
+    assert.equal(healthSummary(undefined).total, 0);
+  });
+
+  test("healthSummary percent and failing streak (newest first)", () => {
+    const entries = [entry(false, "2026-12-02T10:00:00Z"), entry(false, "2026-12-02T09:00:00Z"), entry(true, "2026-12-02T08:00:00Z"), entry(true, "2026-12-02T07:00:00Z")];
+    const summary = healthSummary(entries);
+    assert.equal(summary.percent, 50);
+    assert.equal(summary.total, 4);
+    assert.equal(summary.failingSince, "2026-12-02T09:00:00Z");
+    assert.equal(healthSummary([entry(true, "2026-12-02T10:00:00Z")]).failingSince, null);
+  });
+
+  test("healthTimeline is oldest first and capped", () => {
+    const entries = Array.from({ length: 30 }, (_, index) => entry(true, `2026-12-01T${String(index % 24).padStart(2, "0")}:00:00Z`));
+    const line = healthTimeline(entries, 24);
+    assert.equal(line.length, 24);
+    assert.ok(new Date(line[0].checkedAt) <= new Date(line[23].checkedAt));
+  });
+});
+
+describe("configuredFirst", () => {
+  test("moves apps that are not set up to the end, keeping order otherwise", () => {
+    const apps = [{ id: "a" }, { id: "b", connected: true }, { id: "c", values: { url: "http://c" } }, { id: "d" }];
+    assert.deepEqual(configuredFirst(apps).map((app) => app.id), ["b", "c", "a", "d"]);
   });
 });

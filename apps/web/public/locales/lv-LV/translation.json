@@ -1544,7 +1544,6 @@
       "EDIT": "Edit",
       "SET_UP": "Set up",
       "TEST": "Test connection",
-      "TESTING": "Testing…",
       "SAVE": "Save",
       "DONE": "Done",
       "REMOVE": "Remove",
@@ -1558,18 +1557,19 @@
       "IMPORT": "Import",
       "REVEAL": "Reveal secret",
       "HIDE": "Hide secret",
-      "COPY": "Copy secret"
+      "COPY": "Copy secret",
+      "TEST_SHORT": "Test"
     },
     "CARD": {
       "REMOVE_QUESTION": "Remove {{name}}?",
       "REMOVE_HINT": "This deletes its saved settings from JellyGlance. The app itself is not touched.",
-      "UNSET_BODY": "Not set up yet. Add the URL and {{field}} to connect {{name}}.",
       "SUMMARY_URL": "Address",
-      "SUMMARY_KEY": "Credentials",
-      "KEY_SAVED": "Saved on the server",
-      "KEY_MISSING": "Not saved",
+      "KEY_SAVED": "Key saved",
       "KEY_OPTIONAL": "Not needed",
-      "INSTANCE_OF": "{{app}} instance"
+      "INSTANCE_OF": "{{app}} instance",
+      "KEY_NEEDED": "Key needed",
+      "KEY_NEEDED_HELP": "No usable key is saved. Enter it to connect.",
+      "UNSET_SHORT": "Not configured"
     },
     "FIELDS": {
       "NAME": "Name",
@@ -1618,10 +1618,6 @@
       "METADATA": {
         "TITLE": "Metadata",
         "DESCRIPTION": "Online services JellyGlance looks titles up in."
-      },
-      "HEALTH": {
-        "TITLE": "Health History",
-        "DESCRIPTION": "Recent integration checks."
       }
     },
     "ADD": {
@@ -1630,9 +1626,21 @@
     },
     "EMPTY": {
       "DOWNLOADS_TITLE": "No download clients yet",
-      "DOWNLOADS_BODY": "Pick a client type above and choose Add client. You can add the same one more than once.",
-      "HEALTH_TITLE": "Nothing to check yet",
-      "HEALTH_BODY": "Connect an integration and its health checks will show up here."
+      "DOWNLOADS_BODY": "Pick a client type above and choose Add client. You can add the same one more than once."
+    },
+    "COLUMNS": {
+      "APP": "App",
+      "ADDRESS": "Address",
+      "STATUS": "Status",
+      "HEALTH": "Health"
+    },
+    "HEALTH": {
+      "NONE": "No checks yet",
+      "OK": "Healthy",
+      "FAILED": "Failed",
+      "STRIP": "{{percent}}% healthy over the last {{count}} checks",
+      "SUMMARY": "{{percent}}% · checked {{date}}",
+      "FAILING_SINCE": "Failing since {{date}}"
     }
   }
 }

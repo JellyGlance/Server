@@ -8,7 +8,6 @@ import EditLineIcon from "remixicon-react/EditLineIcon";
 import ErrorWarningFillIcon from "remixicon-react/ErrorWarningFillIcon";
 import ClipboardLineIcon from "remixicon-react/ClipboardLineIcon";
 import DownloadCloud2FillIcon from "remixicon-react/DownloadCloud2FillIcon";
-import ErrorWarningLineIcon from "remixicon-react/ErrorWarningLineIcon";
 import EyeFillIcon from "remixicon-react/EyeFillIcon";
 import EyeOffFillIcon from "remixicon-react/EyeOffFillIcon";
 import HeartPulseLineIcon from "remixicon-react/HeartPulseLineIcon";
@@ -26,7 +25,18 @@ import "./css/integrations-redesign.css";
 import { selfhstIconUrl } from "../lib/selfhst-icons";
 import { lookAssets, resolveLook } from "../lib/blobbo-looks";
 import { getPrefs } from "../lib/blobbo-prefs";
-import { displayUrl, groupArrApps, integrationState, isLiveConnected, summarizeStates, urlStatus } from "../lib/integrations-view";
+import {
+  configuredFirst,
+  credentialState,
+  displayUrl,
+  groupArrApps,
+  healthSummary,
+  healthTimeline,
+  integrationState,
+  isLiveConnected,
+  summarizeStates,
+  urlStatus,
+} from "../lib/integrations-view";
 import BlobboLook from "./components/general/BlobboLook";
 
 const iconUrl = (slug) => {
@@ -312,35 +322,6 @@ function formatHealthDate(value) {
   }, { fallback: "Never" });
 }
 
-function summarizeHealth(entries = []) {
-  if (!entries.length) {
-    return { successRate: "No checks", failingSince: null };
-  }
-
-  const successCount = entries.filter((entry) => entry.ok).length;
-  const successRate = `${Math.round((successCount / entries.length) * 100)}% healthy`;
-  if (entries[0]?.ok) {
-    return { successRate, failingSince: null };
-  }
-
-  const failureStreak = [];
-  for (const entry of entries) {
-    if (entry.ok) break;
-    failureStreak.push(entry);
-  }
-
-  return {
-    successRate,
-    failingSince: failureStreak[failureStreak.length - 1]?.checkedAt || entries[0]?.checkedAt,
-  };
-}
-
-function buildHealthTimeline(entries = []) {
-  return [...entries]
-    .sort((first, second) => new Date(first.checkedAt || 0) - new Date(second.checkedAt || 0))
-    .slice(-24);
-}
-
 // Shows where Cleanuparr should send notifications (its Gotify provider) and the token it must use.
 function CleanuparrReceiver({ onCopySecret }) {
   const [receiver, setReceiver] = useState(null);
@@ -401,12 +382,39 @@ function CleanuparrReceiver({ onCopySecret }) {
 }
 
 function StatusPill({ state, label }) {
-  const Icon = state === "connected" ? CheckboxCircleFillIcon : state === "attention" ? ErrorWarningFillIcon : null;
+  const Icon = state === "connected" ? CheckboxCircleFillIcon : state === "attention" || state === "error" ? ErrorWarningFillIcon : null;
   return (
     <span className={`jg-int-pill is-${state}`}>
-      {Icon ? <Icon size={14} aria-hidden="true" /> : <span className="jg-int-pill-dot" aria-hidden="true" />}
+      {Icon ? <Icon size={13} aria-hidden="true" /> : <span className="jg-int-pill-dot" aria-hidden="true" />}
       <span>{label}</span>
     </span>
+  );
+}
+
+// Last check, percent healthy and a small uptime strip, from the Health History of one app.
+function HealthCell({ entries }) {
+  const { t } = useTranslation();
+  const summary = healthSummary(entries);
+  if (!summary.total) return <span className="jg-int-muted">{t("INTEGRATIONS_PAGE.HEALTH.NONE")}</span>;
+  const strip = healthTimeline(entries);
+  const latestOk = Boolean(summary.latest?.ok);
+  return (
+    <div className="jg-int-health-cell">
+      <span
+        className="jg-int-spark"
+        role="img"
+        aria-label={t("INTEGRATIONS_PAGE.HEALTH.STRIP", { percent: summary.percent, count: summary.total })}
+      >
+        {strip.map((entry, index) => (
+          <i key={`${entry.checkedAt || index}-${index}`} className={entry.ok ? "is-ok" : "is-error"} title={`${formatHealthDate(entry.checkedAt)} · ${entry.ok ? t("INTEGRATIONS_PAGE.HEALTH.OK") : t("INTEGRATIONS_PAGE.HEALTH.FAILED")}`} />
+        ))}
+      </span>
+      <small className={latestOk ? "" : "is-error"}>
+        {summary.failingSince
+          ? t("INTEGRATIONS_PAGE.HEALTH.FAILING_SINCE", { date: formatHealthDate(summary.failingSince) })
+          : t("INTEGRATIONS_PAGE.HEALTH.SUMMARY", { percent: summary.percent, date: formatHealthDate(summary.latest?.checkedAt) })}
+      </small>
+    </div>
   );
 }
 
@@ -439,7 +447,7 @@ function SectionHead({ title, description, aside = null, level = 2 }) {
   );
 }
 
-function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopySecret, removable = false, collapsible = false, startOpen = false }) {
+function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopySecret, removable = false, collapsible = false, startOpen = false, healthEntries = [], diagnostic = null }) {
   const { t } = useTranslation();
   const uid = useId();
   const urlInputRef = useRef(null);
@@ -585,13 +593,19 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
           ? t("INTEGRATIONS_PAGE.STATUS.ERROR")
           : t("INTEGRATIONS_PAGE.STATUS.NOT_CONNECTED")
         : t("INTEGRATIONS_PAGE.STATUS.UNSET");
+  const pillState = state === "attention" && app.messageType === "error" ? "error" : state;
   const credentialField = usesUserPass || usesPasswordOnly ? t("INTEGRATIONS_PAGE.FIELDS.PASSWORD") : secretLabel;
+  const keyState = credentialState(app, { secretOptional });
+  const keyMissing = keyState === "missing";
   const editing = open;
-  const messageId = `${uid}-message`;
   const urlId = `${uid}-url`;
   const urlHelpId = `${uid}-url-help`;
   const secretId = `${uid}-secret`;
   const secretHelpId = `${uid}-secret-help`;
+  const panelId = `${uid}-panel`;
+  const resultText = app.message || diagnostic?.message || "";
+  const resultIsError = app.message ? app.messageType === "error" : diagnostic ? !diagnostic.ok : false;
+  const canTest = urlState === "valid";
 
   function startEditing() {
     focusOnOpen.current = true;
@@ -604,143 +618,101 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
   }
 
   return (
-    <article
-      className={`integration-card jg-int-card is-${state}${editing ? " is-editing" : ""}`}
-      style={{ "--integration-accent": app.accent || "var(--primary-light-color)" }}
-      aria-label={displayName}
-    >
-      <header className="jg-int-card-head">
+    <li className={`jg-int-row is-${state}${editing ? " is-editing" : ""}`} data-app={arrKind(app)}>
+      <div className="jg-int-row-main">
         <span className="jg-int-logo">
           <AppIcon app={app} />
         </span>
-        <div className="jg-int-card-title">
-          <h3>{displayName}</h3>
-          <p>
+        <div className="jg-int-name">
+          <strong title={displayName}>{displayName}</strong>
+          <span>
             {subtitle}
             {showKindChip ? <span className="jg-int-chip">{t("INTEGRATIONS_PAGE.CARD.INSTANCE_OF", { app: app.name })}</span> : null}
-          </p>
+          </span>
         </div>
-        <StatusPill state={state} label={stateLabel} />
-      </header>
-
-      {editing ? (
-        <form className="jg-int-form" onSubmit={submit} noValidate>
-          {type === "automation" ? (
-            <div className="jg-int-field">
-              <label htmlFor={`${uid}-name`}>{t("INTEGRATIONS_PAGE.FIELDS.NAME")}</label>
-              <input
-                id={`${uid}-name`}
-                value={values.label || ""}
-                onChange={(event) => onChange(app.instanceId, "label", event.target.value)}
-                placeholder={app.name}
-                aria-describedby={`${uid}-name-help`}
-              />
-              <small id={`${uid}-name-help`}>{t("INTEGRATIONS_PAGE.FIELDS.HELP_NAME")}</small>
-            </div>
-          ) : null}
-          <div className="jg-int-field">
-            <label htmlFor={urlId}>{t("INTEGRATIONS_PAGE.FIELDS.URL")}</label>
-            <input
-              id={urlId}
-              ref={urlInputRef}
-              value={values.url || ""}
-              onChange={(event) => onChange(app.instanceId, "url", event.target.value)}
-              placeholder={`https://${app.name.toLowerCase().replaceAll(" ", "-")}.local`}
-              inputMode="url"
-              autoCapitalize="off"
-              spellCheck={false}
-              aria-invalid={urlProblem}
-              aria-describedby={urlHelpId}
-            />
-            <small id={urlHelpId} className={urlProblem ? "is-error" : ""}>
-              {urlProblem ? t("INTEGRATIONS_PAGE.FIELDS.ERROR_URL") : t("INTEGRATIONS_PAGE.FIELDS.HELP_URL")}
+        <div className="jg-int-addr">
+          {state === "unset" ? (
+            <span className="jg-int-muted">{t("INTEGRATIONS_PAGE.CARD.UNSET_SHORT")}</span>
+          ) : (
+            <>
+              <span className="jg-int-sr">{t("INTEGRATIONS_PAGE.CARD.SUMMARY_URL")}: </span>
+              <span title={values.url}>{displayUrl(values.url)}</span>
+              <small className={keyMissing ? "is-warn" : ""}>
+                {keyMissing
+                  ? t("INTEGRATIONS_PAGE.CARD.KEY_NEEDED")
+                  : keyState === "optional"
+                    ? t("INTEGRATIONS_PAGE.CARD.KEY_OPTIONAL")
+                    : t("INTEGRATIONS_PAGE.CARD.KEY_SAVED")}
+              </small>
+            </>
+          )}
+        </div>
+        <div className="jg-int-status">
+          <StatusPill state={pillState} label={stateLabel} />
+          {resultText && state !== "unset" ? (
+            <small className={resultIsError ? "is-error" : ""} title={resultText} role={app.messageType === "error" ? "alert" : "status"}>
+              {resultText}
             </small>
-          </div>
-          {usesUserPass ? (
-            <div className="jg-int-field">
-              <label htmlFor={`${uid}-username`}>{t("INTEGRATIONS_PAGE.FIELDS.USERNAME")}</label>
-              <input
-                id={`${uid}-username`}
-                value={values.username || ""}
-                onChange={(event) => onChange(app.instanceId, "username", event.target.value)}
-                placeholder={`${app.name} username`}
-                autoComplete="username"
-                spellCheck={false}
-              />
-            </div>
+          ) : keyMissing ? (
+            <small className="is-warn">{t("INTEGRATIONS_PAGE.CARD.KEY_NEEDED_HELP")}</small>
           ) : null}
-          <div className="jg-int-field">
-            <label htmlFor={secretId}>
-              {secretOptional && !(usesUserPass || usesPasswordOnly)
-                ? t("INTEGRATIONS_PAGE.FIELDS.OPTIONAL", { label: secretLabel })
-                : credentialField}
-            </label>
-            <span className="jg-int-secret">
-              <input
-                id={secretId}
-                value={values.secret || ""}
-                onChange={(event) => onChange(app.instanceId, "secret", event.target.value)}
-                placeholder={secretPlaceholder}
-                type={showSecret ? "text" : "password"}
-                autoComplete={usesUserPass || usesPasswordOnly ? "current-password" : "off"}
-                spellCheck={false}
-                aria-describedby={secretHelpId}
-              />
+        </div>
+        <div className="jg-int-health">
+          {state === "unset" ? null : <HealthCell entries={healthEntries} />}
+        </div>
+        <div className="jg-int-row-actions">
+          {state === "unset" ? (
+            <button
+              type="button"
+              className="jg-int-btn is-primary"
+              onClick={startEditing}
+              aria-expanded={editing}
+              aria-controls={panelId}
+              aria-label={`${t("INTEGRATIONS_PAGE.ACTIONS.SET_UP")} ${displayName}`}
+            >
+              <AddLineIcon size={15} aria-hidden="true" />
+              <span>{t("INTEGRATIONS_PAGE.ACTIONS.SET_UP")}</span>
+            </button>
+          ) : (
+            <>
               <button
                 type="button"
-                title={showSecret ? t("INTEGRATIONS_PAGE.ACTIONS.HIDE") : t("INTEGRATIONS_PAGE.ACTIONS.REVEAL")}
-                aria-label={showSecret ? t("INTEGRATIONS_PAGE.ACTIONS.HIDE") : t("INTEGRATIONS_PAGE.ACTIONS.REVEAL")}
-                aria-pressed={showSecret}
-                onClick={() => setShowSecret(!showSecret)}
+                className="jg-int-btn"
+                onClick={() => onTest(app.instanceId)}
+                disabled={!canTest}
+                title={t("INTEGRATIONS_PAGE.ACTIONS.TEST")}
+                aria-label={`${t("INTEGRATIONS_PAGE.ACTIONS.TEST")} ${displayName}`}
               >
-                {showSecret ? <EyeOffFillIcon size={17} /> : <EyeFillIcon size={17} />}
+                <PulseLineIcon size={15} aria-hidden="true" />
+                <span>{t("INTEGRATIONS_PAGE.ACTIONS.TEST_SHORT")}</span>
               </button>
               <button
                 type="button"
-                title={t("INTEGRATIONS_PAGE.ACTIONS.COPY")}
-                aria-label={t("INTEGRATIONS_PAGE.ACTIONS.COPY")}
-                onClick={() => onCopySecret(values.secret || "")}
-                disabled={!values.secret}
+                className="jg-int-btn"
+                onClick={editing ? () => setOpen(false) : startEditing}
+                aria-expanded={editing}
+                aria-controls={panelId}
+                title={t("INTEGRATIONS_PAGE.ACTIONS.EDIT")}
+                aria-label={`${t("INTEGRATIONS_PAGE.ACTIONS.EDIT")} ${displayName}`}
               >
-                <ClipboardLineIcon size={17} />
+                <EditLineIcon size={15} aria-hidden="true" />
+                <span>{t("INTEGRATIONS_PAGE.ACTIONS.EDIT")}</span>
               </button>
-            </span>
-            <small id={secretHelpId}>
-              {authHint || (hasStoredSecret && !values.secret ? t("INTEGRATIONS_PAGE.FIELDS.HELP_SECRET_SAVED") : t("INTEGRATIONS_PAGE.FIELDS.HELP_SECRET"))}
-            </small>
-          </div>
-          {isCleanuparr ? (
-            <small className="jg-int-note">Uses the stats API (/api/v2/stats). Include Cleanuparr&apos;s BASE_PATH in the URL if you set one.</small>
-          ) : null}
-          {isCleanuparr ? <CleanuparrReceiver onCopySecret={onCopySecret} /> : null}
-        </form>
-      ) : state === "unset" ? (
-        <p className="jg-int-unset">{t("INTEGRATIONS_PAGE.CARD.UNSET_BODY", { name: app.name, field: credentialField.toLowerCase() })}</p>
-      ) : (
-        <dl className="jg-int-summary">
-          <div>
-            <dt>{t("INTEGRATIONS_PAGE.CARD.SUMMARY_URL")}</dt>
-            <dd title={values.url}>{displayUrl(values.url)}</dd>
-          </div>
-          <div>
-            <dt>{t("INTEGRATIONS_PAGE.CARD.SUMMARY_KEY")}</dt>
-            <dd>
-              {hasStoredSecret
-                ? t("INTEGRATIONS_PAGE.CARD.KEY_SAVED")
-                : secretOptional
-                  ? t("INTEGRATIONS_PAGE.CARD.KEY_OPTIONAL")
-                  : t("INTEGRATIONS_PAGE.CARD.KEY_MISSING")}
-            </dd>
-          </div>
-        </dl>
-      )}
-
-      {app.message ? (
-        <p id={messageId} className={`jg-int-message${app.messageType === "error" ? " is-error" : ""}`} role={app.messageType === "error" ? "alert" : "status"}>
-          {app.messageType === "error" ? <ErrorWarningFillIcon size={15} aria-hidden="true" /> : <CheckboxCircleFillIcon size={15} aria-hidden="true" />}
-          <span>{app.message}</span>
-        </p>
-      ) : null}
+              {removable ? (
+                <button
+                  type="button"
+                  className="jg-int-btn is-icon is-danger"
+                  onClick={() => setConfirmingRemove(true)}
+                  title={t("INTEGRATIONS_PAGE.ACTIONS.REMOVE")}
+                  aria-label={`${t("INTEGRATIONS_PAGE.ACTIONS.REMOVE")} ${displayName}`}
+                >
+                  <DeleteBinLineIcon size={15} aria-hidden="true" />
+                </button>
+              ) : null}
+            </>
+          )}
+        </div>
+      </div>
 
       {confirmingRemove ? (
         <div className="jg-int-confirm" role="alertdialog" aria-label={t("INTEGRATIONS_PAGE.CARD.REMOVE_QUESTION", { name: displayName })}>
@@ -752,58 +724,131 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
             <button type="button" className="jg-int-btn" autoFocus onClick={() => setConfirmingRemove(false)}>
               {t("INTEGRATIONS_PAGE.ACTIONS.CANCEL")}
             </button>
-            <button type="button" className="jg-int-btn is-danger" onClick={() => onRemove(app.instanceId)}>
+            <button type="button" className="jg-int-btn is-danger-solid" onClick={() => onRemove(app.instanceId)}>
               {t("INTEGRATIONS_PAGE.ACTIONS.CONFIRM_REMOVE")}
             </button>
           </div>
         </div>
-      ) : (
-        <div className="jg-int-actions">
-          {editing ? (
-            <>
-              <button type="button" className="jg-int-btn is-primary" onClick={() => onSave(app.instanceId)}>
-                {t("INTEGRATIONS_PAGE.ACTIONS.SAVE")}
-              </button>
-              <button type="button" className="jg-int-btn" onClick={() => onTest(app.instanceId)}>
-                {t("INTEGRATIONS_PAGE.ACTIONS.TEST")}
-              </button>
-              {isSetUp ? (
-                <button type="button" className="jg-int-btn is-quiet" onClick={() => setOpen(false)}>
-                  {t("INTEGRATIONS_PAGE.ACTIONS.DONE")}
+      ) : null}
+
+      {editing ? (
+        <form id={panelId} className="jg-int-panel" onSubmit={submit} noValidate>
+          <div className="jg-int-panel-fields">
+            {type === "automation" ? (
+              <div className="jg-int-field">
+                <label htmlFor={`${uid}-name`}>{t("INTEGRATIONS_PAGE.FIELDS.NAME")}</label>
+                <input
+                  id={`${uid}-name`}
+                  value={values.label || ""}
+                  onChange={(event) => onChange(app.instanceId, "label", event.target.value)}
+                  placeholder={app.name}
+                  aria-describedby={`${uid}-name-help`}
+                />
+                <small id={`${uid}-name-help`}>{t("INTEGRATIONS_PAGE.FIELDS.HELP_NAME")}</small>
+              </div>
+            ) : null}
+            <div className="jg-int-field jg-int-field-wide">
+              <label htmlFor={urlId}>{t("INTEGRATIONS_PAGE.FIELDS.URL")}</label>
+              <input
+                id={urlId}
+                ref={urlInputRef}
+                value={values.url || ""}
+                onChange={(event) => onChange(app.instanceId, "url", event.target.value)}
+                placeholder={`https://${app.name.toLowerCase().replaceAll(" ", "-")}.local`}
+                inputMode="url"
+                autoCapitalize="off"
+                spellCheck={false}
+                aria-invalid={urlProblem}
+                aria-describedby={urlHelpId}
+              />
+              <small id={urlHelpId} className={urlProblem ? "is-error" : ""}>
+                {urlProblem ? t("INTEGRATIONS_PAGE.FIELDS.ERROR_URL") : t("INTEGRATIONS_PAGE.FIELDS.HELP_URL")}
+              </small>
+            </div>
+            {usesUserPass ? (
+              <div className="jg-int-field">
+                <label htmlFor={`${uid}-username`}>{t("INTEGRATIONS_PAGE.FIELDS.USERNAME")}</label>
+                <input
+                  id={`${uid}-username`}
+                  value={values.username || ""}
+                  onChange={(event) => onChange(app.instanceId, "username", event.target.value)}
+                  placeholder={`${app.name} username`}
+                  autoComplete="username"
+                  spellCheck={false}
+                />
+              </div>
+            ) : null}
+            <div className="jg-int-field">
+              <label htmlFor={secretId}>
+                {secretOptional && !(usesUserPass || usesPasswordOnly)
+                  ? t("INTEGRATIONS_PAGE.FIELDS.OPTIONAL", { label: secretLabel })
+                  : credentialField}
+              </label>
+              <span className="jg-int-secret">
+                <input
+                  id={secretId}
+                  value={values.secret || ""}
+                  onChange={(event) => onChange(app.instanceId, "secret", event.target.value)}
+                  placeholder={secretPlaceholder}
+                  type={showSecret ? "text" : "password"}
+                  autoComplete={usesUserPass || usesPasswordOnly ? "current-password" : "off"}
+                  spellCheck={false}
+                  aria-describedby={secretHelpId}
+                />
+                <button
+                  type="button"
+                  title={showSecret ? t("INTEGRATIONS_PAGE.ACTIONS.HIDE") : t("INTEGRATIONS_PAGE.ACTIONS.REVEAL")}
+                  aria-label={showSecret ? t("INTEGRATIONS_PAGE.ACTIONS.HIDE") : t("INTEGRATIONS_PAGE.ACTIONS.REVEAL")}
+                  aria-pressed={showSecret}
+                  onClick={() => setShowSecret(!showSecret)}
+                >
+                  {showSecret ? <EyeOffFillIcon size={16} /> : <EyeFillIcon size={16} />}
                 </button>
-              ) : null}
-            </>
-          ) : state === "unset" ? (
-            <button type="button" className="jg-int-btn is-primary" onClick={startEditing} aria-label={`${t("INTEGRATIONS_PAGE.ACTIONS.SET_UP")} ${displayName}`}>
-              <AddLineIcon size={16} aria-hidden="true" />
-              {t("INTEGRATIONS_PAGE.ACTIONS.SET_UP")}
-            </button>
-          ) : (
-            <>
-              <button type="button" className="jg-int-btn" onClick={startEditing} aria-label={`${t("INTEGRATIONS_PAGE.ACTIONS.EDIT")} ${displayName}`}>
-                <EditLineIcon size={16} aria-hidden="true" />
-                {t("INTEGRATIONS_PAGE.ACTIONS.EDIT")}
-              </button>
-              <button type="button" className="jg-int-btn" onClick={() => onTest(app.instanceId)} aria-label={`${t("INTEGRATIONS_PAGE.ACTIONS.TEST")} ${displayName}`}>
-                <PulseLineIcon size={16} aria-hidden="true" />
-                {t("INTEGRATIONS_PAGE.ACTIONS.TEST")}
-              </button>
-            </>
-          )}
-          {removable ? (
-            <button
-              type="button"
-              className="jg-int-btn is-danger is-quiet jg-int-actions-end"
-              onClick={() => setConfirmingRemove(true)}
-              aria-label={`${t("INTEGRATIONS_PAGE.ACTIONS.REMOVE")} ${displayName}`}
-            >
-              <DeleteBinLineIcon size={16} aria-hidden="true" />
-              {t("INTEGRATIONS_PAGE.ACTIONS.REMOVE")}
-            </button>
+                <button
+                  type="button"
+                  title={t("INTEGRATIONS_PAGE.ACTIONS.COPY")}
+                  aria-label={t("INTEGRATIONS_PAGE.ACTIONS.COPY")}
+                  onClick={() => onCopySecret(values.secret || "")}
+                  disabled={!values.secret}
+                >
+                  <ClipboardLineIcon size={16} />
+                </button>
+              </span>
+              <small id={secretHelpId} className={keyMissing ? "is-warn" : ""}>
+                {authHint ||
+                  (keyMissing
+                    ? t("INTEGRATIONS_PAGE.CARD.KEY_NEEDED_HELP")
+                    : hasStoredSecret && !values.secret
+                      ? t("INTEGRATIONS_PAGE.FIELDS.HELP_SECRET_SAVED")
+                      : t("INTEGRATIONS_PAGE.FIELDS.HELP_SECRET"))}
+              </small>
+            </div>
+          </div>
+          {isCleanuparr ? (
+            <small className="jg-int-note">Uses the stats API (/api/v2/stats). Include Cleanuparr&apos;s BASE_PATH in the URL if you set one.</small>
           ) : null}
-        </div>
-      )}
-    </article>
+          {isCleanuparr ? <CleanuparrReceiver onCopySecret={onCopySecret} /> : null}
+          <div className="jg-int-actions">
+            <button type="submit" className="jg-int-btn is-primary">
+              {t("INTEGRATIONS_PAGE.ACTIONS.SAVE")}
+            </button>
+            <button type="button" className="jg-int-btn" onClick={() => onTest(app.instanceId)} disabled={!canTest}>
+              <PulseLineIcon size={15} aria-hidden="true" />
+              {t("INTEGRATIONS_PAGE.ACTIONS.TEST")}
+            </button>
+            <button type="button" className="jg-int-btn is-quiet" onClick={() => setOpen(false)}>
+              {isSetUp ? t("INTEGRATIONS_PAGE.ACTIONS.DONE") : t("INTEGRATIONS_PAGE.ACTIONS.CANCEL")}
+            </button>
+            {removable ? (
+              <button type="button" className="jg-int-btn is-danger is-quiet jg-int-actions-end" onClick={() => setConfirmingRemove(true)}>
+                <DeleteBinLineIcon size={15} aria-hidden="true" />
+                {t("INTEGRATIONS_PAGE.ACTIONS.REMOVE")}
+              </button>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
+    </li>
   );
 }
 
@@ -1056,7 +1101,6 @@ export default function Integrations({
   const sickChillApps = useMemo(() => automationOnlyApps.filter((app) => String(app.name).toLowerCase() === "sickchill"), [automationOnlyApps]);
   const primaryAutomationApps = useMemo(() => automationOnlyApps.filter((app) => String(app.name).toLowerCase() !== "sickchill"), [automationOnlyApps]);
   const seerrApps = useMemo(() => arrApps.filter(isSeerrApp), [arrApps]);
-  const enabledIntegrations = useMemo(() => [...arrApps, ...clients, ...thirdParty].filter((item) => item.connected), [arrApps, clients, thirdParty]);
   const firstRunConfiguredIntegrations = useMemo(
     () =>
       [...arrApps, ...clients, ...thirdParty].filter((item) => {
@@ -1108,15 +1152,6 @@ export default function Integrations({
       return next;
     });
   }
-  const latestHealthById = useMemo(() => {
-    const lookup = new Map();
-    healthHistory.forEach((entry) => {
-      if (entry.instanceId && !lookup.has(entry.instanceId)) {
-        lookup.set(entry.instanceId, entry);
-      }
-    });
-    return lookup;
-  }, [healthHistory]);
 
   useEffect(() => {
     const normalized = normalizeIntegrationTabSlug(controlledActiveTab);
@@ -1612,19 +1647,30 @@ export default function Integrations({
   const overallStates = useMemo(() => summarizeStates([...arrApps, ...clients, ...thirdParty]), [arrApps, clients, thirdParty]);
   const tabLists = { automation: automationOnlyApps, seerr: seerrApps, downloads: clients, invites: thirdParty };
 
+  const healthByInstance = useMemo(() => {
+    const map = new Map();
+    healthHistory.forEach((entry) => {
+      if (!entry?.instanceId) return;
+      if (!map.has(entry.instanceId)) map.set(entry.instanceId, []);
+      map.get(entry.instanceId).push(entry);
+    });
+    return map;
+  }, [healthHistory]);
+  const diagnosticById = useMemo(() => new Map(diagnostics.map((result) => [result.instanceId, result])), [diagnostics]);
+
   function renderToolbar() {
     return (
       <div className="jg-int-toolbar" role="group" aria-label={t("INTEGRATIONS_PAGE.TOOLBAR_LABEL")}>
         <button type="button" className="jg-int-btn" onClick={testAllIntegrations} disabled={busyAction === "test-all"}>
-          <HeartPulseLineIcon size={16} aria-hidden="true" />
+          <HeartPulseLineIcon size={15} aria-hidden="true" />
           {busyAction === "test-all" ? t("INTEGRATIONS_PAGE.ACTIONS.TESTING_ALL") : t("INTEGRATIONS_PAGE.ACTIONS.TEST_ALL")}
         </button>
         <button type="button" className="jg-int-btn" onClick={exportIntegrations}>
-          <DownloadCloud2FillIcon size={16} aria-hidden="true" />
+          <DownloadCloud2FillIcon size={15} aria-hidden="true" />
           {t("INTEGRATIONS_PAGE.ACTIONS.EXPORT")}
         </button>
         <label className="jg-int-btn jg-int-file">
-          <UploadCloud2LineIcon size={16} aria-hidden="true" />
+          <UploadCloud2LineIcon size={15} aria-hidden="true" />
           {t("INTEGRATIONS_PAGE.ACTIONS.IMPORT")}
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={importIntegrations} />
         </label>
@@ -1635,14 +1681,16 @@ export default function Integrations({
   function renderAdder({ id, label, value, onSelect, options, onAdd, addLabel }) {
     return (
       <div className="jg-int-adder">
-        <label htmlFor={id}>{label}</label>
+        <label className="jg-int-sr" htmlFor={id}>
+          {label}
+        </label>
         <select id={id} value={value} onChange={(event) => onSelect(event.target.value)}>
           {options.map((name) => (
             <option key={name}>{name}</option>
           ))}
         </select>
         <button type="button" className="jg-int-btn is-primary" onClick={onAdd}>
-          <AddLineIcon size={16} aria-hidden="true" />
+          <AddLineIcon size={15} aria-hidden="true" />
           {addLabel}
         </button>
       </div>
@@ -1654,25 +1702,38 @@ export default function Integrations({
     return <span className="jg-int-count">{t("INTEGRATIONS_PAGE.GROUPS.COUNT", { connected: summary.connected, total: summary.total })}</span>;
   }
 
-  function renderCards({ apps, listName, setList, type, removable, onRemove }) {
+  function renderList({ apps, listName, setList, type, removable, onRemove, head = false }) {
     return (
-      <div className="jg-int-grid">
-        {apps.map((app) => (
-          <IntegrationCard
-            key={app.instanceId}
-            app={app}
-            type={type}
-            collapsible
-            startOpen={app.instanceId === justAddedId}
-            onChange={(instanceId, field, value) => updateIntegration(listName, setList, instanceId, field, value)}
-            onRemove={onRemove || ((instanceId) => removeIntegration(listName, setList, instanceId))}
-            onSave={(instanceId) => saveIntegration(listName, setList, instanceId)}
-            onTest={(instanceId) => testIntegration(listName, setList, instanceId)}
-            onCopySecret={copySecret}
-            removable={typeof removable === "function" ? removable(app) : Boolean(removable)}
-          />
-        ))}
-      </div>
+      <>
+        {head ? (
+          <div className="jg-int-colhead" aria-hidden="true">
+            <span>{t("INTEGRATIONS_PAGE.COLUMNS.APP")}</span>
+            <span>{t("INTEGRATIONS_PAGE.COLUMNS.ADDRESS")}</span>
+            <span>{t("INTEGRATIONS_PAGE.COLUMNS.STATUS")}</span>
+            <span>{t("INTEGRATIONS_PAGE.COLUMNS.HEALTH")}</span>
+            <span />
+          </div>
+        ) : null}
+        <ul className="jg-int-list">
+          {configuredFirst(apps).map((app) => (
+            <IntegrationCard
+              key={app.instanceId}
+              app={app}
+              type={type}
+              collapsible
+              startOpen={app.instanceId === justAddedId}
+              healthEntries={healthByInstance.get(app.instanceId) || []}
+              diagnostic={diagnosticById.get(app.instanceId) || null}
+              onChange={(instanceId, field, value) => updateIntegration(listName, setList, instanceId, field, value)}
+              onRemove={onRemove || ((instanceId) => removeIntegration(listName, setList, instanceId))}
+              onSave={(instanceId) => saveIntegration(listName, setList, instanceId)}
+              onTest={(instanceId) => testIntegration(listName, setList, instanceId)}
+              onCopySecret={copySecret}
+              removable={typeof removable === "function" ? removable(app) : Boolean(removable)}
+            />
+          ))}
+        </ul>
+      </>
     );
   }
 
@@ -1699,22 +1760,24 @@ export default function Integrations({
             <span>{t("INTEGRATIONS_PAGE.SUBTITLE")}</span>
           </div>
           <ul className="jg-int-stats" aria-label={t("INTEGRATIONS_PAGE.SUMMARY_LABEL")}>
-            <li className="is-total">
-              <Plug2FillIcon size={18} aria-hidden="true" />
-              <strong>{connectorCount}</strong>
-              <span>{t("INTEGRATIONS_PAGE.CONNECTORS")}</span>
-            </li>
             <li className="is-connected">
+              <i aria-hidden="true" />
               <strong>{overallStates.connected}</strong>
               <span>{t("INTEGRATIONS_PAGE.SUMMARY.CONNECTED")}</span>
             </li>
             <li className="is-attention">
+              <i aria-hidden="true" />
               <strong>{overallStates.attention}</strong>
               <span>{t("INTEGRATIONS_PAGE.SUMMARY.ATTENTION")}</span>
             </li>
             <li className="is-unset">
+              <i aria-hidden="true" />
               <strong>{overallStates.unset}</strong>
               <span>{t("INTEGRATIONS_PAGE.SUMMARY.UNSET")}</span>
+            </li>
+            <li className="is-total">
+              <strong>{connectorCount}</strong>
+              <span>{t("INTEGRATIONS_PAGE.CONNECTORS")}</span>
             </li>
           </ul>
         </section>
@@ -1916,37 +1979,40 @@ export default function Integrations({
           <SectionHead
             title={t("INTEGRATIONS_PAGE.SECTIONS.AUTOMATION.TITLE")}
             description={t("INTEGRATIONS_PAGE.SECTIONS.AUTOMATION.DESCRIPTION")}
-            aside={renderToolbar()}
+            aside={
+              <div className="jg-int-actionbar">
+                {renderAdder({
+                  id: "jg-int-add-arr",
+                  label: t("INTEGRATIONS_PAGE.ADD.APP_TYPE"),
+                  value: selectedArr,
+                  onSelect: setSelectedArr,
+                  options: repeatableArrApps.map((app) => app.name),
+                  onAdd: addArrInstance,
+                  addLabel: t("INTEGRATIONS_PAGE.ACTIONS.ADD_INSTANCE"),
+                })}
+                {renderToolbar()}
+              </div>
+            }
           />
-          <div className="jg-int-bar">
-            {renderAdder({
-              id: "jg-int-add-arr",
-              label: t("INTEGRATIONS_PAGE.ADD.APP_TYPE"),
-              value: selectedArr,
-              onSelect: setSelectedArr,
-              options: repeatableArrApps.map((app) => app.name),
-              onAdd: addArrInstance,
-              addLabel: t("INTEGRATIONS_PAGE.ACTIONS.ADD_INSTANCE"),
-            })}
-          </div>
-          {groupArrApps(automationOnlyApps).map((group) => (
+          {groupArrApps(automationOnlyApps).map((group, index) => (
             <section className="jg-int-group" key={group.id} aria-labelledby={`jg-int-group-${group.id}`}>
               <div className="jg-int-group-head">
                 <h3 id={`jg-int-group-${group.id}`}>{t(`${arrGroupKeys[group.id]}.TITLE`)}</h3>
                 {sectionCount(group.apps)}
                 <p>{t(`${arrGroupKeys[group.id]}.DESCRIPTION`)}</p>
               </div>
-              {renderCards({
+              {renderList({
                 apps: group.apps,
                 listName: "arrApps",
                 setList: setArrApps,
                 type: "automation",
                 removable: group.id === "tvAlternative" ? false : (app) => isExtraArrInstance(app, primaryAutomationApps),
                 onRemove: group.id === "tvAlternative" ? undefined : (instanceId) => removeArrInstance(instanceId),
+                head: index === 0,
               })}
             </section>
           ))}
-          <div className="integration-link-panel">
+          <div className="integration-link-panel jg-int-link">
             <div>
               <strong>Automation health</strong>
               <span>Review Bazarr subtitles and Prowlarr indexer status from one JellyGlance view.</span>
@@ -1963,9 +2029,9 @@ export default function Integrations({
           <SectionHead
             title={t("INTEGRATIONS_PAGE.SECTIONS.SEERR.TITLE")}
             description={t("INTEGRATIONS_PAGE.SECTIONS.SEERR.DESCRIPTION")}
-            aside={renderToolbar()}
+            aside={<div className="jg-int-actionbar">{renderToolbar()}</div>}
           />
-          {renderCards({ apps: seerrApps, listName: "arrApps", setList: setArrApps, type: "automation", removable: false })}
+          {renderList({ apps: seerrApps, listName: "arrApps", setList: setArrApps, type: "automation", removable: false, head: true })}
         </section>
       ) : null}
 
@@ -1974,22 +2040,23 @@ export default function Integrations({
           <SectionHead
             title={t("INTEGRATIONS_PAGE.SECTIONS.DOWNLOADS.TITLE")}
             description={t("INTEGRATIONS_PAGE.SECTIONS.DOWNLOADS.DESCRIPTION")}
-            aside={renderToolbar()}
+            aside={
+              <div className="jg-int-actionbar">
+                {renderAdder({
+                  id: "jg-int-add-client",
+                  label: t("INTEGRATIONS_PAGE.ADD.CLIENT_TYPE"),
+                  value: selectedClient,
+                  onSelect: setSelectedClient,
+                  options: downloadClientOptions.map((client) => client.name),
+                  onAdd: addClient,
+                  addLabel: t("INTEGRATIONS_PAGE.ACTIONS.ADD_CLIENT"),
+                })}
+                {renderToolbar()}
+              </div>
+            }
           />
-          <div className="jg-int-bar">
-            {renderAdder({
-              id: "jg-int-add-client",
-              label: t("INTEGRATIONS_PAGE.ADD.CLIENT_TYPE"),
-              value: selectedClient,
-              onSelect: setSelectedClient,
-              options: downloadClientOptions.map((client) => client.name),
-              onAdd: addClient,
-              addLabel: t("INTEGRATIONS_PAGE.ACTIONS.ADD_CLIENT"),
-            })}
-            {clients.length ? sectionCount(clients) : null}
-          </div>
           {clients.length ? (
-            renderCards({ apps: clients, listName: "clients", setList: setClients, type: "download", removable: true })
+            renderList({ apps: clients, listName: "clients", setList: setClients, type: "download", removable: true, head: true })
           ) : (
             <IntegrationEmpty title={t("INTEGRATIONS_PAGE.EMPTY.DOWNLOADS_TITLE")}>{t("INTEGRATIONS_PAGE.EMPTY.DOWNLOADS_BODY")}</IntegrationEmpty>
           )}
@@ -2001,18 +2068,18 @@ export default function Integrations({
           <SectionHead
             title={t("INTEGRATIONS_PAGE.SECTIONS.INVITES.TITLE")}
             description={t("INTEGRATIONS_PAGE.SECTIONS.INVITES.DESCRIPTION")}
-            aside={renderToolbar()}
+            aside={<div className="jg-int-actionbar">{renderToolbar()}</div>}
           />
-          {groupThirdPartyApps(thirdParty).map((group) => (
+          {groupThirdPartyApps(thirdParty).map((group, index) => (
             <section className="jg-int-group" key={group.label} aria-labelledby={`jg-int-group-${group.id}`}>
               <div className="jg-int-group-head">
                 <h3 id={`jg-int-group-${group.id}`}>{group.label}</h3>
                 {sectionCount(group.apps)}
               </div>
-              {renderCards({ apps: group.apps, listName: "thirdParty", setList: setThirdParty, type: "thirdParty", removable: false })}
+              {renderList({ apps: group.apps, listName: "thirdParty", setList: setThirdParty, type: "thirdParty", removable: false, head: index === 0 })}
             </section>
           ))}
-          <div className="integration-link-panel">
+          <div className="integration-link-panel jg-int-link">
             <div>
               <strong>Open connected tools</strong>
               <span>Manage Wizarr invitations, monitor Tdarr transcodes, and review Maintainerr cleanup activity from JellyGlance.</span>
@@ -2034,7 +2101,7 @@ export default function Integrations({
             <TraktMetadataCard />
             <LetterboxdMetadataCard />
           </div>
-          <div className="integration-link-panel">
+          <div className="integration-link-panel jg-int-link">
             <div>
               <strong>Auto collections</strong>
               <span>Build collections from TMDB (Trending, Oscar winners, IMDb Top 250, franchises), Trakt lists and Letterboxd lists, then apply them to your media server.</span>
@@ -2043,55 +2110,6 @@ export default function Integrations({
               <Link to="/server-management?tab=collections">Open Collections</Link>
             </div>
           </div>
-        </section>
-      ) : null}
-
-      {!firstRun && activeTab !== "media-server" && activeTab !== "metadata" ? (
-        <section className="integration-section integration-health-panel jg-int-section">
-          <SectionHead
-            title={t("INTEGRATIONS_PAGE.SECTIONS.HEALTH.TITLE")}
-            description={t("INTEGRATIONS_PAGE.SECTIONS.HEALTH.DESCRIPTION")}
-            aside={<HeartPulseLineIcon className="jg-int-section-icon" aria-hidden="true" />}
-          />
-          <div className="integration-health-grid">
-            {enabledIntegrations.map((item) => {
-              const health = latestHealthById.get(item.instanceId);
-              const healthEntries = healthHistory.filter((entry) => entry.instanceId === item.instanceId);
-              const summary = summarizeHealth(healthEntries);
-              return (
-                <article key={item.instanceId} className={health?.ok ? "is-ok" : "is-error"}>
-                  {health?.ok ? <CheckboxCircleLineIcon size={18} /> : <ErrorWarningLineIcon size={18} />}
-                  <div>
-                    <strong>{item.name}</strong>
-                    <span>{health?.message || "No health checks recorded"}</span>
-                    <em>{summary.failingSince ? `Failing since ${formatHealthDate(summary.failingSince)}` : summary.successRate}</em>
-                    <div className="integration-uptime-timeline" aria-label={`${item.name} uptime timeline`}>
-                      {buildHealthTimeline(healthEntries).map((entry, index) => (
-                        <i
-                          key={`${entry.checkedAt || index}-${index}`}
-                          className={entry.ok ? "is-ok" : "is-error"}
-                          title={`${formatHealthDate(entry.checkedAt)} · ${entry.ok ? "Healthy" : "Failed"}`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <small>{formatHealthDate(health?.checkedAt)}</small>
-                </article>
-              );
-            })}
-            {!enabledIntegrations.length ? (
-              <IntegrationEmpty title={t("INTEGRATIONS_PAGE.EMPTY.HEALTH_TITLE")}>{t("INTEGRATIONS_PAGE.EMPTY.HEALTH_BODY")}</IntegrationEmpty>
-            ) : null}
-          </div>
-          {diagnostics.length ? (
-            <div className="integration-diagnostic-list">
-              {diagnostics.filter((result) => enabledIntegrations.some((item) => item.instanceId === result.instanceId)).map((result) => (
-                <span key={`${result.instanceId}-${result.checkedAt}`} className={result.ok ? "is-ok" : "is-error"}>
-                  {result.name}: {result.message}
-                </span>
-              ))}
-            </div>
-          ) : null}
         </section>
       ) : null}
 
