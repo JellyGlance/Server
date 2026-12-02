@@ -1679,5 +1679,127 @@
       "TITLE_other": "{{count}} connectors need attention",
       "JUMP": "Go to {{name}}"
     }
+  },
+  "BACKUPS_PAGE": {
+    "EYEBROW": "Recovery center",
+    "TITLE": "Backups",
+    "SUBTITLE": "Create, download and restore backups, and keep a copy off this server.",
+    "LOADING": "Loading backups",
+    "ACTIONS": {
+      "CREATE": "Create backup",
+      "CREATING": "Creating…",
+      "UPLOAD": "Upload backup",
+      "UPLOADING": "Uploading {{percent}}%",
+      "DOWNLOAD": "Download",
+      "RESTORE": "Restore",
+      "DELETE": "Delete",
+      "CANCEL": "Cancel",
+      "DISMISS": "Dismiss message"
+    },
+    "STATS": {
+      "LABEL": "Backup summary",
+      "LATEST": "Latest backup",
+      "NONE": "None yet",
+      "NONE_HELP": "Create a backup to start",
+      "OLD": "{{days}} days old",
+      "FILES": "Backup files",
+      "STORED": "{{size}} stored",
+      "OFFBOX": "Off-box copy",
+      "OFFBOX_LOCAL": "Backups stay on this server",
+      "OFFBOX_OK": "Last copied {{date}}",
+      "OFFBOX_FAILED": "Last copy failed",
+      "OFFBOX_NONE": "No copy sent yet",
+      "COVERAGE": "Coverage",
+      "TABLES": "tables included"
+    },
+    "FILES": {
+      "TITLE": "Backup files",
+      "COUNT_one": "{{count}} file",
+      "COUNT_other": "{{count}} files",
+      "NAME": "Name",
+      "CREATED": "Created",
+      "SIZE": "Size",
+      "TABLES": "Tables",
+      "OFFBOX": "Off-box",
+      "ACTIONS": "Actions",
+      "COPIED": "Copied",
+      "COPY_FAILED": "Failed",
+      "NOT_COPIED": "Not copied",
+      "EMPTY_TITLE": "No backups yet",
+      "EMPTY_BODY": "Create a backup or upload one to see it here."
+    },
+    "TYPES": {
+      "JSON": "JSON"
+    },
+    "CONFIRM": {
+      "RESTORE_TITLE": "Restore {{name}}?",
+      "RESTORE_BODY": "This replaces the data in the backed-up tables with the contents of this file. Anything saved since the backup was made is lost.",
+      "RESTORE_YES": "Restore now",
+      "DELETE_TITLE": "Delete {{name}}?",
+      "DELETE_BODY": "The file is removed from this server. A copy already sent off-box is not touched.",
+      "DELETE_YES": "Delete file"
+    },
+    "DESTINATION": {
+      "TITLE": "Off-box copy",
+      "HINT": "Send each new backup to a second location so a failed disk does not take your backups with it.",
+      "KIND_LABEL": "Destination type",
+      "KIND_LOCAL": "Local only",
+      "KIND_WEBDAV": "WebDAV",
+      "KIND_S3": "S3",
+      "LOCAL_HELP": "Backups are kept on this server only. Choose WebDAV or S3 to copy them somewhere else after each backup.",
+      "SAVE": "Save destination",
+      "SAVED": "Destination saved",
+      "SAVE_FAILED": "Unable to save the destination",
+      "TEST": "Test connection",
+      "TESTING": "Testing…",
+      "TEST_FAILED": "Unable to test the destination",
+      "UNSAVED": "Unsaved changes",
+      "LAST_OK": "Last copy: {{name}} on {{date}}",
+      "LAST_FAILED": "Last copy of {{name}} failed. {{error}}"
+    },
+    "FORM": {
+      "URL": "WebDAV folder URL",
+      "URL_HELP": "A folder you can write to, for example a Nextcloud or NAS share.",
+      "URL_ERROR": "Enter a full address starting with http:// or https://",
+      "ENDPOINT": "Endpoint",
+      "ENDPOINT_HELP": "AWS S3, MinIO, Backblaze B2 or another S3 compatible service.",
+      "BUCKET": "Bucket",
+      "REGION": "Region",
+      "PREFIX": "Folder prefix",
+      "USERNAME": "Username",
+      "USERNAME_PLACEHOLDER": "WebDAV user",
+      "PASSWORD": "Password",
+      "PASSWORD_PLACEHOLDER": "Password or app password",
+      "ACCESS_KEY": "Access key",
+      "ACCESS_KEY_PLACEHOLDER": "Access key ID",
+      "SECRET_KEY": "Secret key",
+      "SECRET_KEY_PLACEHOLDER": "Secret access key",
+      "REVEAL": "Show secret",
+      "HIDE": "Hide secret"
+    },
+    "COVERAGE": {
+      "TITLE": "What a backup includes",
+      "COUNT": "{{included}} of {{total}} included",
+      "DATA": "Data",
+      "TABLE": "Table",
+      "IN_BACKUP": "In backup",
+      "INCLUDED": "Included",
+      "EXCLUDED": "Excluded",
+      "ALWAYS": "Always included",
+      "LOCKED": "App config must stay included so sign-in settings are backed up"
+    },
+    "MESSAGES": {
+      "LOAD_FAILED": "Unable to load backups",
+      "TABLE_FAILED": "Unable to change what the backup includes",
+      "CREATED": "Backup created",
+      "CREATE_FAILED": "Unable to create the backup",
+      "DOWNLOAD_FAILED": "Unable to download the backup",
+      "RESTORED": "Backup restored",
+      "RESTORE_FAILED": "Unable to restore the backup",
+      "DELETED": "{{name}} deleted",
+      "DELETE_FAILED": "Unable to delete the backup",
+      "UPLOADED": "{{name}} uploaded. Restore it from the list when you are ready.",
+      "UPLOAD_FAILED": "Unable to upload the backup"
+    }
   }
 }

@@ -1,0 +1,71 @@
+// Pure helpers for the Backups page: sizes, ages, the totals strip and checking the off-box form.
+
+export function formatFileSize(sizeInBytes = 0) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = Number(sizeInBytes) || 0;
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+  return `${size.toFixed(unitIndex === 0 ? 0 : unitIndex === 1 ? 1 : 2)} ${units[unitIndex]}`;
+}
+
+// Whole days between a date and now; null when the date is missing or not a date.
+export function ageInDays(value, now = Date.now()) {
+  const time = new Date(value).getTime();
+  if (!value || Number.isNaN(time)) return null;
+  return Math.max(0, Math.floor((now - time) / 86400000));
+}
+
+export function sortNewestFirst(files = []) {
+  return [...files].sort((a, b) => new Date(b?.datecreated || 0) - new Date(a?.datecreated || 0));
+}
+
+export function summarizeBackups(files = [], tables = []) {
+  const sorted = sortNewestFirst(files);
+  const included = tables.filter((table) => !table.Excluded).length;
+  return {
+    count: sorted.length,
+    totalSize: sorted.reduce((sum, file) => sum + Number(file?.size || 0), 0),
+    latest: sorted[0] || null,
+    tablesIncluded: included,
+    tablesTotal: tables.length,
+  };
+}
+
+export const EMPTY_DESTINATION = { kind: "local", url: "", username: "", secret: "", bucket: "", region: "us-east-1", prefix: "" };
+
+export function normalizeDestination(dest = {}) {
+  return {
+    kind: ["webdav", "s3"].includes(String(dest?.kind || "").toLowerCase()) ? String(dest.kind).toLowerCase() : "local",
+    url: dest?.url || "",
+    username: dest?.username || "",
+    secret: dest?.secret || "",
+    bucket: dest?.bucket || "",
+    region: dest?.region || "us-east-1",
+    prefix: dest?.prefix || "",
+  };
+}
+
+export function isDestinationDirty(current, saved) {
+  const a = normalizeDestination(current);
+  const b = normalizeDestination(saved);
+  return Object.keys(a).some((key) => a[key] !== b[key]);
+}
+
+// Which fields of the form are missing or malformed. Empty list means the destination can be saved and tested.
+export function destinationProblems(dest = {}) {
+  const value = normalizeDestination(dest);
+  if (value.kind === "local") return [];
+  const problems = [];
+  const url = value.url.trim();
+  if (!url) problems.push("url");
+  else if (!/^https?:\/\/[^\s/$.?#][^\s]*$/i.test(url) && value.kind === "webdav") problems.push("url");
+  if (value.kind === "s3") {
+    if (!value.bucket.trim()) problems.push("bucket");
+    if (!value.username.trim()) problems.push("username");
+    if (!value.secret.trim()) problems.push("secret");
+  }
+  return problems;
+}

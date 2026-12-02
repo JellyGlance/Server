@@ -59,6 +59,7 @@ const {
   runWidgetRequestAction,
   refreshWidgetItem,
   getJellyfinStatus,
+  testBackupDestination,
 } = require("../classes/command-center");
 const { canViewAllUsers } = require("../classes/stats-access");
 const { visibleSessions } = require("../classes/session-visibility");
@@ -382,6 +383,26 @@ router.post("/setBackupDestination", async (req, res) => {
     res.send({ ok: true });
   } catch (error) {
     res.status(500).send({ error: "Unable to save backup destination" });
+  }
+});
+
+// Writes and removes a small marker file at the destination in the request (or the saved one for blank fields).
+router.post("/testBackupDestination", async (req, res) => {
+  try {
+    const saved = (await getSettings().catch(() => ({}))).BackupDestination || {};
+    const body = req.body || {};
+    const dest = {
+      kind: String(body.kind || saved.kind || "local").toLowerCase(),
+      url: String(body.url ?? saved.url ?? "").trim(),
+      username: String(body.username ?? saved.username ?? "").trim(),
+      secret: String(body.secret || saved.secret || "").trim(),
+      bucket: String(body.bucket ?? saved.bucket ?? "").trim(),
+      region: String(body.region || saved.region || "us-east-1").trim(),
+      prefix: String(body.prefix ?? saved.prefix ?? "").trim(),
+    };
+    res.send(await testBackupDestination(dest));
+  } catch (error) {
+    res.status(500).send({ ok: false, message: "Unable to test the destination" });
   }
 });
 

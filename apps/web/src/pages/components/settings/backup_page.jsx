@@ -1,60 +1,100 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import axios from "../../../lib/axios_instance";
-import { Alert, Button, Spinner } from "react-bootstrap";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import AddLineIcon from "remixicon-react/AddLineIcon";
 import ArchiveDrawerFillIcon from "remixicon-react/ArchiveDrawerFillIcon";
-import Database2LineIcon from "remixicon-react/Database2LineIcon";
-import DownloadCloud2LineIcon from "remixicon-react/DownloadCloud2LineIcon";
-import UploadCloud2LineIcon from "remixicon-react/UploadCloud2LineIcon";
+import CheckboxCircleFillIcon from "remixicon-react/CheckboxCircleFillIcon";
+import CloseLineIcon from "remixicon-react/CloseLineIcon";
 import DeleteBinLineIcon from "remixicon-react/DeleteBinLineIcon";
+import DownloadCloud2LineIcon from "remixicon-react/DownloadCloud2LineIcon";
+import ErrorWarningFillIcon from "remixicon-react/ErrorWarningFillIcon";
+import EyeFillIcon from "remixicon-react/EyeFillIcon";
+import EyeOffFillIcon from "remixicon-react/EyeOffFillIcon";
+import PulseLineIcon from "remixicon-react/PulseLineIcon";
 import RefreshLineIcon from "remixicon-react/RefreshLineIcon";
-import CheckboxCircleLineIcon from "remixicon-react/CheckboxCircleLineIcon";
-import ErrorWarningLineIcon from "remixicon-react/ErrorWarningLineIcon";
-import "../../css/settings/backups.css";
+import UploadCloud2LineIcon from "remixicon-react/UploadCloud2LineIcon";
+import axios from "../../../lib/axios_instance";
+import { formatDate as formatLocaleDate } from "../../../lib/format-date";
+import {
+  EMPTY_DESTINATION,
+  ageInDays,
+  destinationProblems,
+  formatFileSize,
+  isDestinationDirty,
+  normalizeDestination,
+  sortNewestFirst,
+  summarizeBackups,
+} from "../../../lib/backups-view";
+import "../../css/settings/backups-page.css";
 
 function getHeaders(contentType = "application/json") {
-  const token = localStorage.getItem("token");
   return {
-    Authorization: `Bearer ${token}`,
+    Authorization: `Bearer ${localStorage.getItem("token")}`,
     "Content-Type": contentType,
   };
 }
 
-function formatFileSize(sizeInBytes = 0) {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let size = Number(sizeInBytes) || 0;
-  let unitIndex = 0;
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex += 1;
-  }
-  return `${size.toFixed(unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`;
+function errorText(error, fallback) {
+  const data = error?.response?.data;
+  if (typeof data === "string" && data) return data;
+  if (data?.error) return data.error;
+  return fallback;
 }
 
-function formatDate(value) {
-  if (!value) return "Unknown";
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+function formatWhen(value) {
+  if (!value) return "";
+  return formatLocaleDate(value, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function StatusDot({ ok }) {
+  return ok ? <CheckboxCircleFillIcon size={14} aria-hidden="true" /> : <ErrorWarningFillIcon size={14} aria-hidden="true" />;
+}
+
+function SecretInput({ id, value, onChange, placeholder, label, describedBy }) {
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="bk-secret">
+      <input
+        id={id}
+        type={shown ? "text" : "password"}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={label}
+        aria-describedby={describedBy}
+      />
+      <button type="button" onClick={() => setShown(!shown)} aria-pressed={shown} aria-label={shown ? t("BACKUPS_PAGE.FORM.HIDE") : t("BACKUPS_PAGE.FORM.REVEAL")} title={shown ? t("BACKUPS_PAGE.FORM.HIDE") : t("BACKUPS_PAGE.FORM.REVEAL")}>
+        {shown ? <EyeOffFillIcon size={16} aria-hidden="true" /> : <EyeFillIcon size={16} aria-hidden="true" />}
+      </button>
+    </span>
+  );
 }
 
 function BackupPage() {
+  const { t } = useTranslation();
+  const uid = useId();
   const fileInputRef = useRef(null);
+  const savedDestinationRef = useRef(EMPTY_DESTINATION);
   const [tables, setTables] = useState([]);
   const [files, setFiles] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState(null);
   const [busyAction, setBusyAction] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [destination, setDestination] = useState({ kind: "local", url: "", username: "", secret: "", bucket: "", region: "us-east-1", prefix: "" });
+  const [pending, setPending] = useState(null);
+  const [destination, setDestination] = useState(EMPTY_DESTINATION);
+  const [savedDestination, setSavedDestination] = useState(EMPTY_DESTINATION);
+  const [destinationResult, setDestinationResult] = useState(null);
 
-  const sortedFiles = useMemo(() => [...files].sort((a, b) => new Date(b.datecreated) - new Date(a.datecreated)), [files]);
-  const includedTables = tables.filter((table) => !table.Excluded);
-  const excludedTables = tables.filter((table) => table.Excluded);
-  const totalSize = sortedFiles.reduce((sum, file) => sum + Number(file.size || 0), 0);
-  const latestBackup = sortedFiles[0];
+  const sortedFiles = useMemo(() => sortNewestFirst(files), [files]);
+  const summary = useMemo(() => summarizeBackups(files, tables), [files, tables]);
+  const problems = destinationProblems(destination);
+  const dirty = isDestinationDirty(destination, savedDestination);
+  const latestAge = ageInDays(summary.latest?.datecreated);
+  const lastCopy = sortedFiles.find((file) => file.offbox);
+  const kindLabel = (kind) => t(`BACKUPS_PAGE.DESTINATION.KIND_${String(kind || "local").toUpperCase()}`);
 
   async function fetchData() {
     try {
@@ -65,10 +105,14 @@ function BackupPage() {
       ]);
       setTables(tableResponse.data || []);
       setFiles(fileResponse.data || []);
-      const dest = configResponse.data?.settings?.BackupDestination;
-      if (dest) setDestination({ kind: dest.kind || "local", url: dest.url || "", username: dest.username || "", secret: dest.secret || "", bucket: dest.bucket || "", region: dest.region || "us-east-1", prefix: dest.prefix || "" });
+      const dest = normalizeDestination(configResponse.data?.settings?.BackupDestination);
+      setSavedDestination(dest);
+      setDestination((current) => (isDestinationDirty(current, savedDestinationRef.current) ? current : dest));
+      savedDestinationRef.current = dest;
     } catch (error) {
-      setMessage({ type: "danger", text: error.response?.data || "Unable to load backup data" });
+      setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.LOAD_FAILED")) });
+    } finally {
+      setLoaded(true);
     }
   }
 
@@ -76,6 +120,7 @@ function BackupPage() {
     fetchData();
     const intervalId = setInterval(fetchData, 60000 * 5);
     return () => clearInterval(intervalId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchData only uses setters and refs
   }, []);
 
   async function toggleTable(table) {
@@ -83,7 +128,7 @@ function BackupPage() {
       const response = await axios.post("/api/setExcludedBackupTable", { table }, { headers: getHeaders() });
       setTables(response.data || []);
     } catch (error) {
-      setMessage({ type: "danger", text: error.response?.data || "Unable to update backup tables" });
+      setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.TABLE_FAILED")) });
     }
   }
 
@@ -93,9 +138,9 @@ function BackupPage() {
       setMessage(null);
       await axios.get("/backup/beginBackup", { headers: getHeaders() });
       await fetchData();
-      setMessage({ type: "success", text: "Backup created successfully." });
+      setMessage({ type: "success", text: t("BACKUPS_PAGE.MESSAGES.CREATED") });
     } catch (error) {
-      setMessage({ type: "danger", text: error.response?.data || "Backup failed" });
+      setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.CREATE_FAILED")) });
     } finally {
       setBusyAction("");
     }
@@ -112,43 +157,39 @@ function BackupPage() {
       link.click();
       link.parentNode.removeChild(link);
     } catch (error) {
-      setMessage({ type: "danger", text: error.response?.data || "Unable to download backup" });
+      setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.DOWNLOAD_FAILED")) });
     } finally {
       setBusyAction("");
     }
   }
 
   async function restoreBackup(filename) {
-    const confirmed = window.confirm(`Restore ${filename}? This imports backup rows into the database.`);
-    if (!confirmed) return;
-
     try {
       setBusyAction(`restore-${filename}`);
+      setPending(null);
       const response = await axios.get(`/backup/restore/${encodeURIComponent(filename)}`, { headers: getHeaders() });
       localStorage.removeItem("config");
       localStorage.removeItem("PREF_ACTIVITY_libraryFilters");
       window.dispatchEvent(new Event("jellyglance-config-updated"));
       window.dispatchEvent(new CustomEvent("jellyglance-backup-restored", { detail: response.data }));
-      setMessage({ type: "success", text: response.data?.message || "Restore completed successfully." });
+      setMessage({ type: "success", text: response.data?.message || t("BACKUPS_PAGE.MESSAGES.RESTORED") });
       await fetchData();
     } catch (error) {
-      setMessage({ type: "danger", text: error.response?.data || "Restore failed" });
+      setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.RESTORE_FAILED")) });
     } finally {
       setBusyAction("");
     }
   }
 
   async function deleteBackup(filename) {
-    const confirmed = window.confirm(`Delete ${filename}?`);
-    if (!confirmed) return;
-
     try {
       setBusyAction(`delete-${filename}`);
+      setPending(null);
       await axios.delete(`/backup/files/${encodeURIComponent(filename)}`, { headers: getHeaders() });
-      setMessage({ type: "success", text: `${filename} deleted.` });
+      setMessage({ type: "success", text: t("BACKUPS_PAGE.MESSAGES.DELETED", { name: filename }) });
       await fetchData();
     } catch (error) {
-      setMessage({ type: "danger", text: error.response?.data || "Unable to delete backup" });
+      setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.DELETE_FAILED")) });
     } finally {
       setBusyAction("");
     }
@@ -157,27 +198,22 @@ function BackupPage() {
   async function uploadBackup(event) {
     const file = event.target.files?.[0];
     if (!file) return;
-
     const formData = new FormData();
     formData.append("file", file);
     try {
       setBusyAction("upload");
       setUploadProgress(0);
       await axios.post("/backup/upload", formData, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
         timeout: 0,
         onUploadProgress: (progressEvent) => {
-          if (progressEvent.total) {
-            setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
-          }
+          if (progressEvent.total) setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
         },
       });
-      setMessage({ type: "success", text: `${file.name} uploaded. Restore it from the backup files list when ready.` });
+      setMessage({ type: "success", text: t("BACKUPS_PAGE.MESSAGES.UPLOADED", { name: file.name }) });
       await fetchData();
     } catch (error) {
-      setMessage({ type: "danger", text: error.response?.data || "Upload failed" });
+      setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.UPLOAD_FAILED")) });
     } finally {
       setBusyAction("");
       setUploadProgress(0);
@@ -185,183 +221,373 @@ function BackupPage() {
     }
   }
 
+  function changeDestination(field, value) {
+    setDestination((current) => ({ ...current, [field]: value }));
+    setDestinationResult(null);
+  }
+
+  async function saveDestination(event) {
+    event?.preventDefault();
+    if (problems.length) return;
+    try {
+      setBusyAction("save-destination");
+      await axios.post("/api/setBackupDestination", destination, { headers: getHeaders() });
+      savedDestinationRef.current = normalizeDestination(destination);
+      setSavedDestination(normalizeDestination(destination));
+      setDestinationResult({ ok: true, message: t("BACKUPS_PAGE.DESTINATION.SAVED") });
+    } catch (error) {
+      setDestinationResult({ ok: false, message: errorText(error, t("BACKUPS_PAGE.DESTINATION.SAVE_FAILED")) });
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function testDestination() {
+    if (problems.length) return;
+    try {
+      setBusyAction("test-destination");
+      setDestinationResult(null);
+      const response = await axios.post("/api/testBackupDestination", destination, { headers: getHeaders() });
+      setDestinationResult({ ok: Boolean(response.data?.ok), message: response.data?.message || "" });
+    } catch (error) {
+      setDestinationResult({ ok: false, message: errorText(error, t("BACKUPS_PAGE.DESTINATION.TEST_FAILED")) });
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  const kind = destination.kind;
+  const isS3 = kind === "s3";
+  const busy = Boolean(busyAction);
+
+  function renderConfirm(file) {
+    const action = pending.action;
+    return (
+      <tr className="bk-confirm-row">
+        <td colSpan={6}>
+          <div className="bk-confirm" role="alertdialog" aria-label={t(`BACKUPS_PAGE.CONFIRM.${action === "restore" ? "RESTORE_TITLE" : "DELETE_TITLE"}`, { name: file.name })}>
+            <div>
+              <strong>{t(`BACKUPS_PAGE.CONFIRM.${action === "restore" ? "RESTORE_TITLE" : "DELETE_TITLE"}`, { name: file.name })}</strong>
+              <span>{t(`BACKUPS_PAGE.CONFIRM.${action === "restore" ? "RESTORE_BODY" : "DELETE_BODY"}`)}</span>
+            </div>
+            <div className="bk-actions">
+              <button type="button" className="bk-btn" autoFocus onClick={() => setPending(null)}>
+                {t("BACKUPS_PAGE.ACTIONS.CANCEL")}
+              </button>
+              <button type="button" className="bk-btn is-danger-solid" onClick={() => (action === "restore" ? restoreBackup(file.name) : deleteBackup(file.name))}>
+                {t(`BACKUPS_PAGE.CONFIRM.${action === "restore" ? "RESTORE_YES" : "DELETE_YES"}`)}
+              </button>
+            </div>
+          </div>
+        </td>
+      </tr>
+    );
+  }
+
   return (
-    <div className="backup-page">
-      <header className="backup-hero">
-        <div>
-          <span>Recovery Center</span>
-          <h1>Backups</h1>
-          <p>Create portable JSON backups, choose what data is included, and restore uploaded JellyGlance or legacy Jellystat files.</p>
+    <div className="backup-page bk-page">
+      <header className="bk-head">
+        <div className="bk-head-copy">
+          <p>{t("BACKUPS_PAGE.EYEBROW")}</p>
+          <h1>{t("BACKUPS_PAGE.TITLE")}</h1>
+          <span>{t("BACKUPS_PAGE.SUBTITLE")}</span>
         </div>
-        <div className="backup-hero-actions">
-          <Button type="button" variant="primary" onClick={createBackup} disabled={Boolean(busyAction)}>
-            {busyAction === "create" ? <Spinner size="sm" animation="border" /> : <ArchiveDrawerFillIcon size={18} />}
-            Create Backup
-          </Button>
-          <label className="backup-upload-button">
-            {busyAction === "upload" ? <Spinner size="sm" animation="border" /> : <UploadCloud2LineIcon size={18} />}
-            Upload JSON
-            <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={uploadBackup} />
+        <div className="bk-head-actions">
+          <button type="button" className="bk-btn is-primary" onClick={createBackup} disabled={busy}>
+            {busyAction === "create" ? <span className="bk-spinner" aria-hidden="true" /> : <AddLineIcon size={15} aria-hidden="true" />}
+            {busyAction === "create" ? t("BACKUPS_PAGE.ACTIONS.CREATING") : t("BACKUPS_PAGE.ACTIONS.CREATE")}
+          </button>
+          <label className={`bk-btn${busy ? " is-disabled" : ""}`}>
+            {busyAction === "upload" ? <span className="bk-spinner" aria-hidden="true" /> : <UploadCloud2LineIcon size={15} aria-hidden="true" />}
+            {busyAction === "upload" ? t("BACKUPS_PAGE.ACTIONS.UPLOADING", { percent: uploadProgress }) : t("BACKUPS_PAGE.ACTIONS.UPLOAD")}
+            <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={uploadBackup} disabled={busy} />
           </label>
         </div>
       </header>
 
       {message ? (
-        <Alert variant={message.type} onClose={() => setMessage(null)} dismissible>
-          {message.text}
-        </Alert>
+        <div className={`bk-notice is-${message.type}`} role={message.type === "danger" ? "alert" : "status"}>
+          <span>{message.text}</span>
+          <button type="button" onClick={() => setMessage(null)} aria-label={t("BACKUPS_PAGE.ACTIONS.DISMISS")}>
+            <CloseLineIcon size={16} aria-hidden="true" />
+          </button>
+        </div>
       ) : null}
 
-      <section className="backup-panel">
-        <div className="backup-panel-heading">
-          <h2>Off-box copy</h2>
+      <ul className="bk-stats" aria-label={t("BACKUPS_PAGE.STATS.LABEL")}>
+        <li>
+          <span>{t("BACKUPS_PAGE.STATS.LATEST")}</span>
+          <strong>{summary.latest ? formatWhen(summary.latest.datecreated) : t("BACKUPS_PAGE.STATS.NONE")}</strong>
+          <small className={latestAge !== null && latestAge > 7 ? "is-warn" : ""}>
+            {summary.latest ? (latestAge !== null && latestAge > 7 ? t("BACKUPS_PAGE.STATS.OLD", { days: latestAge }) : summary.latest.name) : t("BACKUPS_PAGE.STATS.NONE_HELP")}
+          </small>
+        </li>
+        <li>
+          <span>{t("BACKUPS_PAGE.STATS.FILES")}</span>
+          <strong>{summary.count}</strong>
+          <small>{t("BACKUPS_PAGE.STATS.STORED", { size: formatFileSize(summary.totalSize) })}</small>
+        </li>
+        <li>
+          <span>{t("BACKUPS_PAGE.STATS.OFFBOX")}</span>
+          <strong>{kindLabel(savedDestination.kind)}</strong>
+          <small className={lastCopy && !lastCopy.offbox.ok ? "is-error" : ""}>
+            {savedDestination.kind === "local"
+              ? t("BACKUPS_PAGE.STATS.OFFBOX_LOCAL")
+              : lastCopy
+                ? lastCopy.offbox.ok
+                  ? t("BACKUPS_PAGE.STATS.OFFBOX_OK", { date: formatWhen(lastCopy.offbox.at) })
+                  : t("BACKUPS_PAGE.STATS.OFFBOX_FAILED")
+                : t("BACKUPS_PAGE.STATS.OFFBOX_NONE")}
+          </small>
+        </li>
+        <li>
+          <span>{t("BACKUPS_PAGE.STATS.COVERAGE")}</span>
+          <strong>
+            {summary.tablesIncluded}/{summary.tablesTotal}
+          </strong>
+          <small>{t("BACKUPS_PAGE.STATS.TABLES")}</small>
+        </li>
+      </ul>
+
+      <section className="bk-section" aria-labelledby={`${uid}-files`}>
+        <div className="bk-section-head">
+          <h2 id={`${uid}-files`}>{t("BACKUPS_PAGE.FILES.TITLE")}</h2>
+          <span>{t("BACKUPS_PAGE.FILES.COUNT", { count: files.length })}</span>
         </div>
-        <p>After a local JSON backup finishes, Glance can copy it to WebDAV or an S3-compatible bucket (MinIO, Wasabi, AWS, Cloudflare R2) using SigV4.</p>
-        <div className="backup-destination-grid">
-          <label>
-            Destination
-            <select value={destination.kind} onChange={(event) => setDestination((current) => ({ ...current, kind: event.target.value }))}>
-              <option value="local">Local only</option>
-              <option value="webdav">WebDAV</option>
-              <option value="s3">S3-compatible</option>
-            </select>
-          </label>
-          <label>
-            {destination.kind === "s3" ? "Endpoint" : "URL"}
-            <input value={destination.url} onChange={(event) => setDestination((current) => ({ ...current, url: event.target.value }))} placeholder={destination.kind === "s3" ? "https://s3.amazonaws.com or https://minio.example" : "https://files.example/backups"} />
-          </label>
-          {destination.kind === "s3" ? (
-            <>
-              <label>
-                Bucket
-                <input value={destination.bucket} onChange={(event) => setDestination((current) => ({ ...current, bucket: event.target.value }))} placeholder="jellyglance-backups" />
-              </label>
-              <label>
-                Region
-                <input value={destination.region} onChange={(event) => setDestination((current) => ({ ...current, region: event.target.value }))} placeholder="us-east-1" />
-              </label>
-              <label>
-                Prefix
-                <input value={destination.prefix} onChange={(event) => setDestination((current) => ({ ...current, prefix: event.target.value }))} placeholder="optional/folder" />
-              </label>
-            </>
-          ) : null}
-          <label>
-            {destination.kind === "s3" ? "Access key" : "Username"}
-            <input value={destination.username} onChange={(event) => setDestination((current) => ({ ...current, username: event.target.value }))} />
-          </label>
-          <label>
-            {destination.kind === "s3" ? "Secret key" : "Password or token"}
-            <input type="password" value={destination.secret} onChange={(event) => setDestination((current) => ({ ...current, secret: event.target.value }))} />
-          </label>
-          <Button
-            type="button"
-            onClick={async () => {
-              await axios.post("/api/setBackupDestination", destination, { headers: getHeaders() });
-              setMessage({ type: "success", text: "Backup destination saved." });
-            }}
-          >
-            Save destination
-          </Button>
-        </div>
+        {sortedFiles.length ? (
+          <div className="bk-card">
+            <table className="bk-table bk-files-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("BACKUPS_PAGE.FILES.NAME")}</th>
+                  <th scope="col">{t("BACKUPS_PAGE.FILES.CREATED")}</th>
+                  <th scope="col">{t("BACKUPS_PAGE.FILES.SIZE")}</th>
+                  <th scope="col">{t("BACKUPS_PAGE.FILES.TABLES")}</th>
+                  <th scope="col">{t("BACKUPS_PAGE.FILES.OFFBOX")}</th>
+                  <th scope="col">
+                    <span className="bk-sr">{t("BACKUPS_PAGE.FILES.ACTIONS")}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedFiles.flatMap((file) => {
+                  const rows = [
+                    <tr key={file.name} className={pending?.name === file.name ? "is-pending" : ""}>
+                      <td data-label={t("BACKUPS_PAGE.FILES.NAME")} className="bk-name">
+                        <ArchiveDrawerFillIcon size={16} aria-hidden="true" />
+                        <span title={file.name}>{file.name}</span>
+                        <em className="bk-type">{t(`BACKUPS_PAGE.TYPES.${String(file.type || "json").toUpperCase()}`)}</em>
+                      </td>
+                      <td data-label={t("BACKUPS_PAGE.FILES.CREATED")}>{formatWhen(file.datecreated)}</td>
+                      <td data-label={t("BACKUPS_PAGE.FILES.SIZE")}>{formatFileSize(file.size)}</td>
+                      <td data-label={t("BACKUPS_PAGE.FILES.TABLES")}>{file.tables ?? "—"}</td>
+                      <td data-label={t("BACKUPS_PAGE.FILES.OFFBOX")}>
+                        {file.offbox ? (
+                          <span className={`bk-copy ${file.offbox.ok ? "is-ok" : "is-error"}`} title={file.offbox.error || formatWhen(file.offbox.at)}>
+                            <StatusDot ok={file.offbox.ok} />
+                            {file.offbox.ok ? t("BACKUPS_PAGE.FILES.COPIED") : t("BACKUPS_PAGE.FILES.COPY_FAILED")}
+                          </span>
+                        ) : (
+                          <span className="bk-muted">{t("BACKUPS_PAGE.FILES.NOT_COPIED")}</span>
+                        )}
+                      </td>
+                      <td className="bk-row-actions">
+                        <button type="button" className="bk-btn is-small" onClick={() => downloadBackup(file.name)} disabled={busy} aria-label={`${t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")}>
+                          {busyAction === `download-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <DownloadCloud2LineIcon size={15} aria-hidden="true" />}
+                          <span>{t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")}</span>
+                        </button>
+                        <button type="button" className="bk-btn is-small" onClick={() => setPending({ action: "restore", name: file.name })} disabled={busy} aria-label={`${t("BACKUPS_PAGE.ACTIONS.RESTORE")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.RESTORE")}>
+                          {busyAction === `restore-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <RefreshLineIcon size={15} aria-hidden="true" />}
+                          <span>{t("BACKUPS_PAGE.ACTIONS.RESTORE")}</span>
+                        </button>
+                        <button type="button" className="bk-btn is-small is-icon is-danger" onClick={() => setPending({ action: "delete", name: file.name })} disabled={busy} aria-label={`${t("BACKUPS_PAGE.ACTIONS.DELETE")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.DELETE")}>
+                          {busyAction === `delete-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <DeleteBinLineIcon size={15} aria-hidden="true" />}
+                        </button>
+                      </td>
+                    </tr>,
+                  ];
+                  if (pending?.name === file.name) rows.push(<Fragment key={`${file.name}-confirm`}>{renderConfirm(file)}</Fragment>);
+                  return rows;
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : loaded ? (
+          <div className="bk-empty">
+            <ArchiveDrawerFillIcon size={26} aria-hidden="true" />
+            <strong>{t("BACKUPS_PAGE.FILES.EMPTY_TITLE")}</strong>
+            <span>{t("BACKUPS_PAGE.FILES.EMPTY_BODY")}</span>
+          </div>
+        ) : (
+          <div className="bk-card bk-skeleton" role="status" aria-busy="true">
+            <span className="bk-sr">{t("BACKUPS_PAGE.LOADING")}</span>
+            {[0, 1, 2].map((index) => (
+              <i key={index} aria-hidden="true" />
+            ))}
+          </div>
+        )}
       </section>
 
-      <section className="backup-summary-grid">
-        <article>
-          <Database2LineIcon />
-          <div>
-            <span>Included tables</span>
-            <strong>{includedTables.length}</strong>
-            <small>{excludedTables.length} excluded</small>
-          </div>
-        </article>
-        <article>
-          <ArchiveDrawerFillIcon />
-          <div>
-            <span>Backup files</span>
-            <strong>{files.length}</strong>
-            <small>{formatFileSize(totalSize)} stored</small>
-          </div>
-        </article>
-        <article>
-          <RefreshLineIcon />
-          <div>
-            <span>Latest backup</span>
-            <strong>{latestBackup ? formatDate(latestBackup.datecreated) : "None yet"}</strong>
-            <small>{latestBackup?.name || "Create a backup to start"}</small>
-          </div>
-        </article>
-      </section>
-
-      <section className="backup-panel">
-        <div className="backup-panel-heading">
-          <div>
-            <Database2LineIcon size={22} />
-            <h2>Backup Coverage</h2>
-          </div>
-          <span>{includedTables.length} of {tables.length} tables included</span>
+      <section className="bk-section" aria-labelledby={`${uid}-offbox`}>
+        <div className="bk-section-head">
+          <h2 id={`${uid}-offbox`}>{t("BACKUPS_PAGE.DESTINATION.TITLE")}</h2>
+          <span>{t("BACKUPS_PAGE.DESTINATION.HINT")}</span>
         </div>
-        <div className="backup-table-chip-grid">
-          {tables.map((table) => (
-            <button
-              type="button"
-              key={table.value}
-              className={`backup-table-chip ${table.Excluded ? "is-excluded" : "is-included"}`}
-              onClick={() => toggleTable(table.value)}
-            >
-              {table.Excluded ? <ErrorWarningLineIcon size={16} /> : <CheckboxCircleLineIcon size={16} />}
-              <span>{table.name}</span>
-              <small>{table.Excluded ? "Excluded" : "Included"}</small>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="backup-panel">
-        <div className="backup-panel-heading">
-          <div>
-            <ArchiveDrawerFillIcon size={22} />
-            <h2>Backup Files</h2>
+        <form className="bk-card bk-destination" onSubmit={saveDestination} noValidate>
+          <div className="bk-kinds" role="radiogroup" aria-label={t("BACKUPS_PAGE.DESTINATION.KIND_LABEL")}>
+            {["local", "webdav", "s3"].map((option) => (
+              <button
+                type="button"
+                key={option}
+                role="radio"
+                aria-checked={kind === option}
+                className={kind === option ? "is-active" : ""}
+                onClick={() => changeDestination("kind", option)}
+              >
+                {kindLabel(option)}
+              </button>
+            ))}
           </div>
-          {busyAction === "upload" ? <span>Uploading {uploadProgress}%</span> : <span>{files.length} available</span>}
-        </div>
 
-        <div className="backup-file-grid">
-          {sortedFiles.map((file) => (
-            <article className="backup-file-card" key={file.name}>
-              <div className="backup-file-icon">
-                <ArchiveDrawerFillIcon size={26} />
+          {kind === "local" ? (
+            <p className="bk-local-note">{t("BACKUPS_PAGE.DESTINATION.LOCAL_HELP")}</p>
+          ) : (
+            <div className="bk-fields">
+              <div className="bk-field bk-field-wide">
+                <label htmlFor={`${uid}-url`}>{isS3 ? t("BACKUPS_PAGE.FORM.ENDPOINT") : t("BACKUPS_PAGE.FORM.URL")}</label>
+                <input
+                  id={`${uid}-url`}
+                  value={destination.url}
+                  onChange={(event) => changeDestination("url", event.target.value)}
+                  placeholder={isS3 ? "https://s3.amazonaws.com" : "https://files.example/backups"}
+                  inputMode="url"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  aria-invalid={problems.includes("url") && Boolean(destination.url)}
+                  aria-describedby={`${uid}-url-help`}
+                />
+                <small id={`${uid}-url-help`} className={problems.includes("url") && destination.url ? "is-error" : ""}>
+                  {problems.includes("url") && destination.url ? t("BACKUPS_PAGE.FORM.URL_ERROR") : isS3 ? t("BACKUPS_PAGE.FORM.ENDPOINT_HELP") : t("BACKUPS_PAGE.FORM.URL_HELP")}
+                </small>
               </div>
-              <div className="backup-file-main">
-                <h3>{file.name}</h3>
-                <div className="backup-file-meta">
-                  <span>{formatDate(file.datecreated)}</span>
-                  <span>{formatFileSize(file.size)}</span>
-                </div>
+              {isS3 ? (
+                <>
+                  <div className="bk-field">
+                    <label htmlFor={`${uid}-bucket`}>{t("BACKUPS_PAGE.FORM.BUCKET")}</label>
+                    <input id={`${uid}-bucket`} value={destination.bucket} onChange={(event) => changeDestination("bucket", event.target.value)} placeholder="jellyglance-backups" spellCheck={false} autoCapitalize="off" />
+                  </div>
+                  <div className="bk-field">
+                    <label htmlFor={`${uid}-region`}>{t("BACKUPS_PAGE.FORM.REGION")}</label>
+                    <input id={`${uid}-region`} value={destination.region} onChange={(event) => changeDestination("region", event.target.value)} placeholder="us-east-1" spellCheck={false} autoCapitalize="off" />
+                  </div>
+                  <div className="bk-field">
+                    <label htmlFor={`${uid}-prefix`}>{t("BACKUPS_PAGE.FORM.PREFIX")}</label>
+                    <input id={`${uid}-prefix`} value={destination.prefix} onChange={(event) => changeDestination("prefix", event.target.value)} placeholder="optional/folder" spellCheck={false} autoCapitalize="off" />
+                  </div>
+                </>
+              ) : null}
+              <div className="bk-field">
+                <label htmlFor={`${uid}-user`}>{isS3 ? t("BACKUPS_PAGE.FORM.ACCESS_KEY") : t("BACKUPS_PAGE.FORM.USERNAME")}</label>
+                <input
+                  id={`${uid}-user`}
+                  value={destination.username}
+                  onChange={(event) => changeDestination("username", event.target.value)}
+                  placeholder={isS3 ? t("BACKUPS_PAGE.FORM.ACCESS_KEY_PLACEHOLDER") : t("BACKUPS_PAGE.FORM.USERNAME_PLACEHOLDER")}
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                />
               </div>
-              <div className="backup-file-actions">
-                <Button type="button" variant="outline-primary" onClick={() => downloadBackup(file.name)} disabled={Boolean(busyAction)}>
-                  {busyAction === `download-${file.name}` ? <Spinner size="sm" animation="border" /> : <DownloadCloud2LineIcon size={16} />}
-                  Download
-                </Button>
-                <Button type="button" variant="outline-secondary" onClick={() => restoreBackup(file.name)} disabled={Boolean(busyAction)}>
-                  {busyAction === `restore-${file.name}` ? <Spinner size="sm" animation="border" /> : <RefreshLineIcon size={16} />}
-                  Restore
-                </Button>
-                <Button type="button" variant="outline-danger" onClick={() => deleteBackup(file.name)} disabled={Boolean(busyAction)}>
-                  {busyAction === `delete-${file.name}` ? <Spinner size="sm" animation="border" /> : <DeleteBinLineIcon size={16} />}
-                  Delete
-                </Button>
+              <div className="bk-field">
+                <label htmlFor={`${uid}-secret`}>{isS3 ? t("BACKUPS_PAGE.FORM.SECRET_KEY") : t("BACKUPS_PAGE.FORM.PASSWORD")}</label>
+                <SecretInput
+                  id={`${uid}-secret`}
+                  value={destination.secret}
+                  onChange={(event) => changeDestination("secret", event.target.value)}
+                  placeholder={isS3 ? t("BACKUPS_PAGE.FORM.SECRET_KEY_PLACEHOLDER") : t("BACKUPS_PAGE.FORM.PASSWORD_PLACEHOLDER")}
+                  label={isS3 ? t("BACKUPS_PAGE.FORM.SECRET_KEY") : t("BACKUPS_PAGE.FORM.PASSWORD")}
+                />
               </div>
-            </article>
-          ))}
-          {sortedFiles.length === 0 ? (
-            <div className="backup-empty-state">
-              <ArchiveDrawerFillIcon size={30} />
-              <strong>No backups yet</strong>
-              <span>Create a backup or upload an existing JellyGlance or Jellystat JSON backup.</span>
             </div>
-          ) : null}
+          )}
+
+          <div className="bk-form-foot">
+            <div className="bk-actions">
+              <button type="submit" className="bk-btn is-primary" disabled={busy || !dirty || problems.length > 0}>
+                {busyAction === "save-destination" ? <span className="bk-spinner" aria-hidden="true" /> : null}
+                {t("BACKUPS_PAGE.DESTINATION.SAVE")}
+              </button>
+              {kind !== "local" ? (
+                <button type="button" className="bk-btn" onClick={testDestination} disabled={busy || problems.length > 0}>
+                  {busyAction === "test-destination" ? <span className="bk-spinner" aria-hidden="true" /> : <PulseLineIcon size={15} aria-hidden="true" />}
+                  {busyAction === "test-destination" ? t("BACKUPS_PAGE.DESTINATION.TESTING") : t("BACKUPS_PAGE.DESTINATION.TEST")}
+                </button>
+              ) : null}
+            </div>
+            <div className="bk-form-status" role="status">
+              {destinationResult ? (
+                <span className={destinationResult.ok ? "is-ok" : "is-error"}>
+                  <StatusDot ok={destinationResult.ok} />
+                  {destinationResult.message}
+                </span>
+              ) : dirty ? (
+                <span className="bk-muted">{t("BACKUPS_PAGE.DESTINATION.UNSAVED")}</span>
+              ) : lastCopy && savedDestination.kind !== "local" ? (
+                <span className={lastCopy.offbox.ok ? "is-ok" : "is-error"}>
+                  <StatusDot ok={lastCopy.offbox.ok} />
+                  {lastCopy.offbox.ok
+                    ? t("BACKUPS_PAGE.DESTINATION.LAST_OK", { name: lastCopy.name, date: formatWhen(lastCopy.offbox.at) })
+                    : t("BACKUPS_PAGE.DESTINATION.LAST_FAILED", { name: lastCopy.name, error: lastCopy.offbox.error || "" })}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section className="bk-section" aria-labelledby={`${uid}-coverage`}>
+        <div className="bk-section-head">
+          <h2 id={`${uid}-coverage`}>{t("BACKUPS_PAGE.COVERAGE.TITLE")}</h2>
+          <span>{t("BACKUPS_PAGE.COVERAGE.COUNT", { included: summary.tablesIncluded, total: summary.tablesTotal })}</span>
+        </div>
+        <div className="bk-card">
+          <table className="bk-table bk-coverage">
+            <thead>
+              <tr>
+                <th scope="col">{t("BACKUPS_PAGE.COVERAGE.DATA")}</th>
+                <th scope="col">{t("BACKUPS_PAGE.COVERAGE.TABLE")}</th>
+                <th scope="col">{t("BACKUPS_PAGE.COVERAGE.IN_BACKUP")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tables.map((table) => {
+                const locked = table.value === "app_config";
+                return (
+                  <tr key={table.value}>
+                    <td data-label={t("BACKUPS_PAGE.COVERAGE.DATA")}>{table.name}</td>
+                    <td data-label={t("BACKUPS_PAGE.COVERAGE.TABLE")}>
+                      <code>{table.value}</code>
+                    </td>
+                    <td className="bk-switch-cell">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={!table.Excluded}
+                        aria-label={`${table.name}: ${table.Excluded ? t("BACKUPS_PAGE.COVERAGE.EXCLUDED") : t("BACKUPS_PAGE.COVERAGE.INCLUDED")}`}
+                        className={`bk-switch${table.Excluded ? "" : " is-on"}`}
+                        onClick={() => toggleTable(table.value)}
+                        disabled={locked}
+                        title={locked ? t("BACKUPS_PAGE.COVERAGE.LOCKED") : undefined}
+                      >
+                        <i aria-hidden="true" />
+                      </button>
+                      <span className={table.Excluded ? "bk-muted" : ""}>{table.Excluded ? t("BACKUPS_PAGE.COVERAGE.EXCLUDED") : locked ? t("BACKUPS_PAGE.COVERAGE.ALWAYS") : t("BACKUPS_PAGE.COVERAGE.INCLUDED")}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </section>
     </div>
