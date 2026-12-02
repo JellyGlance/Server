@@ -6,6 +6,7 @@ const { axios } = require("../classes/axios");
 const configClass = require("../classes/config");
 const API = require("../classes/api-loader");
 const { getIntegrations } = require("../classes/integration-store");
+const { listArrApps } = require("../classes/arr-instances");
 const { joinSafeHttpUrl, sendSafeError, toSafeHttpUrl, safeHttpGet} = require("../utils/security");
 const { isValidPluginId, pluginImageRequests, shouldTryNextPluginImage } = require("../utils/jellyfin-plugins");
 
@@ -45,19 +46,26 @@ async function attachSonarrSessionRatings(sessions = []) {
 
   try {
     const integrations = await getIntegrations();
-    const sonarr = (integrations.arrApps || []).find(
-      (integration) => integration.connected && String(integration.slug || integration.name || "").toLowerCase().includes("sonarr")
-    );
-    if (!sonarr?.values?.url || !sonarr?.values?.secret) return sessions;
+    const sonarrs = listArrApps(integrations, { kind: "sonarr" });
+    if (!sonarrs.length) return sessions;
 
-    const cacheKey = `${sonarr.instanceId || sonarr.name || sonarr.values.url}`;
+    const cacheKey = sonarrs.map((app) => app.instanceId || app.values.url).join("|");
     let series = sessionSonarrCache.key === cacheKey && Date.now() < sessionSonarrCache.expiresAt ? sessionSonarrCache.series : null;
     if (!series) {
-      const response = await axios.get(`${sonarr.values.url.replace(/\/$/, "")}/api/v3/series`, {
-        timeout: 5000,
-        headers: { "X-Api-Key": sonarr.values.secret },
-      });
-      series = Array.isArray(response.data) ? response.data : [];
+      const lists = await Promise.all(
+        sonarrs.map(async (sonarr) => {
+          try {
+            const response = await axios.get(`${sonarr.values.url.replace(/\/$/, "")}/api/v3/series`, {
+              timeout: 5000,
+              headers: { "X-Api-Key": sonarr.values.secret },
+            });
+            return Array.isArray(response.data) ? response.data : [];
+          } catch {
+            return [];
+          }
+        })
+      );
+      series = lists.flat();
       sessionSonarrCache = { key: cacheKey, expiresAt: Date.now() + 5 * 60 * 1000, series, ratingsByKey: new Map() };
     }
 

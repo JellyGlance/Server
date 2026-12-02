@@ -1,4 +1,5 @@
 const db = require("../db");
+const { ensureUniqueInstanceIds, instanceIdsChanged, matchExistingIntegration } = require("./arr-instances");
 const { createCipheriv, createDecipheriv, createHash, randomBytes } = require("crypto");
 
 const defaultIntegrations = {
@@ -137,7 +138,14 @@ async function getIntegrations() {
     ...defaultIntegrations,
     ...(settings.Integrations || {}),
   };
-  return mapIntegrationSecrets(integrations, decryptSecret);
+  const mapped = mapIntegrationSecrets(integrations, decryptSecret);
+  const unique = ensureUniqueInstanceIds(mapped);
+  if (instanceIdsChanged(mapped, unique)) {
+    // Persist uniqued ids so a later read does not assign a different id.
+    const saved = mapIntegrationSecrets(unique, encryptSecret);
+    await saveSettings({ Integrations: saved });
+  }
+  return unique;
 }
 
 async function saveIntegrations(integrations) {
@@ -155,10 +163,9 @@ async function saveIntegrations(integrations) {
   // secret when a form that edits another integration sends it back blank.
   for (const listName of ["arrApps", "clients", "thirdParty"]) {
     const currentList = Array.isArray(currentIntegrations[listName]) ? currentIntegrations[listName] : [];
-    nextIntegrations[listName] = (Array.isArray(nextIntegrations[listName]) ? nextIntegrations[listName] : []).map((integration) => {
-      const current = currentList.find(
-        (candidate) => candidate.instanceId === integration.instanceId || candidate.slug === integration.slug
-      );
+    const incomingList = Array.isArray(nextIntegrations[listName]) ? nextIntegrations[listName] : [];
+    nextIntegrations[listName] = incomingList.map((integration) => {
+      const current = matchExistingIntegration(currentList, integration, incomingList);
       const incomingSecret = integration.values?.secret;
       if (incomingSecret || !current?.values?.secret) return integration;
 
@@ -173,7 +180,7 @@ async function saveIntegrations(integrations) {
   }
 
   const savedIntegrations = mapIntegrationSecrets(
-    nextIntegrations,
+    ensureUniqueInstanceIds(nextIntegrations),
     encryptSecret
   );
   await saveSettings({ Integrations: savedIntegrations });

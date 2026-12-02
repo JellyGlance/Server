@@ -1,5 +1,6 @@
 const db = require("../db");
 const { axios } = require("./axios");
+const { firstArrMatch } = require("./arr-instances");
 const { getIntegrations } = require("./integration-store");
 const { isSafeObjectKey, joinSafeHttpUrl, mutateSafeRecord, safeAssign, safeDelete, sanitizeForLog, stripTrailingSlashes } = require("../utils/security");
 
@@ -336,22 +337,6 @@ function basenamePath(fullPath = "") {
   return parts[parts.length - 1] || "";
 }
 
-async function findArrAppForMedia(mediaType) {
-  const integrations = await getIntegrations();
-  const needle = String(mediaType || "").toLowerCase() === "tv" ? "sonarr" : "radarr";
-  return (
-    (integrations.arrApps || []).find(
-      (app) =>
-        app.connected &&
-        String(app.name || app.slug || "")
-          .toLowerCase()
-          .includes(needle) &&
-        app.values?.url &&
-        app.values?.secret
-    ) || null
-  );
-}
-
 /**
  * Seerr rootFolder updates do not move titles already added in Radarr/Sonarr.
  * Push the linked Arr item onto the override root folder when present.
@@ -365,20 +350,29 @@ async function ensureArrRootFolderForSeerrItem(item, rootFolder) {
     return { updated: false, reason: "missing arr link" };
   }
 
-  const app = await findArrAppForMedia(mediaType);
-  if (!app) return { updated: false, reason: "no arr app" };
+  const isTv = mediaType === "tv";
+  const resource = isTv ? "series" : "movie";
+  const integrations = await getIntegrations();
+  const hit = await firstArrMatch(integrations, isTv ? "sonarr" : "radarr", async (candidate) => {
+    try {
+      const { data } = await axios.get(
+        joinSafeHttpUrl(cleanIntegrationUrl(candidate.values.url), `/api/v3/${resource}/${encodeURIComponent(externalId)}`),
+        { timeout: 15000, headers: { "X-Api-Key": candidate.values.secret } }
+      );
+      return data;
+    } catch {
+      return null;
+    }
+  });
+  const app = hit?.app;
+  const entity = hit?.result;
+  if (!app || !entity) return { updated: false, reason: app ? "arr item not found" : "no arr app" };
 
   const url = cleanIntegrationUrl(app.values.url);
   const apiKey = app.values.secret;
-  const isTv = mediaType === "tv";
-  const resource = isTv ? "series" : "movie";
   const headers = { "X-Api-Key": apiKey };
 
   try {
-    const { data: entity } = await axios.get(joinSafeHttpUrl(url, `/api/v3/${resource}/${encodeURIComponent(externalId)}`), {
-      timeout: 15000,
-      headers,
-    });
     const currentRoot = stripTrailingSlashes(entity.rootFolderPath || "");
     if (currentRoot === targetRoot) {
       return { updated: false, alreadyMatched: true };

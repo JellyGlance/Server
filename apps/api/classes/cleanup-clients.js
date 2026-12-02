@@ -4,13 +4,10 @@ const mediaServer = require("./media-server-collections");
 const { getIntegrations } = require("./integration-store");
 const { safeHttpGet, joinSafeHttpUrl } = require("../utils/security");
 const { axios } = require("./axios");
+const { listArrApps } = require("./arr-instances");
 
 function cleanUrl(url = "") {
   return String(url).trim().replace(/\/+$/, "");
-}
-
-function findApp(apps, kind) {
-  return apps.find((app) => app.connected && String(app.slug || app.name || "").toLowerCase().includes(kind) && cleanUrl(app.values?.url) && app.values?.secret);
 }
 
 function providerIds(item) {
@@ -46,12 +43,23 @@ function httpError(message, statusCode = 400) {
 
 async function createArrCleanupClient() {
   const integrations = await getIntegrations();
-  const apps = integrations.arrApps || [];
-  const radarr = findApp(apps, "radarr");
-  const sonarr = findApp(apps, "sonarr");
+  const radarrs = listArrApps(integrations, { kind: "radarr" });
+  const sonarrs = listArrApps(integrations, { kind: "sonarr" });
   const cache = new Map();
 
-  // Find the Radarr movie or Sonarr series for a media server item.
+  async function lookupOnApps(apps, path, params, item, ids) {
+    for (const app of apps) {
+      let rows = params ? await arrGet(app, path, params).catch(() => []) : [];
+      if (!Array.isArray(rows) || !rows.length) {
+        const all = await arrGet(app, path).catch(() => []);
+        rows = (all || []).filter((row) => (ids.imdb && row.imdbId === ids.imdb) || (normalizeTitle(row.title) === normalizeTitle(item.name) && (!item.year || Number(row.year) === Number(item.year))));
+      }
+      if (rows?.[0]) return { app, row: rows[0] };
+    }
+    return null;
+  }
+
+  // Find the Radarr movie or Sonarr series for a media server item, trying every instance.
   async function resolve(item) {
     if (cache.has(item.id)) return cache.get(item.id);
     const full = await mediaServer.getFullItem(item.id).catch(() => null);
@@ -59,21 +67,13 @@ async function createArrCleanupClient() {
     const isSeries = String(item.type || full?.Type || "").toLowerCase() === "series";
     let result = null;
     if (isSeries) {
-      if (!sonarr) throw httpError("Connect Sonarr to unmonitor or delete TV shows", 503);
-      let rows = ids.tvdb ? await arrGet(sonarr, "/api/v3/series", { tvdbId: ids.tvdb }).catch(() => []) : [];
-      if (!Array.isArray(rows) || !rows.length) {
-        const all = await arrGet(sonarr, "/api/v3/series");
-        rows = (all || []).filter((row) => (ids.imdb && row.imdbId === ids.imdb) || (normalizeTitle(row.title) === normalizeTitle(item.name) && (!item.year || Number(row.year) === Number(item.year))));
-      }
-      if (rows?.[0]) result = { app: sonarr, kind: "series", id: rows[0].id, title: rows[0].title };
+      if (!sonarrs.length) throw httpError("Connect Sonarr to unmonitor or delete TV shows", 503);
+      const hit = await lookupOnApps(sonarrs, "/api/v3/series", ids.tvdb ? { tvdbId: ids.tvdb } : null, item, ids);
+      if (hit) result = { app: hit.app, kind: "series", id: hit.row.id, title: hit.row.title };
     } else {
-      if (!radarr) throw httpError("Connect Radarr to unmonitor or delete movies", 503);
-      let rows = ids.tmdb ? await arrGet(radarr, "/api/v3/movie", { tmdbId: ids.tmdb }).catch(() => []) : [];
-      if (!Array.isArray(rows) || !rows.length) {
-        const all = await arrGet(radarr, "/api/v3/movie");
-        rows = (all || []).filter((row) => (ids.imdb && row.imdbId === ids.imdb) || (normalizeTitle(row.title) === normalizeTitle(item.name) && (!item.year || Number(row.year) === Number(item.year))));
-      }
-      if (rows?.[0]) result = { app: radarr, kind: "movie", id: rows[0].id, title: rows[0].title };
+      if (!radarrs.length) throw httpError("Connect Radarr to unmonitor or delete movies", 503);
+      const hit = await lookupOnApps(radarrs, "/api/v3/movie", ids.tmdb ? { tmdbId: ids.tmdb } : null, item, ids);
+      if (hit) result = { app: hit.app, kind: "movie", id: hit.row.id, title: hit.row.title };
     }
     if (!result) throw httpError(`“${item.name}” was not found in ${isSeries ? "Sonarr" : "Radarr"}`, 404);
     cache.set(item.id, result);
