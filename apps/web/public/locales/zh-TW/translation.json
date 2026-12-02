@@ -570,7 +570,12 @@
       "BREAK_GLASS": "本機帳號與 JS_USER / JS_PASSWORD 環境變數登入仍可使用，因此即使單一登入故障，您仍能進入。",
       "USE_LOCAL": "改用本機帳號登入",
       "USE_SSO": "返回單一登入"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "工作",

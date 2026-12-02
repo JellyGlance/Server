@@ -570,7 +570,12 @@
       "BREAK_GLASS": "Lokal hesablar və JS_USER / JS_PASSWORD mühit dəyişənləri ilə giriş işləməyə davam edir, ona görə vahid giriş sıradan çıxsa belə daxil ola bilərsiniz.",
       "USE_LOCAL": "Bunun əvəzinə lokal hesabla daxil olun",
       "USE_SSO": "Vahid girişə qayıt"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Tapşırıq",

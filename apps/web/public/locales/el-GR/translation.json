@@ -570,7 +570,12 @@
       "BREAK_GLASS": "Οι τοπικοί λογαριασμοί και η σύνδεση μέσω των μεταβλητών περιβάλλοντος JS_USER / JS_PASSWORD συνεχίζουν να λειτουργούν, ώστε να μπορείτε να μπείτε ακόμη κι αν χαλάσει η ενιαία σύνδεση.",
       "USE_LOCAL": "Σύνδεση με τοπικό λογαριασμό",
       "USE_SSO": "Επιστροφή στην ενιαία σύνδεση"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Εργασία",

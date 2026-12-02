@@ -570,7 +570,12 @@
       "BREAK_GLASS": "Tài khoản cục bộ và đăng nhập bằng biến môi trường JS_USER / JS_PASSWORD vẫn hoạt động, nên bạn vẫn vào được nếu đăng nhập một lần bị lỗi.",
       "USE_LOCAL": "Đăng nhập bằng tài khoản cục bộ",
       "USE_SSO": "Quay lại đăng nhập một lần"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Tác vụ",

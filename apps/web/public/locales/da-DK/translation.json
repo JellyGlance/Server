@@ -570,7 +570,12 @@
       "BREAK_GLASS": "Lokale konti og login via miljøvariablerne JS_USER / JS_PASSWORD virker stadig, så du kan stadig komme ind, hvis single sign-on går i stykker.",
       "USE_LOCAL": "Log ind med en lokal konto i stedet",
       "USE_SSO": "Tilbage til single sign-on"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Job",

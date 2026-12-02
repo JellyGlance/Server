@@ -574,7 +574,12 @@
       "BREAK_GLASS": "تظل الحسابات المحلية وتسجيل الدخول عبر متغيرات البيئة JS_USER / JS_PASSWORD تعمل، لذا يمكنك الدخول حتى إن تعطّل تسجيل الدخول الموحّد.",
       "USE_LOCAL": "تسجيل الدخول بحساب محلي بدلًا من ذلك",
       "USE_SSO": "العودة إلى تسجيل الدخول الموحّد"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "المهمة",

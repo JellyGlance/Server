@@ -570,7 +570,12 @@
       "BREAK_GLASS": "ലോക്കൽ അക്കൗണ്ടുകളും JS_USER / JS_PASSWORD എൻവയോൺമെന്റ് ലോഗിനും പ്രവർത്തിച്ചുകൊണ്ടിരിക്കും, അതിനാൽ സിംഗിൾ സൈൻ-ഓൺ തകരാറിലായാലും നിങ്ങൾക്ക് പ്രവേശിക്കാം.",
       "USE_LOCAL": "പകരം ലോക്കൽ അക്കൗണ്ട് ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക",
       "USE_SSO": "സിംഗിൾ സൈൻ-ഓണിലേക്ക് മടങ്ങുക"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "ജോലി",

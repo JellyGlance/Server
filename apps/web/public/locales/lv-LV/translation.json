@@ -571,7 +571,12 @@
       "BREAK_GLASS": "Lokālie konti un pierakstīšanās ar vides mainīgajiem JS_USER / JS_PASSWORD turpina darboties, tāpēc varēsiet piekļūt arī tad, ja vienotā pierakstīšanās sabojājas.",
       "USE_LOCAL": "Pierakstīties ar lokālu kontu",
       "USE_SSO": "Atpakaļ uz vienoto pierakstīšanos"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Uzdevums",

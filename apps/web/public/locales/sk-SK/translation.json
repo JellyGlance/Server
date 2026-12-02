@@ -572,7 +572,12 @@
       "BREAK_GLASS": "Lokálne účty a prihlásenie cez premenné prostredia JS_USER / JS_PASSWORD fungujú aj naďalej, takže sa prihlásite, aj keď jednotné prihlásenie prestane fungovať.",
       "USE_LOCAL": "Prihlásiť sa lokálnym účtom",
       "USE_SSO": "Späť na jednotné prihlásenie"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Úloha",

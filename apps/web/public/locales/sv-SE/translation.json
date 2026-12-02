@@ -570,7 +570,12 @@
       "BREAK_GLASS": "Lokala konton och inloggningen via miljövariablerna JS_USER / JS_PASSWORD fortsätter att fungera, så du kommer fortfarande in om enkel inloggning slutar fungera.",
       "USE_LOCAL": "Logga in med ett lokalt konto i stället",
       "USE_SSO": "Tillbaka till enkel inloggning"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Jobb",

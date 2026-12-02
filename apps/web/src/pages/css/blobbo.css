@@ -18,10 +18,11 @@
   border-radius: 50%;
   background: radial-gradient(circle at 50% 45%, rgba(var(--primary-rgb, 155, 106, 200), 0.28), rgba(var(--primary-rgb, 155, 106, 200), 0) 70%);
   cursor: pointer;
-  filter: drop-shadow(0 6px 14px rgba(var(--primary-rgb, 155, 106, 200), 0.35));
-  transition: transform 0.2s ease, filter 0.2s ease;
+  /* A box-shadow on the round avatar, not a drop-shadow filter: a filter would re-run on every idle frame. */
+  box-shadow: 0 6px 14px rgba(var(--primary-rgb, 155, 106, 200), 0.3);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
-.blobbo-avatar:hover { transform: scale(1.06); filter: drop-shadow(0 8px 18px rgba(var(--primary-rgb, 155, 106, 200), 0.5)); }
+.blobbo-avatar:hover { transform: scale(1.06); box-shadow: 0 8px 18px rgba(var(--primary-rgb, 155, 106, 200), 0.42); }
 .blobbo-avatar:focus-visible { outline: 2px solid var(--primary-color, #9b6ac8); outline-offset: 3px; }
 .blobbo-avatar img { width: 72px; height: 72px; display: block; margin: 2px auto 0; border-radius: 50%; user-select: none; }
 .blobbo-bubble {
@@ -183,5 +184,5 @@ a.blobbo-btn--primary { color: var(--background-color, #0b0d12); }
 .blobbo-look--on { border-color: var(--primary-color, #9b6ac8); background: rgba(155, 106, 200, 0.18); }
 
 /* Live look: the sticky SVG is animated in place (mild idle), outfit included. */
-.blobbo-avatar .blobbo-look-svg { display: block; width: 72px; height: 72px; margin: 2px auto 0; }
+.blobbo-avatar .blobbo-look-svg { display: block; width: 72px; height: 72px; margin: 2px auto 0; contain: layout style; }
 .blobbo-avatar .blobbo-look-svg svg { display: block; width: 100%; height: 100%; overflow: visible; }

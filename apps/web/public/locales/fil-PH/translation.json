@@ -570,7 +570,12 @@
       "BREAK_GLASS": "Gumagana pa rin ang mga lokal na account at ang login gamit ang environment variable na JS_USER / JS_PASSWORD, kaya makakapasok ka pa rin kahit masira ang single sign-on.",
       "USE_LOCAL": "Mag-sign in na lang gamit ang lokal na account",
       "USE_SSO": "Bumalik sa single sign-on"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Job",

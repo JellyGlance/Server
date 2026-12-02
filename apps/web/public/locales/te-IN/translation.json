@@ -570,7 +570,12 @@
       "BREAK_GLASS": "స్థానిక ఖాతాలు మరియు JS_USER / JS_PASSWORD ఎన్విరాన్‌మెంట్ లాగిన్ పనిచేస్తూనే ఉంటాయి, కాబట్టి సింగిల్ సైన్-ఆన్ పాడైనా మీరు లోపలికి రావచ్చు.",
       "USE_LOCAL": "బదులుగా స్థానిక ఖాతాతో సైన్ ఇన్ చేయండి",
       "USE_SSO": "సింగిల్ సైన్-ఆన్‌కు తిరిగి వెళ్లండి"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "జాబ్",

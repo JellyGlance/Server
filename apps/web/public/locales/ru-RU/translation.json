@@ -572,7 +572,12 @@
       "BREAK_GLASS": "Локальные учётные записи и вход через переменные окружения JS_USER / JS_PASSWORD продолжают работать, так что вы сможете войти, даже если единый вход сломается.",
       "USE_LOCAL": "Войти с локальной учётной записью",
       "USE_SSO": "Вернуться к единому входу"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Задача",

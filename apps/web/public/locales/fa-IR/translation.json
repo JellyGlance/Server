@@ -570,7 +570,12 @@
       "BREAK_GLASS": "حساب‌های محلی و ورود با متغیرهای محیطی JS_USER / JS_PASSWORD همچنان کار می‌کنند، پس حتی اگر ورود یکپارچه از کار بیفتد باز هم می‌توانید وارد شوید.",
       "USE_LOCAL": "به‌جای آن با حساب محلی وارد شوید",
       "USE_SSO": "بازگشت به ورود یکپارچه"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "کار",

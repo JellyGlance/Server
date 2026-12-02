@@ -572,7 +572,12 @@
       "BREAK_GLASS": "Local accounts and the JS_USER / JS_PASSWORD environment login keep working, so you can still get in if single sign-on breaks.",
       "USE_LOCAL": "Sign in with a local account instead",
       "USE_SSO": "Back to single sign-on"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Zadanie",

@@ -570,7 +570,12 @@
       "BREAK_GLASS": "உள்ளூர் கணக்குகளும் JS_USER / JS_PASSWORD சூழல் மாறி உள்நுழைவும் தொடர்ந்து செயல்படும், எனவே ஒற்றை உள்நுழைவு பழுதானாலும் நீங்கள் உள்ளே வரலாம்.",
       "USE_LOCAL": "அதற்குப் பதிலாக உள்ளூர் கணக்கில் உள்நுழையவும்",
       "USE_SSO": "ஒற்றை உள்நுழைவுக்குத் திரும்பு"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "பணி",

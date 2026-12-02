@@ -572,7 +572,12 @@
       "BREAK_GLASS": "Vietinės paskyros ir prisijungimas per aplinkos kintamuosius JS_USER / JS_PASSWORD toliau veikia, todėl galėsite prisijungti, net jei sugestų bendrasis prisijungimas.",
       "USE_LOCAL": "Prisijungti vietine paskyra",
       "USE_SSO": "Grįžti į bendrąjį prisijungimą"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Užduotis",

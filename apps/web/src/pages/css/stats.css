@@ -599,7 +599,6 @@
     linear-gradient(135deg, rgba(var(--primary-rgb), 0.12), rgba(var(--secondary-rgb), 0.045)),
     rgba(14, 18, 26, 0.94);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(18px);
 }
 
 .stats-workbench {

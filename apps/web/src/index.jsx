@@ -11,6 +11,7 @@ import "./index.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./pages/css/width_breakpoint_css.css";
 import "./pages/css/radius_breakpoint_css.css";
+import "./pages/css/effects-reduced.css";
 
 import i18n from "i18next";
 import Backend from "i18next-http-backend";
@@ -23,9 +24,11 @@ import { FIRST_RUN_EXTRAS_KEY } from "./lib/first-run";
 import { languages, languageDirection } from "./lib/languages.js";
 import { DEFAULT_THEME, applyTheme } from "./lib/theme";
 import { initPwaInstall } from "./lib/pwa-install";
+import { initEffectsMode } from "./lib/effects-mode";
 import { isEmby } from "./lib/media-server";
 
 initPwaInstall();
+initEffectsMode();
 
 // The public status page works without logging in, so it skips the app shell entirely.
 const publicPath = window.location.pathname.replace(/\/+$/, "");

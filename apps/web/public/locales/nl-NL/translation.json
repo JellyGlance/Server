@@ -570,7 +570,12 @@
       "BREAK_GLASS": "Lokale accounts en de aanmelding via de omgevingsvariabelen JS_USER / JS_PASSWORD blijven werken, zodat je er nog in kunt als single sign-on stuk gaat.",
       "USE_LOCAL": "Aanmelden met een lokaal account",
       "USE_SSO": "Terug naar single sign-on"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Taak",

@@ -570,7 +570,12 @@
       "BREAK_GLASS": "ಸ್ಥಳೀಯ ಖಾತೆಗಳು ಮತ್ತು JS_USER / JS_PASSWORD ಪರಿಸರ ಲಾಗಿನ್ ಕೆಲಸ ಮಾಡುತ್ತಲೇ ಇರುತ್ತವೆ, ಆದ್ದರಿಂದ ಸಿಂಗಲ್ ಸೈನ್-ಆನ್ ಕೆಟ್ಟರೂ ನೀವು ಒಳಗೆ ಬರಬಹುದು.",
       "USE_LOCAL": "ಬದಲಿಗೆ ಸ್ಥಳೀಯ ಖಾತೆಯಿಂದ ಸೈನ್ ಇನ್ ಮಾಡಿ",
       "USE_SSO": "ಸಿಂಗಲ್ ಸೈನ್-ಆನ್‌ಗೆ ಹಿಂತಿರುಗಿ"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "ಕೆಲಸ",

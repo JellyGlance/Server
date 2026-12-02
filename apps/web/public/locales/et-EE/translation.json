@@ -570,7 +570,12 @@
       "BREAK_GLASS": "Kohalikud kontod ja keskkonnamuutujatega JS_USER / JS_PASSWORD sisselogimine töötavad edasi, nii et pääsete sisse ka siis, kui ühekordne sisselogimine katki läheb.",
       "USE_LOCAL": "Logi hoopis sisse kohaliku kontoga",
       "USE_SSO": "Tagasi ühekordse sisselogimise juurde"
-    }
+    },
+    "REDUCE_EFFECTS": "Reduce motion & effects",
+    "REDUCE_EFFECTS_AUTO": "Automatic (follow my device)",
+    "REDUCE_EFFECTS_ON": "On: reduce motion & effects",
+    "REDUCE_EFFECTS_OFF": "Off: full effects",
+    "REDUCE_EFFECTS_HINT": "Stops Blobbo's idle animation and turns off background blur, glows and shimmering placeholders. Helps on older graphics cards and laptops on battery."
   },
   "TASK_TYPE": {
     "JOB": "Töö",
