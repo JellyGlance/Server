@@ -1276,25 +1276,31 @@ function contentTypeFor(filename) {
 }
 
 // Sends one object to the configured destination (WebDAV/HTTP PUT or S3-compatible PUT).
+// body is a string or Buffer, or { filePath, size, sha256 } to stream a large file without loading it.
 async function sendToDestination(dest, filename, body) {
   const kind = String(dest.kind || "local").toLowerCase();
+  const isFile = Boolean(body && typeof body === "object" && body.filePath);
+  const data = isFile ? fs.createReadStream(body.filePath) : body;
+  const sizeHeaders = isFile ? { "Content-Length": body.size } : {};
+  const timeout = isFile ? 0 : 120000;
   if (kind === "webdav" || kind === "http") {
     const target = joinSafeHttpUrl(cleanUrl(dest.url), encodeURIComponent(filename));
-    await axios.put(target, body, {
-      timeout: 120000,
+    await axios.put(target, data, {
+      timeout,
       auth: dest.username ? { username: dest.username, password: dest.secret || "" } : undefined,
       headers: {
         "Content-Type": contentTypeFor(filename),
+        ...sizeHeaders,
         ...(dest.secret && !dest.username ? { Authorization: dest.secret } : {}),
       },
       maxBodyLength: Infinity,
       maxContentLength: Infinity,
     });
   } else if (kind === "s3") {
-    const request = buildS3Request("PUT", dest, filename, body);
-    await axios.put(toSafeHttpUrl(request.url), body, {
-      timeout: 120000,
-      headers: { "Content-Type": "application/octet-stream", ...request.headers },
+    const request = buildS3Request("PUT", dest, filename, isFile ? { sha256: body.sha256 } : body);
+    await axios.put(toSafeHttpUrl(request.url), data, {
+      timeout,
+      headers: { "Content-Type": "application/octet-stream", ...sizeHeaders, ...request.headers },
       maxBodyLength: Infinity,
       maxContentLength: Infinity,
     });
@@ -1353,6 +1359,20 @@ async function recordOffboxResult(filename, result) {
   }
 }
 
+function describeFile(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = require("crypto").createHash("sha256");
+    let size = 0;
+    fs.createReadStream(filePath)
+      .on("data", (chunk) => {
+        size += chunk.length;
+        hash.update(chunk);
+      })
+      .on("error", reject)
+      .on("end", () => resolve({ filePath, size, sha256: hash.digest("hex") }));
+  });
+}
+
 async function uploadBackupRemote(filePath, refLog) {
   const config = await new configClass().getConfig();
   const dest = config.settings?.BackupDestination || {};
@@ -1360,7 +1380,7 @@ async function uploadBackupRemote(filePath, refLog) {
   if (kind === "local" || !dest.url) return { skipped: true };
   const filename = path.basename(filePath);
   try {
-    await sendToDestination(dest, filename, fs.readFileSync(filePath));
+    await sendToDestination(dest, filename, await describeFile(filePath));
     refLog?.logData?.push({ color: "lawngreen", Message: `Copied backup to ${kind}` });
     await recordOffboxResult(filename, { ok: true, kind });
     return { ok: true };

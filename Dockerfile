@@ -32,6 +32,22 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /app/config /app/backups
 
+# pg_dump and pg_restore for Full (database) backups. They must be the same major version as the
+# database or newer, so the client comes from the PostgreSQL apt repository (Debian's own is older
+# than most servers in use). That repository has no armv7 builds; there Full backups report
+# themselves as unavailable and the portable JSON backup keeps working.
+ARG TARGETARCH
+ARG PG_CLIENT_MAJOR=18
+RUN if [ "$TARGETARCH" != "arm" ]; then \
+    apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && wget -qO /usr/share/keyrings/postgresql.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends "postgresql-client-${PG_CLIENT_MAJOR}" \
+    && rm -rf /var/lib/apt/lists/*; \
+  fi
+
 COPY package*.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY packaging/shims packaging/shims

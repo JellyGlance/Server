@@ -99,14 +99,14 @@ class TaskManager {
     return true;
   }
 
-  startTask(task, triggerType) {
+  startTask(task, triggerType, options) {
     const taskExists = this.tasks[task.name];
     if (!taskExists) {
       console.log(`Task ${task.name} does not exist.`);
       return;
     }
     this.notifyTaskWebhook("task_started", task, { status: "started", triggerType });
-    taskExists.worker.postMessage({ command: "start", triggertype: triggerType });
+    taskExists.worker.postMessage({ command: "start", triggertype: triggerType, ...(options ? { options } : {}) });
   }
 
   stopTask(task) {

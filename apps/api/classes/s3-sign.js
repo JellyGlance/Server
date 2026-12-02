@@ -26,7 +26,8 @@ function buildS3Request(method, dest, filename, body = "", now = new Date()) {
   const parsed = new URL(/^[a-z]+:\/\//i.test(endpoint) ? endpoint : `https://${endpoint}`);
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
-  const payloadHash = sha256Hex(body);
+  // A large file is hashed by the caller while streaming it: pass { sha256 } instead of the bytes.
+  const payloadHash = body && typeof body.sha256 === "string" ? body.sha256 : sha256Hex(body);
   const hostIsAws = /\.amazonaws\.com$/i.test(parsed.host);
   const usePathStyle = dest.pathStyle === true || dest.pathStyle === "true" || !hostIsAws;
   const host = usePathStyle ? parsed.host : `${bucket}.${parsed.host}`;

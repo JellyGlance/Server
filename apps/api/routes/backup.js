@@ -13,8 +13,9 @@ const taskstate = require("../logging/taskstate");
 const taskName = require("../logging/taskName");
 const sanitizeFilename = require("../utils/sanitizer");
 const { getBackupDir } = require("../utils/storage-paths");
-const { listBackupFiles } = require("../utils/backup-files");
-const { getSettings } = require("../classes/admin-history");
+const { listBackupFiles, classifyBackupFile, normalizeRetention } = require("../utils/backup-files");
+const fullBackup = require("../classes/full-backup");
+const { getSettings, mergeSettings } = require("../classes/admin-history");
 const { assertPathInside, safeJoin, fileRateLimit } = require("../utils/security");
 const db = require("../db");
 const { addAuditEntry } = require("../classes/admin-history");
@@ -363,6 +364,14 @@ async function runFirstRunRestore(filePath) {
 // Route handler for backup endpoint
 router.get("/beginBackup", async (req, res) => {
   try {
+    const backupType = ["json", "full", "both"].includes(String(req.query.type || "json")) ? String(req.query.type || "json") : "json";
+    if (backupType !== "json") {
+      const capabilities = await fullBackup.getCapabilities();
+      if (!capabilities.available) {
+        res.status(400).send(`Full backups are not available on this server (${capabilities.reason}).`);
+        return;
+      }
+    }
     const taskManager = new TaskManager().getInstance();
     const taskScheduler = new TaskScheduler().getInstance();
     const success = taskManager.addTask({
@@ -385,8 +394,8 @@ router.get("/beginBackup", async (req, res) => {
       return;
     }
 
-    taskManager.startTask(taskManager.taskList.Backup, triggertype.Manual);
-    sendUpdate("BackupTask", { type: "Start", message: "Manual Backup started", triggerType: triggertype.Manual, taskName: taskName.backup });
+    taskManager.startTask(taskManager.taskList.Backup, triggertype.Manual, { type: backupType });
+    sendUpdate("BackupTask", { type: "Start", message: `Manual ${backupType === "json" ? "" : backupType === "full" ? "Full " : "JSON and Full "}Backup started`, triggerType: triggertype.Manual, taskName: taskName.backup });
   } catch (error) {
     console.error(error);
     res.status(500).send("Backup failed");
@@ -402,6 +411,10 @@ router.get("/restore/:filename", async (req, res) => {
 
     const filename = sanitizeFilename(req.params.filename);
     const filePath = path.join(getBackupDir(), filename);
+    if (classifyBackupFile(filename) !== "json") {
+      res.status(400).send("Full backups are restored with the typed confirmation (restore-full), not this endpoint.");
+      return;
+    }
 
     const pool = createPool();
     try {
@@ -431,10 +444,18 @@ router.get("/restore/:filename", async (req, res) => {
   }
 });
 
+async function listWithDetails() {
+  const settings = await getSettings().catch(() => ({}));
+  const directory = getBackupDir();
+  // Reading a dump's header is cached per file, so only new files cost a pg_restore call.
+  const dumps = fs.existsSync(directory) ? fs.readdirSync(directory).filter((name) => classifyBackupFile(name) === "full") : [];
+  await Promise.all(dumps.map((name) => fullBackup.inspectDump(path.join(directory, name)).catch(() => null)));
+  return listBackupFiles(directory, { offbox: settings.BackupOffbox, inspect: fullBackup.cachedInspection });
+}
+
 router.get("/files", async (req, res) => {
   try {
-    const settings = await getSettings().catch(() => ({}));
-    res.json(listBackupFiles(getBackupDir(), { offbox: settings.BackupOffbox }));
+    res.json(await listWithDetails());
   } catch (error) {
     console.error(error);
     res.status(500).send("Unable to read directory");
@@ -443,8 +464,7 @@ router.get("/files", async (req, res) => {
 
 router.get("/summary", async (req, res) => {
   try {
-    const settings = await getSettings().catch(() => ({}));
-    const backupFiles = listBackupFiles(getBackupDir(), { offbox: settings.BackupOffbox }).sort((a, b) => new Date(b.datecreated) - new Date(a.datecreated));
+    const backupFiles = (await listWithDetails()).sort((a, b) => new Date(b.datecreated) - new Date(a.datecreated));
     res.json({
       count: backupFiles.length,
       latestBackup: backupFiles[0] || null,
@@ -452,6 +472,115 @@ router.get("/summary", async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).send("Unable to read backup summary");
+  }
+});
+
+// Whether Full backups can run on this server (pg_dump and pg_restore present and new enough).
+router.get("/capabilities", async (req, res) => {
+  try {
+    res.json({ full: await fullBackup.getCapabilities() });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to check backup tools");
+  }
+});
+
+router.get("/retention", async (req, res) => {
+  const settings = await getSettings().catch(() => ({}));
+  res.json(normalizeRetention(settings.BackupRetention));
+});
+
+router.post("/retention", async (req, res) => {
+  try {
+    const retention = normalizeRetention(req.body);
+    await mergeSettings({ BackupRetention: retention });
+    await addAuditEntry(req, "backup.retention_changed", retention).catch(() => {});
+    res.json(retention);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to save retention");
+  }
+});
+
+// Compatibility report for a Full backup: versions it was made with and whether it can be restored here.
+router.get("/files/:filename/inspect", async (req, res) => {
+  try {
+    const filename = sanitizeFilename(req.params.filename);
+    const filePath = assertPathInside(getBackupDir(), path.join(getBackupDir(), filename));
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send("Backup file not found");
+      return;
+    }
+    if (classifyBackupFile(filename) !== "full") {
+      res.status(400).send("Only Full backups can be inspected");
+      return;
+    }
+    res.json(await fullBackup.checkRestore(filePath));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to inspect the backup");
+  }
+});
+
+let fullRestoreRunning = false;
+
+router.post("/restore-full/:filename", async (req, res) => {
+  const uuid = randomUUID();
+  const refLog = { logData: [], uuid };
+  if (fullRestoreRunning) {
+    res.status(409).send("A restore is already running");
+    return;
+  }
+  try {
+    const filename = sanitizeFilename(req.params.filename);
+    const filePath = assertPathInside(getBackupDir(), path.join(getBackupDir(), filename));
+    if (classifyBackupFile(filename) !== "full") {
+      res.status(400).send("Only Full backups are restored here");
+      return;
+    }
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send("Backup file not found");
+      return;
+    }
+    if (String(req.body?.confirm || "").trim() !== "RESTORE") {
+      res.status(400).send('Type RESTORE to confirm a full database restore');
+      return;
+    }
+    const taskManager = new TaskManager().getInstance();
+    if (taskManager.tasks?.[taskManager.taskList.Backup.name]) {
+      res.status(409).send("A backup is running. Try again when it has finished.");
+      return;
+    }
+
+    fullRestoreRunning = true;
+    req.setTimeout(0);
+    Logging.insertLog(uuid, triggertype.Manual, taskName.restore);
+    refLog.logData.push({ color: "yellow", Message: `Full restore of ${filename}` });
+    const result = await fullBackup.restoreFullBackup(filePath, {
+      dir: getBackupDir(),
+      log: (message) => refLog.logData.push({ color: "dodgerblue", Message: message }),
+    });
+    refLog.logData.push({ color: "lawngreen", Message: "Restore Complete" });
+    Logging.updateLog(uuid, refLog.logData, taskstate.SUCCESS);
+    await addAuditEntry(req, "backup.full_restored", { filename, safetyCopy: result.safetyCopy }).catch(() => {});
+    const config = await new configClass().getConfig().catch(() => ({}));
+    res.json({
+      message: "Full restore completed successfully",
+      setupState: config.state ?? 0,
+      safetyCopy: result.safetyCopy,
+      migrationsApplied: result.migrationsApplied,
+      durationMs: result.durationMs,
+      warnings: result.compat.warnings,
+    });
+    sendUpdate("GeneralAlert", { type: "Success", message: "Full restore completed successfully.", triggerType: triggertype.Manual, taskName: taskName.restore });
+    sendUpdate("BackupRestore", { type: "Success", message: "Full restore completed successfully", triggerType: triggertype.Manual, taskName: taskName.restore, setupState: config.state ?? 0 });
+  } catch (error) {
+    console.error(error);
+    refLog.logData.push({ color: "red", Message: `Restore failed: ${error.message}` });
+    Logging.updateLog(uuid, refLog.logData, taskstate.FAILED);
+    res.status(error.statusCode || 500).json({ error: error.message || "Restore failed", code: error.code || null, compat: error.compat || null, safetyCopy: error.safetyCopy || null });
+  } finally {
+    fullRestoreRunning = false;
   }
 });
 
@@ -545,13 +674,13 @@ const upload = multer({
   storage: storage,
   fileFilter: function (req, file, cb) {
     const safeName = sanitizeFilename(file.originalname);
-    if (!safeName.endsWith(".json")) {
-      cb(new Error("Only JSON backup files can be uploaded"));
+    if (!classifyBackupFile(safeName)) {
+      cb(new Error("Only JSON or Full (.dump) backup files can be uploaded"));
       return;
     }
     cb(null, true);
   },
-  limits: { fileSize: 1024 * 1024 * 512 },
+  limits: { fileSize: 1024 * 1024 * 1024 * 8 },
 });
 
 router.post("/upload", (req, res) => {
@@ -564,6 +693,24 @@ router.post("/upload", (req, res) => {
     if (!req.file) {
       res.status(400).send("No backup file uploaded");
       return;
+    }
+
+    if (classifyBackupFile(req.file.filename) === "full") {
+      let magic = "";
+      try {
+        const fd = fs.openSync(req.file.path, "r");
+        const buffer = Buffer.alloc(5);
+        fs.readSync(fd, buffer, 0, 5, 0);
+        fs.closeSync(fd);
+        magic = buffer.toString("latin1");
+      } catch {
+        magic = "";
+      }
+      if (magic !== "PGDMP") {
+        fs.rmSync(req.file.path, { force: true });
+        res.status(400).send("That file is not a PostgreSQL custom-format dump");
+        return;
+      }
     }
 
     res.json({

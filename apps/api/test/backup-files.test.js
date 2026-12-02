@@ -58,3 +58,38 @@ test("the streaming scan agrees with parsing, including tricky strings", async (
   assert.deepEqual(await scanJsonBackup(file), { tables: null, rows: null });
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+const { selectFilesToPrune, normalizeRetention, isSafetyCopy } = require("../utils/backup-files");
+
+function file(name, type, daysAgo) {
+  return { name, type, datecreated: new Date(Date.UTC(2026, 11, 10) - daysAgo * 86400000).toISOString() };
+}
+
+test("classifies Full backups and safety copies", () => {
+  assert.equal(classifyBackupFile("backup_full_2026-12-02 10-00-00.dump"), "full");
+  assert.equal(isSafetyCopy("pre-restore_2026-12-02 10-00-00.dump"), true);
+  assert.equal(isSafetyCopy("backup_full_2026-12-02 10-00-00.dump"), false);
+});
+
+test("retention values are clamped and defaulted", () => {
+  assert.deepEqual(normalizeRetention(undefined), { json: { keepLast: 5, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } });
+  assert.deepEqual(normalizeRetention({ json: { keepLast: "2", keepDays: -4 }, full: { keepLast: 9999, keepDays: 30 } }), { json: { keepLast: 2, keepDays: 0 }, full: { keepLast: 365, keepDays: 30 } });
+});
+
+test("keeps the newest N of each type separately", () => {
+  const files = [file("a.json", "json", 1), file("b.json", "json", 2), file("c.json", "json", 3), file("x.dump", "full", 1), file("y.dump", "full", 2)];
+  const doomed = selectFilesToPrune(files, { json: { keepLast: 2 }, full: { keepLast: 1 } }, Date.UTC(2026, 11, 10)).map((f) => f.name).sort();
+  assert.deepEqual(doomed, ["c.json", "y.dump"]);
+});
+
+test("removes files older than the age limit but never the newest of a type", () => {
+  const files = [file("a.json", "json", 40), file("b.json", "json", 50), file("x.dump", "full", 5), file("y.dump", "full", 45)];
+  const doomed = selectFilesToPrune(files, { json: { keepLast: 0, keepDays: 30 }, full: { keepLast: 0, keepDays: 30 } }, Date.UTC(2026, 11, 10)).map((f) => f.name).sort();
+  assert.deepEqual(doomed, ["b.json", "y.dump"]);
+});
+
+test("safety copies are pruned on their own, keeping the two newest", () => {
+  const files = [file("pre-restore_1.dump", "full", 3), file("pre-restore_2.dump", "full", 2), file("pre-restore_3.dump", "full", 1), file("x.dump", "full", 9)];
+  const doomed = selectFilesToPrune(files, { full: { keepLast: 1 } }, Date.UTC(2026, 11, 10)).map((f) => f.name);
+  assert.deepEqual(doomed, ["pre-restore_1.dump"]);
+});

@@ -45,3 +45,37 @@ describe("backups view helpers", () => {
     assert.deepEqual(destinationProblems({ kind: "s3", url: "s3.example" }), ["bucket", "username", "secret"]);
   });
 });
+
+import { canConfirmFullRestore, clampRetentionValue, compatItems, countByType, isRetentionDirty } from "../src/lib/backups-view.js";
+
+describe("full backup helpers", () => {
+  test("counts files by type and keeps safety copies apart", () => {
+    assert.deepEqual(countByType([{ type: "json" }, { type: "full" }, { type: "full", safety: true }, { type: "full" }]), { json: 1, full: 2, safety: 1 });
+    assert.deepEqual(countByType([]), { json: 0, full: 0, safety: 0 });
+  });
+
+  test("compatibility items list blockers before warnings", () => {
+    assert.deepEqual(compatItems({ blockers: ["newer-app"], warnings: ["older-server"] }), [
+      { kind: "block", code: "newer-app" },
+      { kind: "warn", code: "older-server" },
+    ]);
+    assert.deepEqual(compatItems(null), []);
+  });
+
+  test("restore needs the typed word and a compatible backup", () => {
+    assert.equal(canConfirmFullRestore("RESTORE", { ok: true }), true);
+    assert.equal(canConfirmFullRestore(" RESTORE ", { ok: true }), true);
+    assert.equal(canConfirmFullRestore("restore", { ok: true }), false);
+    assert.equal(canConfirmFullRestore("RESTORE", { ok: false }), false);
+    assert.equal(canConfirmFullRestore("RESTORE", null), false);
+  });
+
+  test("retention values are whole numbers within limits", () => {
+    assert.equal(clampRetentionValue("7.9", 365), 7);
+    assert.equal(clampRetentionValue("-3", 365), 0);
+    assert.equal(clampRetentionValue("abc", 365), 0);
+    assert.equal(clampRetentionValue(5000, 365), 365);
+    assert.equal(isRetentionDirty({ a: 1 }, { a: 1 }), false);
+    assert.equal(isRetentionDirty({ a: 1 }, { a: 2 }), true);
+  });
+});

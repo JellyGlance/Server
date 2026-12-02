@@ -7,7 +7,60 @@ const tableCountCache = new Map();
 
 function classifyBackupFile(name) {
   if (/\.json$/i.test(name)) return "json";
+  if (/\.dump$/i.test(name)) return "full";
   return null;
+}
+
+// Safety copies made right before a Full restore are kept apart from the normal retention.
+function isSafetyCopy(name) {
+  return /^pre-restore_.*\.dump$/i.test(name);
+}
+
+const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
+const SAFETY_COPIES_KEPT = 2;
+
+function cleanLimit(value, fallback, max) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const number = Math.floor(Number(value));
+  if (!Number.isFinite(number) || number < 0) return fallback;
+  return Math.min(number, max);
+}
+
+// keepLast: newest N files to keep per type (0 = no limit). keepDays: delete files older than D days (0 = no limit).
+function normalizeRetention(value = {}) {
+  const result = {};
+  for (const type of ["json", "full"]) {
+    const input = value && typeof value === "object" ? value[type] || {} : {};
+    const keepLast = cleanLimit(input.keepLast, DEFAULT_RETENTION[type].keepLast, 365);
+    const keepDays = cleanLimit(input.keepDays, DEFAULT_RETENTION[type].keepDays, 3650);
+    result[type] = { keepLast, keepDays };
+  }
+  return result;
+}
+
+// Which files to delete. A file goes when it is beyond the newest keepLast of its type or older than keepDays.
+// The newest file of a type is never deleted, so a bad setting cannot empty the folder.
+function selectFilesToPrune(files, retention, now = Date.now()) {
+  const rules = normalizeRetention(retention);
+  const doomed = [];
+  const byTime = (a, b) => new Date(b.datecreated || 0) - new Date(a.datecreated || 0);
+  for (const type of ["json", "full"]) {
+    const group = files.filter((file) => file.type === type && !(type === "full" && isSafetyCopy(file.name))).sort(byTime);
+    group.forEach((file, index) => {
+      if (index === 0) return;
+      const { keepLast, keepDays } = rules[type];
+      const tooMany = keepLast > 0 && index >= keepLast;
+      const time = new Date(file.datecreated || 0).getTime();
+      const tooOld = keepDays > 0 && time > 0 && now - time > keepDays * 86400000;
+      if (tooMany || tooOld) doomed.push(file);
+    });
+  }
+  files
+    .filter((file) => file.type === "full" && isSafetyCopy(file.name))
+    .sort(byTime)
+    .slice(SAFETY_COPIES_KEPT)
+    .forEach((file) => doomed.push(file));
+  return doomed;
 }
 
 function getBirthtimeFallback(fileStats, fileName) {
@@ -104,7 +157,7 @@ function countJsonBackup(filePath, size, mtimeMs) {
   return { tables: null, rows: null };
 }
 
-function listBackupFiles(directoryPath, { offbox = {} } = {}) {
+function listBackupFiles(directoryPath, { offbox = {}, inspect = null } = {}) {
   if (!fs.existsSync(directoryPath)) fs.mkdirSync(directoryPath, { recursive: true });
   return fs
     .readdirSync(directoryPath)
@@ -113,7 +166,16 @@ function listBackupFiles(directoryPath, { offbox = {} } = {}) {
     .map(({ name, type }) => {
       const filePath = path.join(directoryPath, name);
       const stats = fs.statSync(filePath);
-      const counts = type === "json" ? countJsonBackup(filePath, stats.size, stats.mtimeMs) : { tables: null, rows: null };
+      let counts = { tables: null, rows: null };
+      let pg = null;
+      if (type === "json") counts = countJsonBackup(filePath, stats.size, stats.mtimeMs);
+      else if (typeof inspect === "function") {
+        const info = inspect(filePath);
+        if (info?.ok) {
+          counts = { tables: info.tables ?? null, rows: null };
+          pg = { server: info.serverVersion || null, dump: info.pgDumpVersion || null, migrations: Array.isArray(info.migrations) ? info.migrations.length : null };
+        }
+      }
       const copy = offbox && typeof offbox === "object" ? offbox[name] : null;
       return {
         name,
@@ -122,9 +184,11 @@ function listBackupFiles(directoryPath, { offbox = {} } = {}) {
         datecreated: getBirthtimeFallback(stats, name),
         tables: counts.tables,
         rows: counts.rows,
+        safety: type === "full" && isSafetyCopy(name),
+        pg,
         offbox: copy ? { ok: Boolean(copy.ok), at: copy.at || null, kind: copy.kind || null, error: copy.error || null } : null,
       };
     });
 }
 
-module.exports = { classifyBackupFile, getBirthtimeFallback, countJsonBackup, scanJsonBackup, listBackupFiles };
+module.exports = { isSafetyCopy, normalizeRetention, selectFilesToPrune, DEFAULT_RETENTION, classifyBackupFile, getBirthtimeFallback, countJsonBackup, scanJsonBackup, listBackupFiles };

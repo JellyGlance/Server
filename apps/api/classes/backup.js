@@ -10,6 +10,8 @@ const { uploadBackupRemote } = require("./command-center");
 
 const taskstate = require("../logging/taskstate");
 const { tables } = require("../global/backup_tables");
+const { listBackupFiles, selectFilesToPrune } = require("../utils/backup-files");
+const { createFullBackup } = require("./full-backup");
 
 // Database connection parameters
 const postgresUser = process.env.POSTGRES_USER;
@@ -28,18 +30,33 @@ function checkFolderWritePermission(folderPath) {
     return false;
   }
 }
-// Backup function
-async function backup(refLog) {
-  const config = await new configClass().getConfig();
+const BACKUP_TYPES = ["json", "full", "both"];
 
-  if (config.error) {
-    refLog.logData.push({ color: "red", Message: "Backup Failed: Failed to get config" });
-    refLog.logData.push({ color: "red", Message: "Backup Failed with errors" });
-    await Logging.updateLog(refLog.uuid, refLog.logData, taskstate.FAILED);
-    return;
+function normalizeBackupType(type) {
+  const value = String(type || "json").toLowerCase();
+  return BACKUP_TYPES.includes(value) ? value : "json";
+}
+
+function failRun(refLog, message) {
+  refLog.logData.push({ color: "red", Message: `Backup Failed: ${message}` });
+  refLog.logData.push({ color: "red", Message: "Backup Failed with errors" });
+}
+
+// Deletes files beyond the retention rules (per type) and returns how many were removed.
+function pruneBackups(directoryPath, retention, refLog) {
+  const files = listBackupFiles(directoryPath);
+  const doomed = selectFilesToPrune(files, retention);
+  for (const file of doomed) {
+    const target = path.join(directoryPath, file.name);
+    fs.unlinkSync(target);
+    refLog.logData.push({ color: "yellow", Message: `${target} has been deleted.` });
   }
+  refLog.logData.push({ color: "lawngreen", Message: doomed.length + " backups removed." });
+  return doomed.length;
+}
 
-  refLog.logData.push({ color: "lawngreen", Message: "Starting Backup" });
+async function createJsonBackup({ config, backuppath, refLog }) {
+  const startedAt = Date.now();
   const pool = new Pool({
     user: postgresUser,
     password: postgresPassword,
@@ -47,120 +64,99 @@ async function backup(refLog) {
     port: postgresPort,
     database: postgresDatabase,
   });
-
-  // Get data from each table and append it to the backup file
-
   try {
-    let now = dayjs();
-    const backuppath = getBackupDir();
-
-    if (!fs.existsSync(backuppath)) {
-      fs.mkdirSync(backuppath, { recursive: true });
-      console.log("Directory created successfully!");
-    }
-    if (!checkFolderWritePermission(backuppath)) {
-      console.error("No write permissions for the folder:", backuppath);
-      refLog.logData.push({ color: "red", Message: "Backup Failed: No write permissions for the folder: " + backuppath });
-      refLog.logData.push({ color: "red", Message: "Backup Failed with errors" });
-      await Logging.updateLog(refLog.uuid, refLog.logData, taskstate.FAILED);
-      await pool.end();
-      return;
-    }
-
     const ExcludedTables = (config.settings?.ExcludedTables || []).filter((table) => table !== "app_config");
-
-    let filteredTables = tables.filter((table) => table.value === "app_config" || !ExcludedTables.includes(table.value));
-
+    const filteredTables = tables.filter((table) => table.value === "app_config" || !ExcludedTables.includes(table.value));
     if (filteredTables.length === 0) {
-      refLog.logData.push({ color: "red", Message: "Backup Failed: No tables to backup" });
-      refLog.logData.push({ color: "red", Message: "Backup Failed with errors" });
-      await Logging.updateLog(refLog.uuid, refLog.logData, taskstate.FAILED);
-      await pool.end();
-      return;
+      throw new Error("No tables to backup");
     }
-
-    const directoryPath = path.join(backuppath, `backup_${now.format("YYYY-MM-DD HH-mm-ss")}.json`);
-    refLog.logData.push({ color: "yellow", Message: "Begin Backup " + directoryPath });
-    const stream = fs.createWriteStream(directoryPath, { flags: "a" });
-    stream.on("error", async (error) => {
-      refLog.logData.push({ color: "red", Message: "Backup Failed: " + error });
-      await Logging.updateLog(refLog.uuid, refLog.logData, taskstate.FAILED);
-      return;
-    });
-    const backup_data = [];
-
-    for (let table of filteredTables) {
-      const query = `SELECT * FROM ${table.value}`;
-
-      const { rows } = await pool.query(query);
+    const filePath = path.join(backuppath, `backup_${dayjs().format("YYYY-MM-DD HH-mm-ss")}.json`);
+    refLog.logData.push({ color: "yellow", Message: "Begin Backup " + filePath });
+    const backupData = [];
+    for (const table of filteredTables) {
+      const { rows } = await pool.query(`SELECT * FROM ${table.value}`);
       refLog.logData.push({ color: "dodgerblue", Message: `Saving ${rows.length} rows for table ${table.value}` });
-
-      backup_data.push({ [table.value]: rows });
+      backupData.push({ [table.value]: rows });
     }
-
+    const stream = fs.createWriteStream(filePath, { flags: "a" });
     await new Promise((resolve, reject) => {
       stream.on("finish", resolve);
       stream.on("error", reject);
-      stream.write(JSON.stringify(backup_data, null, 2));
+      stream.write(JSON.stringify(backupData, null, 2));
       stream.end();
     });
-    refLog.logData.push({ color: "lawngreen", Message: "Backup Complete" });
-    await uploadBackupRemote(directoryPath, refLog);
-    refLog.logData.push({ color: "dodgerblue", Message: "Removing old backups" });
+    return { type: "json", name: path.basename(filePath), path: filePath, size: fs.statSync(filePath).size, durationMs: Date.now() - startedAt };
+  } finally {
+    await pool.end();
+  }
+}
 
-    //Cleanup excess backups
-    let deleteCount = 0;
-    const directoryPathDelete = backuppath;
+async function createFullDatabaseBackup({ backuppath, refLog }) {
+  const result = await createFullBackup({ dir: backuppath, log: (message) => refLog.logData.push({ color: "yellow", Message: message }) });
+  return { type: "full", name: result.name, path: result.path, size: result.size, durationMs: result.durationMs };
+}
 
-    const files = await new Promise((resolve, reject) => {
-      fs.readdir(directoryPathDelete, (err, files) => {
-        if (err) {
-          reject(err);
-        } else {
-          resolve(files);
-        }
-      });
-    });
+// Backup function. options.type is "json" (default), "full" or "both". Resolves to a summary the caller can report.
+async function backup(refLog, options = {}) {
+  const type = normalizeBackupType(options.type);
+  const startedAt = Date.now();
+  const summary = { ok: true, type, files: [], removed: 0, error: null, durationMs: 0 };
+  const config = await new configClass().getConfig();
 
-    let fileData = files
-      .filter((file) => file.endsWith(".json"))
-      .map((file) => {
-        const filePath = path.join(directoryPathDelete, file);
-        const stats = fs.statSync(filePath);
-        return {
-          name: file,
-          size: stats.size,
-          datecreated: stats.birthtime,
-        };
-      });
-
-    fileData = fileData.sort((a, b) => new Date(b.datecreated) - new Date(a.datecreated)).slice(5);
-
-    for (var oldBackup of fileData) {
-      const oldBackupFile = path.join(backuppath, oldBackup.name);
-
-      await new Promise((resolve, reject) => {
-        fs.unlink(oldBackupFile, (err) => {
-          if (err) {
-            reject(err);
-          } else {
-            resolve();
-          }
-        });
-      });
-
-      deleteCount += 1;
-      refLog.logData.push({ color: "yellow", Message: `${oldBackupFile} has been deleted.` });
-    }
-
-    refLog.logData.push({ color: "lawngreen", Message: deleteCount + " backups removed." });
-  } catch (error) {
-    console.log(error);
-    refLog.logData.push({ color: "red", Message: "Backup Failed: " + error });
+  if (config.error) {
+    failRun(refLog, "Failed to get config");
     await Logging.updateLog(refLog.uuid, refLog.logData, taskstate.FAILED);
+    return { ...summary, ok: false, error: "Failed to get config" };
   }
 
-  await pool.end();
+  refLog.logData.push({ color: "lawngreen", Message: `Starting ${type === "both" ? "JSON and Full" : type === "full" ? "Full" : "JSON"} Backup` });
+
+  const backuppath = getBackupDir();
+  try {
+    if (!fs.existsSync(backuppath)) {
+      fs.mkdirSync(backuppath, { recursive: true });
+    }
+    if (!checkFolderWritePermission(backuppath)) {
+      throw new Error("No write permissions for the folder: " + backuppath);
+    }
+  } catch (error) {
+    failRun(refLog, error.message);
+    await Logging.updateLog(refLog.uuid, refLog.logData, taskstate.FAILED);
+    return { ...summary, ok: false, error: error.message, durationMs: Date.now() - startedAt };
+  }
+
+  const wanted = type === "both" ? ["json", "full"] : [type];
+  const errors = [];
+  for (const kind of wanted) {
+    try {
+      const created = kind === "json" ? await createJsonBackup({ config, backuppath, refLog }) : await createFullDatabaseBackup({ backuppath, refLog });
+      refLog.logData.push({ color: "lawngreen", Message: `${kind === "json" ? "JSON" : "Full"} backup complete (${created.name})` });
+      const copy = options.offbox === false ? { skipped: true } : await uploadBackupRemote(created.path, refLog);
+      summary.files.push({ type: created.type, name: created.name, size: created.size, durationMs: created.durationMs, offbox: copy });
+    } catch (error) {
+      console.log(error);
+      errors.push(`${kind === "json" ? "JSON" : "Full"} backup: ${error.message}`);
+      failRun(refLog, error.message);
+    }
+  }
+
+  try {
+    refLog.logData.push({ color: "dodgerblue", Message: "Removing old backups" });
+    summary.removed = pruneBackups(backuppath, config.settings?.BackupRetention, refLog);
+  } catch (error) {
+    console.log(error);
+    refLog.logData.push({ color: "orange", Message: `Removing old backups failed: ${error.message}` });
+  }
+
+  summary.durationMs = Date.now() - startedAt;
+  if (errors.length) {
+    summary.ok = false;
+    summary.error = errors.join("; ");
+    await Logging.updateLog(refLog.uuid, refLog.logData, taskstate.FAILED);
+  }
+  return summary;
 }
 
 module.exports = backup;
+module.exports.normalizeBackupType = normalizeBackupType;
+module.exports.pruneBackups = pruneBackups;

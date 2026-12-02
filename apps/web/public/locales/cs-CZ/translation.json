@@ -1714,7 +1714,8 @@
       "OFFBOX_FAILED": "Last copy failed",
       "OFFBOX_NONE": "No copy sent yet",
       "COVERAGE": "Coverage",
-      "TABLES": "tables included"
+      "TABLES": "tables included",
+      "BREAKDOWN": "{{json}} JSON · {{full}} Full · {{size}}"
     },
     "FILES": {
       "TITLE": "Backup files",
@@ -1730,10 +1731,24 @@
       "COPY_FAILED": "Failed",
       "NOT_COPIED": "Not copied",
       "EMPTY_TITLE": "No backups yet",
-      "EMPTY_BODY": "Create a backup or upload one to see it here."
+      "EMPTY_BODY": "Create a backup or upload one to see it here.",
+      "PG": "PG {{version}}"
     },
     "TYPES": {
-      "JSON": "JSON"
+      "JSON": "JSON",
+      "FULL": "Full",
+      "SAFETY": "Safety copy",
+      "CHOOSE": "Choose backup type",
+      "JSON_TITLE": "Portable JSON",
+      "JSON_HELP": "Selected tables as JSON. Restores into any version.",
+      "FULL_TITLE": "Full database",
+      "FULL_HELP": "Everything in the database (pg_dump). Restores to the same or a newer PostgreSQL.",
+      "BOTH_TITLE": "JSON and Full",
+      "BOTH_HELP": "Create both files in one run.",
+      "UNAVAILABLE_TOOLS_MISSING": "Not available: pg_dump and pg_restore are not installed in this image.",
+      "UNAVAILABLE_TOOL_TOO_OLD": "Not available: pg_dump is older than the database server.",
+      "UNAVAILABLE_SERVER_UNREACHABLE": "Not available: the database server could not be reached.",
+      "UNAVAILABLE_UNKNOWN": "Checking whether Full backups are available…"
     },
     "CONFIRM": {
       "RESTORE_TITLE": "Restore {{name}}?",
@@ -1741,7 +1756,18 @@
       "RESTORE_YES": "Restore now",
       "DELETE_TITLE": "Delete {{name}}?",
       "DELETE_BODY": "The file is removed from this server. A copy already sent off-box is not touched.",
-      "DELETE_YES": "Delete file"
+      "DELETE_YES": "Delete file",
+      "FULL_TITLE": "Restore the whole database from {{name}}?",
+      "FULL_BODY": "This replaces everything in the database, not just the backed-up tables. A safety copy of the current database is saved first, and the restore runs in one step, so a failure changes nothing.",
+      "CHECKING": "Checking that this backup can be restored here…",
+      "MADE_WITH": "Made with",
+      "VERSIONS": "PostgreSQL {{server}}, pg_dump {{dump}}",
+      "THIS_SERVER": "This server",
+      "THIS_VERSIONS": "PostgreSQL {{server}}, pg_restore {{restore}}",
+      "CONTAINS": "Contains",
+      "CONTAINS_VALUE": "{{tables}} tables, {{migrations}} schema migrations",
+      "TYPE_PROMPT": "Type RESTORE to confirm",
+      "FULL_YES": "Restore database"
     },
     "DESTINATION": {
       "TITLE": "Off-box copy",
@@ -1803,7 +1829,34 @@
       "DELETED": "{{name}} deleted",
       "DELETE_FAILED": "Unable to delete the backup",
       "UPLOADED": "{{name}} uploaded. Restore it from the list when you are ready.",
-      "UPLOAD_FAILED": "Unable to upload the backup"
+      "UPLOAD_FAILED": "Unable to upload the backup",
+      "INSPECT_FAILED": "Unable to check this backup",
+      "FULL_RESTORED": "Database restored. A safety copy of the previous data was saved as {{name}}.",
+      "SAFETY_KEPT": "A safety copy was saved as {{name}}."
+    },
+    "COMPAT": {
+      "OK": "Compatible with this server.",
+      "UNREADABLE": "This file cannot be read as a database backup.",
+      "TOOLS_MISSING": "pg_restore is not available on this server.",
+      "TOOL_TOO_OLD": "pg_restore on this server is older than the database server, so it cannot restore safely.",
+      "NEWER_ARCHIVE": "This backup was written by a newer pg_dump than this server can read.",
+      "NEWER_SERVER": "This backup comes from a newer PostgreSQL than this server runs. Upgrade the database first.",
+      "NEWER_APP": "This backup comes from a newer JellyGlance. Update the app first, then restore.",
+      "NOT_JELLYGLANCE": "This does not look like a JellyGlance database.",
+      "OLDER_SERVER": "This backup comes from an older PostgreSQL. That restores fine.",
+      "OLDER_APP": "This backup is from an older JellyGlance. Newer schema updates are applied after the restore."
+    },
+    "RETENTION": {
+      "TITLE": "Retention",
+      "HINT": "Old backups are removed after each new backup, separately for each type.",
+      "KEEP_LAST": "Keep newest",
+      "KEEP_LAST_HELP": "Files to keep. 0 means no limit.",
+      "KEEP_DAYS": "Delete after (days)",
+      "KEEP_DAYS_HELP": "Older files are removed. 0 means never.",
+      "SAVE": "Save retention",
+      "SAVED": "Retention saved",
+      "SAVE_FAILED": "Unable to save retention",
+      "NOTE": "The newest file of each type is always kept. Safety copies from Full restores keep the latest two."
     }
   }
 }

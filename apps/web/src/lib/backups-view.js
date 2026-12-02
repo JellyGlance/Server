@@ -69,3 +69,44 @@ export function destinationProblems(dest = {}) {
   }
   return problems;
 }
+
+export const BACKUP_TYPES = ["json", "full", "both"];
+
+export function countByType(files = []) {
+  return files.reduce(
+    (counts, file) => {
+      if (file?.safety) counts.safety += 1;
+      else if (file?.type === "full") counts.full += 1;
+      else counts.json += 1;
+      return counts;
+    },
+    { json: 0, full: 0, safety: 0 }
+  );
+}
+
+// What the restore panel shows for a compatibility report: blockers first, then warnings.
+export function compatItems(compat) {
+  if (!compat) return [];
+  return [
+    ...(compat.blockers || []).map((code) => ({ kind: "block", code })),
+    ...(compat.warnings || []).map((code) => ({ kind: "warn", code })),
+  ];
+}
+
+export const RESTORE_WORD = "RESTORE";
+
+export function canConfirmFullRestore(typed, compat) {
+  return String(typed || "").trim() === RESTORE_WORD && Boolean(compat?.ok);
+}
+
+export function clampRetentionValue(value, max) {
+  const number = Math.floor(Number(value));
+  if (!Number.isFinite(number) || number < 0) return 0;
+  return Math.min(number, max);
+}
+
+export function isRetentionDirty(current, saved) {
+  return JSON.stringify(current) !== JSON.stringify(saved);
+}
+
+export const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
