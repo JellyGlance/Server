@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { BACKUP_TYPES, DEFAULT_RETENTION, ageInDays, canCopyOffbox, contentsOf, countByType, offboxStateOf, splitSafety, destinationProblems, formatFileSize, isDestinationDirty, normalizeDestination, sortNewestFirst, summarizeBackups } from "../src/lib/backups-view.js";
+import { BACKUP_TYPES, EMPTY_SCHEDULE, isScheduleDirty, notificationStatusKey, scheduleForm, scheduleProblems, triggerKey, DEFAULT_RETENTION, ageInDays, canCopyOffbox, contentsOf, countByType, offboxStateOf, splitSafety, destinationProblems, formatFileSize, isDestinationDirty, normalizeDestination, sortNewestFirst, summarizeBackups } from "../src/lib/backups-view.js";
 
 describe("backups view helpers", () => {
   test("formats sizes", () => {
@@ -106,5 +106,29 @@ describe("full backup helpers", () => {
     assert.equal(canCopyOffbox({ type: "json" }, "s3"), true);
     assert.equal(canCopyOffbox({ type: "database", safety: true }, "s3"), false);
     assert.equal(canCopyOffbox({ type: "full", damaged: true }, "s3"), false);
+  });
+
+  test("schedule form keeps only editable fields and spots changes", () => {
+    const form = scheduleForm({ enabled: true, type: "full", enabledAt: "2026-12-01T00:00:00Z", extra: 1, weekday: "2" });
+    assert.deepEqual(form, { ...EMPTY_SCHEDULE, enabled: true, type: "full", weekday: 2 });
+    assert.equal(isScheduleDirty(form, { ...form, enabledAt: "x" }), false);
+    assert.equal(isScheduleDirty(form, { ...form, time: "04:00" }), true);
+    assert.equal(isScheduleDirty({}, EMPTY_SCHEDULE), false);
+  });
+
+  test("schedule problems depend on the frequency", () => {
+    assert.deepEqual(scheduleProblems({ frequency: "daily", time: "03:00" }), []);
+    assert.deepEqual(scheduleProblems({ frequency: "daily", time: "" }), ["time"]);
+    assert.deepEqual(scheduleProblems({ frequency: "weekly", time: "24:10" }), ["time"]);
+    assert.deepEqual(scheduleProblems({ frequency: "custom", cron: "0 3 * * *" }), []);
+    assert.deepEqual(scheduleProblems({ frequency: "custom", cron: "0 3 *" }), ["cron"]);
+    assert.deepEqual(scheduleProblems({ frequency: "custom", time: "", cron: "*/15 * * * *" }), []);
+  });
+
+  test("notification and trigger labels fall back safely", () => {
+    assert.equal(notificationStatusKey("no-channel"), "NO_CHANNEL");
+    assert.equal(notificationStatusKey("something else"), "OFF");
+    assert.equal(triggerKey("Scheduled"), "SCHEDULED");
+    assert.equal(triggerKey("odd"), "MANUAL");
   });
 });

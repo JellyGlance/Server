@@ -1,8 +1,25 @@
 // Light in-process jobs that run every few minutes: the daily calendar digest and
 // scheduled collection builders. Each job decides for itself whether it is due.
 const CHECK_EVERY_MS = 10 * 60 * 1000;
+const SCHEDULE_CHECK_EVERY_MS = 60 * 1000;
 let timer = null;
+let scheduleTimer = null;
 let running = false;
+let scheduleRunning = false;
+
+// The backup schedule is minute-accurate, so it has its own check. Whether it starts anything is decided in backup-run
+// (schedule enabled and due, JG_DISABLE_SERVER_AUTOMATION not set).
+async function scheduleTick() {
+  if (scheduleRunning) return;
+  scheduleRunning = true;
+  try {
+    await require("./backup-run").maybeRunScheduledBackup();
+  } catch (error) {
+    console.error("[BACKGROUND] Scheduled backup check failed:", error.message);
+  } finally {
+    scheduleRunning = false;
+  }
+}
 
 async function tick() {
   if (running) return;
@@ -29,6 +46,9 @@ function start() {
   setTimeout(tick, 60 * 1000).unref?.();
   timer = setInterval(tick, CHECK_EVERY_MS);
   timer.unref?.();
+  setTimeout(scheduleTick, 20 * 1000).unref?.();
+  scheduleTimer = setInterval(scheduleTick, SCHEDULE_CHECK_EVERY_MS);
+  scheduleTimer.unref?.();
 }
 
-module.exports = { start, tick };
+module.exports = { start, tick, scheduleTick };

@@ -15,6 +15,7 @@ const taskName = require("../logging/taskName");
 const sanitizeFilename = require("../utils/sanitizer");
 const { getBackupDir } = require("../utils/storage-paths");
 const { listBackupFiles, classifyBackupFile, normalizeRetention, isSafetyCopy, settleScans } = require("../utils/backup-files");
+const backupRun = require("../classes/backup-run");
 const { verifyZip } = require("../classes/backup-zip");
 const { uploadBackupRemote } = require("../classes/command-center");
 const fullBackup = require("../classes/full-backup");
@@ -524,6 +525,57 @@ router.post("/retention", async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).send("Unable to save retention");
+  }
+});
+
+// ---- Schedule and notifications ----------------------------------------------------------------
+
+router.get("/schedule", async (req, res) => {
+  try {
+    res.json(await backupRun.overview());
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to load the backup schedule");
+  }
+});
+
+router.post("/schedule", async (req, res) => {
+  try {
+    const result = await backupRun.saveSchedule(req.body);
+    if (!result.ok) {
+      res.status(400).json({ error: "Some schedule settings are not valid", errors: result.errors });
+      return;
+    }
+    await addAuditEntry(req, "backup.schedule_changed", { enabled: result.schedule.enabled, frequency: result.schedule.frequency, type: result.schedule.type }).catch(() => {});
+    res.json(await backupRun.overview());
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to save the backup schedule");
+  }
+});
+
+// Sends (or, where notifications are switched off in this environment, only previews) a sample notification.
+router.post("/schedule/test-notification", async (req, res) => {
+  try {
+    res.json(await backupRun.sendTestNotification({ kind: req.body?.kind === "failure" ? "failure" : "success" }));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to send the test notification");
+  }
+});
+
+// Dry run: says whether a run would start at the given moment (default: now) without starting anything.
+router.post("/schedule/check", async (req, res) => {
+  try {
+    const at = req.body?.at ? new Date(req.body.at) : null;
+    if (at && Number.isNaN(at.getTime())) {
+      res.status(400).send("Invalid date");
+      return;
+    }
+    res.json(await backupRun.maybeRunScheduledBackup({ now: at || undefined, dryRun: true }));
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to check the schedule");
   }
 });
 

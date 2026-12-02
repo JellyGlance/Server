@@ -41,6 +41,7 @@ import {
   splitSafety,
   summarizeBackups,
 } from "../../../lib/backups-view";
+import BackupSchedule from "./backup_schedule";
 import "../../css/settings/backups-page.css";
 
 function getHeaders(contentType = "application/json") {
@@ -724,6 +725,8 @@ function BackupPage() {
           </div>
         )}
       </section>
+
+      <BackupSchedule destinationKind={savedDestination.kind} retention={savedRetention} busy={busy} />
 
       <section className="bk-section" aria-labelledby={`${uid}-offbox`}>
         <div className="bk-section-head">

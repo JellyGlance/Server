@@ -140,3 +140,57 @@ export function isRetentionDirty(current, saved) {
 }
 
 export const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
+
+// ---- Schedule form ------------------------------------------------------------------------------
+
+export const SCHEDULE_FREQUENCIES = ["daily", "weekly", "custom"];
+const SCHEDULE_FIELDS = ["enabled", "frequency", "time", "weekday", "cron", "type", "offbox", "notifyOnSuccess", "notifyOnFailure"];
+
+export const EMPTY_SCHEDULE = {
+  enabled: false,
+  frequency: "daily",
+  time: "03:00",
+  weekday: 0,
+  cron: "0 3 * * *",
+  type: "json",
+  offbox: true,
+  notifyOnSuccess: false,
+  notifyOnFailure: true,
+};
+
+// Only the fields the form edits, with defaults filled in.
+export function scheduleForm(schedule = {}) {
+  const form = { ...EMPTY_SCHEDULE };
+  for (const key of SCHEDULE_FIELDS) if (schedule?.[key] !== undefined && schedule[key] !== null) form[key] = schedule[key];
+  form.weekday = Number(form.weekday) || 0;
+  return form;
+}
+
+export function isScheduleDirty(current, saved) {
+  const a = scheduleForm(current);
+  const b = scheduleForm(saved);
+  return SCHEDULE_FIELDS.some((key) => a[key] !== b[key]);
+}
+
+// Field names that cannot be saved yet. The server checks again, this is for the inline messages.
+export function scheduleProblems(form = {}) {
+  const value = scheduleForm(form);
+  const problems = [];
+  if (value.frequency === "custom") {
+    if (String(value.cron).trim().split(/\s+/).filter(Boolean).length !== 5) problems.push("cron");
+  } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value.time))) {
+    problems.push("time");
+  }
+  return problems;
+}
+
+export const NOTIFICATION_STATUSES = ["sent", "off", "disabled", "no-channel", "failed", "not-configured"];
+
+// Key suffix for a notification status, falling back to "off" for anything unexpected.
+export function notificationStatusKey(status) {
+  return (NOTIFICATION_STATUSES.includes(status) ? status : "off").replace(/-/g, "_").toUpperCase();
+}
+
+export function triggerKey(trigger) {
+  return ["Scheduled", "Manual", "Automatic"].includes(trigger) ? String(trigger).toUpperCase() : "MANUAL";
+}

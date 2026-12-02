@@ -240,7 +240,14 @@ class TaskScheduler {
         this.addFullSyncTask();
         break;
       case "Backup":
-        this.addBackupTask();
+        // The old fixed-interval backup stands down once a schedule is set up, and never runs where automation is switched off.
+        require("./backup-run")
+          .legacyBackupAllowed()
+          .then((allowed) => {
+            if (allowed) this.addBackupTask();
+            else this.defaultIntervals.Backup.NextRunTime = Date.now() + 10 * 60000;
+          })
+          .catch(() => this.addBackupTask());
         break;
       case "JellyfinPlaybackReportingPluginSync":
       case "RefreshDashboardStats":
