@@ -3,6 +3,7 @@ const socketIO = require("socket.io");
 const webSocketServerSingleton = require("./ws-server-singleton.js");
 const SocketIoClient = require("./socket-io-client.js");
 const jwt = require("jsonwebtoken");
+const { visibleSessions } = require("./classes/session-visibility");
 
 let socketClient;
 let io; // Store the socket.io server instance
@@ -115,6 +116,14 @@ const sendToAllClients = (message) => {
   }
 };
 
+// Live sessions name who is watching what, from where, so each socket gets only what its
+// account may see (see classes/session-visibility.js).
+const emitSessions = (ioInstance, sessions) => {
+  for (const socket of ioInstance.sockets.sockets.values()) {
+    socket.emit("sessions", visibleSessions(socket, sessions));
+  }
+};
+
 const sendUpdate = async (tag, message) => {
   // const ignoredTags = ["task-list", "sessions"];
   // if (!ignoredTags.includes(tag)) {
@@ -122,7 +131,11 @@ const sendUpdate = async (tag, message) => {
   // }
   const ioInstance = webSocketServerSingleton.getInstance();
   if (ioInstance) {
-    ioInstance.emit(tag, message);
+    if (tag === "sessions") {
+      emitSessions(ioInstance, message);
+    } else {
+      ioInstance.emit(tag, message);
+    }
   } else {
     const client = getSocketClient();
     if (client.client == null || client.client.connected == false) {
