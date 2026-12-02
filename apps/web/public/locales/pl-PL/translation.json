@@ -1672,7 +1672,8 @@
       "RESTORE": "Restore",
       "DELETE": "Delete",
       "CANCEL": "Cancel",
-      "DISMISS": "Dismiss message"
+      "DISMISS": "Dismiss message",
+      "COPY_OFFBOX": "Copy off-box"
     },
     "STATS": {
       "LABEL": "Backup summary",
@@ -1689,7 +1690,7 @@
       "OFFBOX_NONE": "No copy sent yet",
       "COVERAGE": "Coverage",
       "TABLES": "tables included",
-      "BREAKDOWN": "{{json}} JSON · {{full}} Full · {{size}}"
+      "BREAKDOWN": "{{json}} JSON · {{database}} Database · {{full}} Full · {{size}}"
     },
     "FILES": {
       "TITLE": "Backup files",
@@ -1698,7 +1699,6 @@
       "NAME": "Name",
       "CREATED": "Created",
       "SIZE": "Size",
-      "TABLES": "Tables",
       "OFFBOX": "Off-box",
       "ACTIONS": "Actions",
       "COPIED": "Copied",
@@ -1706,7 +1706,29 @@
       "NOT_COPIED": "Not copied",
       "EMPTY_TITLE": "No backups yet",
       "EMPTY_BODY": "Create a backup or upload one to see it here.",
-      "PG": "PG {{version}}"
+      "PG": "PG {{version}}",
+      "TYPE": "Type",
+      "CONTENTS": "Contents",
+      "CONTENTS_HELP": "JSON backups count datasets (the tables chosen under Coverage). Database and Full backups count every PostgreSQL table, so the numbers are not comparable between types.",
+      "DATASETS_one": "{{count}} dataset",
+      "DATASETS_other": "{{count}} datasets",
+      "DATASETS_HELP": "The tables you chose to include in JSON backups.",
+      "TABLE_COUNT_one": "{{count}} table",
+      "TABLE_COUNT_other": "{{count}} tables",
+      "TABLE_COUNT_HELP": "Every table in the PostgreSQL database.",
+      "FULL_CONTENTS_one": "{{count}} table + config",
+      "FULL_CONTENTS_other": "{{count}} tables + config",
+      "FULL_CONTENTS_HELP": "Every PostgreSQL table, plus config.json (the app settings) and a manifest.",
+      "DAMAGED": "Damaged",
+      "SIZE_JSON": "JSON is readable text, so it is much bigger than a database dump, which is binary and compressed. Older .json files are not compressed.",
+      "SIZE_JSON_GZ": "Compact JSON, compressed with gzip. Readable text compresses well, but a database dump can still be smaller.",
+      "OFFBOX_OFF_HELP": "No off-box destination is set up.",
+      "OFFBOX_SAFETY_HELP": "Safety copies are not sent off-box.",
+      "NOTE": "JSON backups hold the chosen tables as readable text, so they are bigger than a database dump (binary, compressed). New JSON backups are gzip-compressed. Contents count datasets for JSON and PostgreSQL tables for Database and Full.",
+      "SAFETY_TITLE": "Safety copies",
+      "SAFETY_COUNT_one": "{{count}} file · {{size}}",
+      "SAFETY_COUNT_other": "{{count}} files · {{size}}",
+      "SAFETY_HELP": "Saved automatically before a Database or Full restore, so you can undo it. They are not part of your backups and are not copied off-box."
     },
     "TYPES": {
       "JSON": "JSON",
@@ -1714,15 +1736,16 @@
       "SAFETY": "Safety copy",
       "CHOOSE": "Choose backup type",
       "JSON_TITLE": "Portable JSON",
-      "JSON_HELP": "Selected tables as JSON. Restores into any version.",
-      "FULL_TITLE": "Full database",
-      "FULL_HELP": "Everything in the database (pg_dump). Restores to the same or a newer PostgreSQL.",
-      "BOTH_TITLE": "JSON and Full",
-      "BOTH_HELP": "Create both files in one run.",
+      "JSON_HELP": "The chosen tables as compressed JSON. Restores into any version.",
+      "FULL_TITLE": "Full",
+      "FULL_HELP": "A .zip with the database dump, config.json and a manifest. Best for moving or recovering a server.",
       "UNAVAILABLE_TOOLS_MISSING": "Not available: pg_dump and pg_restore are not installed in this image.",
       "UNAVAILABLE_TOOL_TOO_OLD": "Not available: pg_dump is older than the database server.",
       "UNAVAILABLE_SERVER_UNREACHABLE": "Not available: the database server could not be reached.",
-      "UNAVAILABLE_UNKNOWN": "Checking whether Full backups are available…"
+      "UNAVAILABLE_UNKNOWN": "Checking whether database backups are available…",
+      "DATABASE": "Database",
+      "DATABASE_TITLE": "Database",
+      "DATABASE_HELP": "A PostgreSQL dump (.dump) of the whole database. Restores to the same or a newer PostgreSQL."
     },
     "CONFIRM": {
       "RESTORE_TITLE": "Restore {{name}}?",
@@ -1741,7 +1764,8 @@
       "CONTAINS": "Contains",
       "CONTAINS_VALUE": "{{tables}} tables, {{migrations}} schema migrations",
       "TYPE_PROMPT": "Type RESTORE to confirm",
-      "FULL_YES": "Restore database"
+      "FULL_YES": "Restore database",
+      "CONTAINS_ZIP": "{{tables}} tables, {{migrations}} schema migrations, JellyGlance {{app}}, plus config.json"
     },
     "DESTINATION": {
       "TITLE": "Off-box copy",
@@ -1806,7 +1830,10 @@
       "UPLOAD_FAILED": "Unable to upload the backup",
       "INSPECT_FAILED": "Unable to check this backup",
       "FULL_RESTORED": "Database restored. A safety copy of the previous data was saved as {{name}}.",
-      "SAFETY_KEPT": "A safety copy was saved as {{name}}."
+      "SAFETY_KEPT": "A safety copy was saved as {{name}}.",
+      "CREATED_TYPE": "{{type}} backup created",
+      "COPIED_OFFBOX": "{{name}} copied off-box",
+      "COPY_FAILED": "Unable to copy the backup off-box"
     },
     "COMPAT": {
       "OK": "Compatible with this server.",
@@ -1818,7 +1845,10 @@
       "NEWER_APP": "This backup comes from a newer JellyGlance. Update the app first, then restore.",
       "NOT_JELLYGLANCE": "This does not look like a JellyGlance database.",
       "OLDER_SERVER": "This backup comes from an older PostgreSQL. That restores fine.",
-      "OLDER_APP": "This backup is from an older JellyGlance. Newer schema updates are applied after the restore."
+      "OLDER_APP": "This backup is from an older JellyGlance. Newer schema updates are applied after the restore.",
+      "CHECKSUM_MISMATCH": "A file inside this zip does not match its checksum. The zip is damaged or was changed.",
+      "NEWER_FORMAT": "This zip uses a newer backup format than this version of JellyGlance can read.",
+      "INVALID_BACKUP": "This is not a valid JellyGlance Full backup."
     },
     "RETENTION": {
       "TITLE": "Retention",
@@ -1830,7 +1860,7 @@
       "SAVE": "Save retention",
       "SAVED": "Retention saved",
       "SAVE_FAILED": "Unable to save retention",
-      "NOTE": "The newest file of each type is always kept. Safety copies from Full restores keep the latest two."
+      "NOTE": "The newest file of each type is always kept. Safety copies from restores keep the latest two."
     }
   }
 }

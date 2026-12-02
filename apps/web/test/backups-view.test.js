@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { ageInDays, destinationProblems, formatFileSize, isDestinationDirty, normalizeDestination, sortNewestFirst, summarizeBackups } from "../src/lib/backups-view.js";
+import { BACKUP_TYPES, DEFAULT_RETENTION, ageInDays, canCopyOffbox, contentsOf, countByType, offboxStateOf, splitSafety, destinationProblems, formatFileSize, isDestinationDirty, normalizeDestination, sortNewestFirst, summarizeBackups } from "../src/lib/backups-view.js";
 
 describe("backups view helpers", () => {
   test("formats sizes", () => {
@@ -46,14 +46,9 @@ describe("backups view helpers", () => {
   });
 });
 
-import { canConfirmFullRestore, clampRetentionValue, compatItems, countByType, isRetentionDirty } from "../src/lib/backups-view.js";
+import { canConfirmFullRestore, clampRetentionValue, compatItems, isRetentionDirty } from "../src/lib/backups-view.js";
 
 describe("full backup helpers", () => {
-  test("counts files by type and keeps safety copies apart", () => {
-    assert.deepEqual(countByType([{ type: "json" }, { type: "full" }, { type: "full", safety: true }, { type: "full" }]), { json: 1, full: 2, safety: 1 });
-    assert.deepEqual(countByType([]), { json: 0, full: 0, safety: 0 });
-  });
-
   test("compatibility items list blockers before warnings", () => {
     assert.deepEqual(compatItems({ blockers: ["newer-app"], warnings: ["older-server"] }), [
       { kind: "block", code: "newer-app" },
@@ -77,5 +72,39 @@ describe("full backup helpers", () => {
     assert.equal(clampRetentionValue(5000, 365), 365);
     assert.equal(isRetentionDirty({ a: 1 }, { a: 1 }), false);
     assert.equal(isRetentionDirty({ a: 1 }, { a: 2 }), true);
+  });
+
+  test("three backup types and counts per type", () => {
+    assert.deepEqual(BACKUP_TYPES, ["json", "database", "full"]);
+    assert.deepEqual(Object.keys(DEFAULT_RETENTION), BACKUP_TYPES);
+    const files = [{ type: "json" }, { type: "json" }, { type: "database" }, { type: "full" }, { type: "database", safety: true }];
+    assert.deepEqual(countByType(files), { json: 2, database: 1, full: 1, safety: 1 });
+    assert.deepEqual(countByType([]), { json: 0, database: 0, full: 0, safety: 0 });
+  });
+
+  test("safety copies are split from the real backups", () => {
+    const { backups, safety } = splitSafety([{ name: "a" }, { name: "pre", safety: true }, { name: "b" }]);
+    assert.deepEqual(backups.map((f) => f.name), ["a", "b"]);
+    assert.deepEqual(safety.map((f) => f.name), ["pre"]);
+  });
+
+  test("contents carry their unit so different types are not compared", () => {
+    assert.deepEqual(contentsOf({ type: "json", tables: 9 }), { kind: "datasets", count: 9 });
+    assert.deepEqual(contentsOf({ type: "database", tables: 34 }), { kind: "tables", count: 34 });
+    assert.deepEqual(contentsOf({ type: "full", tables: 34 }), { kind: "full", count: 34 });
+    assert.deepEqual(contentsOf({ type: "full", tables: null }), { kind: "unknown", count: null });
+    assert.equal(contentsOf({ type: "full", damaged: true }).kind, "damaged");
+  });
+
+  test("off-box cell is neutral without a destination and only offers copies for real backups", () => {
+    assert.equal(offboxStateOf({}, "local"), "off");
+    assert.equal(offboxStateOf({}, "webdav"), "pending");
+    assert.equal(offboxStateOf({ safety: true }, "webdav"), "none");
+    assert.equal(offboxStateOf({ offbox: { ok: true } }, "s3"), "copied");
+    assert.equal(offboxStateOf({ offbox: { ok: false } }, "s3"), "failed");
+    assert.equal(canCopyOffbox({ type: "json" }, "local"), false);
+    assert.equal(canCopyOffbox({ type: "json" }, "s3"), true);
+    assert.equal(canCopyOffbox({ type: "database", safety: true }, "s3"), false);
+    assert.equal(canCopyOffbox({ type: "full", damaged: true }, "s3"), false);
   });
 });

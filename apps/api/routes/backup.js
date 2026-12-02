@@ -3,6 +3,7 @@ const { Pool } = require("pg");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+const zlib = require("zlib");
 const { randomUUID } = require("crypto");
 const multer = require("multer");
 const jwt = require("jsonwebtoken");
@@ -13,7 +14,9 @@ const taskstate = require("../logging/taskstate");
 const taskName = require("../logging/taskName");
 const sanitizeFilename = require("../utils/sanitizer");
 const { getBackupDir } = require("../utils/storage-paths");
-const { listBackupFiles, classifyBackupFile, normalizeRetention } = require("../utils/backup-files");
+const { listBackupFiles, classifyBackupFile, normalizeRetention, isSafetyCopy, settleScans } = require("../utils/backup-files");
+const { verifyZip } = require("../classes/backup-zip");
+const { uploadBackupRemote } = require("../classes/command-center");
 const fullBackup = require("../classes/full-backup");
 const { getSettings, mergeSettings } = require("../classes/admin-history");
 const { assertPathInside, safeJoin, fileRateLimit } = require("../utils/security");
@@ -44,13 +47,18 @@ const jwtSecret = process.env.JWT_SECRET;
 function readFile(filePath) {
   const safePath = assertPathInside(getBackupDir(), filePath);
   return new Promise((resolve, reject) => {
-    fs.readFile(safePath, "utf8", (err, data) => {
+    fs.readFile(safePath, (err, raw) => {
       if (err) {
         reject(err);
         return;
       }
-      const json = JSON.parse(data);
-      resolve(json);
+      try {
+        // .json.gz backups are recognised by the gzip header, whatever the file is called.
+        const data = raw.length > 2 && raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw) : raw;
+        resolve(JSON.parse(data.toString("utf8")));
+      } catch (error) {
+        reject(error);
+      }
     });
   });
 }
@@ -362,15 +370,28 @@ async function runFirstRunRestore(filePath) {
 }
 
 // Route handler for backup endpoint
+// A second request for the same type within this many seconds is treated as a double click.
+const DUPLICATE_WINDOW_MS = 15000;
+const lastManualStart = {};
+
 router.get("/beginBackup", async (req, res) => {
   try {
-    const backupType = ["json", "full", "both"].includes(String(req.query.type || "json")) ? String(req.query.type || "json") : "json";
+    const requested = String(req.query.type || "json");
+    if (!["json", "database", "full"].includes(requested)) {
+      res.status(400).send("Unknown backup type");
+      return;
+    }
+    const backupType = requested;
     if (backupType !== "json") {
       const capabilities = await fullBackup.getCapabilities();
       if (!capabilities.available) {
-        res.status(400).send(`Full backups are not available on this server (${capabilities.reason}).`);
+        res.status(400).send(`${backupType === "full" ? "Full" : "Database"} backups are not available on this server (${capabilities.reason}).`);
         return;
       }
+    }
+    if (Date.now() - (lastManualStart[backupType] || 0) < DUPLICATE_WINDOW_MS) {
+      res.status(429).send("A backup of this type was just started. Wait a few seconds before starting another.");
+      return;
     }
     const taskManager = new TaskManager().getInstance();
     const taskScheduler = new TaskScheduler().getInstance();
@@ -394,8 +415,9 @@ router.get("/beginBackup", async (req, res) => {
       return;
     }
 
-    taskManager.startTask(taskManager.taskList.Backup, triggertype.Manual, { type: backupType });
-    sendUpdate("BackupTask", { type: "Start", message: `Manual ${backupType === "json" ? "" : backupType === "full" ? "Full " : "JSON and Full "}Backup started`, triggerType: triggertype.Manual, taskName: taskName.backup });
+    lastManualStart[backupType] = Date.now();
+    taskManager.startTask(taskManager.taskList.Backup, triggertype.Manual, { type: backupType, trigger: triggertype.Manual });
+    sendUpdate("BackupTask", { type: "Start", message: `Manual ${backupType === "json" ? "" : backupType === "full" ? "Full " : "Database "}Backup started`, triggerType: triggertype.Manual, taskName: taskName.backup });
   } catch (error) {
     console.error(error);
     res.status(500).send("Backup failed");
@@ -412,7 +434,7 @@ router.get("/restore/:filename", async (req, res) => {
     const filename = sanitizeFilename(req.params.filename);
     const filePath = path.join(getBackupDir(), filename);
     if (classifyBackupFile(filename) !== "json") {
-      res.status(400).send("Full backups are restored with the typed confirmation (restore-full), not this endpoint.");
+      res.status(400).send("Database and Full backups are restored with the typed confirmation (restore-full), not this endpoint.");
       return;
     }
 
@@ -447,10 +469,13 @@ router.get("/restore/:filename", async (req, res) => {
 async function listWithDetails() {
   const settings = await getSettings().catch(() => ({}));
   const directory = getBackupDir();
-  // Reading a dump's header is cached per file, so only new files cost a pg_restore call.
-  const dumps = fs.existsSync(directory) ? fs.readdirSync(directory).filter((name) => classifyBackupFile(name) === "full") : [];
-  await Promise.all(dumps.map((name) => fullBackup.inspectDump(path.join(directory, name)).catch(() => null)));
-  return listBackupFiles(directory, { offbox: settings.BackupOffbox, inspect: fullBackup.cachedInspection });
+  // Reading a dump's header or a zip's manifest is cached per file, so only new files cost a pg_restore call.
+  const heavy = fs.existsSync(directory) ? fs.readdirSync(directory).filter((name) => ["database", "full"].includes(classifyBackupFile(name))) : [];
+  await Promise.all(heavy.map((name) => fullBackup.inspectForList(path.join(directory, name)).catch(() => null)));
+  const options = { offbox: settings.BackupOffbox, inspect: fullBackup.cachedInspection };
+  listBackupFiles(directory, options);
+  await settleScans();
+  return listBackupFiles(directory, options);
 }
 
 router.get("/files", async (req, res) => {
@@ -511,11 +536,11 @@ router.get("/files/:filename/inspect", async (req, res) => {
       res.status(404).send("Backup file not found");
       return;
     }
-    if (classifyBackupFile(filename) !== "full") {
-      res.status(400).send("Only Full backups can be inspected");
+    if (classifyBackupFile(filename) === "json" || !classifyBackupFile(filename)) {
+      res.status(400).send("Only database and Full backups can be inspected");
       return;
     }
-    res.json(await fullBackup.checkRestore(filePath));
+    res.json(await fullBackup.checkRestore(filePath, {}, { dir: getBackupDir() }));
   } catch (error) {
     console.error(error);
     res.status(500).send("Unable to inspect the backup");
@@ -534,8 +559,8 @@ router.post("/restore-full/:filename", async (req, res) => {
   try {
     const filename = sanitizeFilename(req.params.filename);
     const filePath = assertPathInside(getBackupDir(), path.join(getBackupDir(), filename));
-    if (classifyBackupFile(filename) !== "full") {
-      res.status(400).send("Only Full backups are restored here");
+    if (!["database", "full"].includes(classifyBackupFile(filename))) {
+      res.status(400).send("Only database and Full backups are restored here");
       return;
     }
     if (!fs.existsSync(filePath)) {
@@ -555,8 +580,8 @@ router.post("/restore-full/:filename", async (req, res) => {
     fullRestoreRunning = true;
     req.setTimeout(0);
     Logging.insertLog(uuid, triggertype.Manual, taskName.restore);
-    refLog.logData.push({ color: "yellow", Message: `Full restore of ${filename}` });
-    const result = await fullBackup.restoreFullBackup(filePath, {
+    refLog.logData.push({ color: "yellow", Message: `Database restore of ${filename}` });
+    const result = await fullBackup.restoreBackup(filePath, {
       dir: getBackupDir(),
       log: (message) => refLog.logData.push({ color: "dodgerblue", Message: message }),
     });
@@ -610,6 +635,35 @@ router.get("/files/:filename/ticket", (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).send("Unable to create backup download link");
+  }
+});
+
+// Copies one existing backup to the off-box destination. Safety copies from restores are not offered unless asked for.
+router.post("/files/:filename/offbox", async (req, res) => {
+  try {
+    const filename = sanitizeFilename(req.params.filename);
+    const filePath = assertPathInside(getBackupDir(), path.join(getBackupDir(), filename));
+    if (!fs.existsSync(filePath) || !classifyBackupFile(filename)) {
+      res.status(404).send("Backup file not found");
+      return;
+    }
+    if (isSafetyCopy(filename) && req.body?.includeSafety !== true) {
+      res.status(400).send("Safety copies are not copied off-box unless you ask for it explicitly");
+      return;
+    }
+    const result = await uploadBackupRemote(filePath, null);
+    if (result.skipped) {
+      res.status(409).send("No off-box destination is set up");
+      return;
+    }
+    if (!result.ok) {
+      res.status(502).json({ error: result.error || "The off-box copy failed" });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to copy the backup off-box");
   }
 });
 
@@ -675,7 +729,7 @@ const upload = multer({
   fileFilter: function (req, file, cb) {
     const safeName = sanitizeFilename(file.originalname);
     if (!classifyBackupFile(safeName)) {
-      cb(new Error("Only JSON or Full (.dump) backup files can be uploaded"));
+      cb(new Error("Only JSON (.json, .json.gz), database (.dump) or Full (.zip) backup files can be uploaded"));
       return;
     }
     cb(null, true);
@@ -684,7 +738,7 @@ const upload = multer({
 });
 
 router.post("/upload", (req, res) => {
-  upload.single("file")(req, res, (error) => {
+  upload.single("file")(req, res, async (error) => {
     if (error) {
       res.status(400).send(error.message);
       return;
@@ -695,22 +749,36 @@ router.post("/upload", (req, res) => {
       return;
     }
 
-    if (classifyBackupFile(req.file.filename) === "full") {
-      let magic = "";
+    const kind = classifyBackupFile(req.file.filename);
+    const reject = (message) => {
+      fs.rmSync(req.file.path, { force: true });
+      res.status(400).send(message);
+    };
+    const head = (() => {
       try {
         const fd = fs.openSync(req.file.path, "r");
         const buffer = Buffer.alloc(5);
         fs.readSync(fd, buffer, 0, 5, 0);
         fs.closeSync(fd);
-        magic = buffer.toString("latin1");
+        return buffer;
       } catch {
-        magic = "";
+        return Buffer.alloc(0);
       }
-      if (magic !== "PGDMP") {
-        fs.rmSync(req.file.path, { force: true });
-        res.status(400).send("That file is not a PostgreSQL custom-format dump");
+    })();
+    if (kind === "database" && head.toString("latin1") !== "PGDMP") {
+      reject("That file is not a PostgreSQL custom-format dump");
+      return;
+    }
+    if (kind === "full") {
+      const checked = await verifyZip(req.file.path);
+      if (!checked.ok) {
+        reject(`That zip is not a valid Full backup: ${checked.error}`);
         return;
       }
+    }
+    if (kind === "json" && /\.gz$/i.test(req.file.filename) && !(head[0] === 0x1f && head[1] === 0x8b)) {
+      reject("That file is not a gzip compressed JSON backup");
+      return;
     }
 
     res.json({
@@ -740,7 +808,7 @@ const firstRunUpload = multer({
   storage: firstRunStorage,
   fileFilter: function (req, file, cb) {
     const safeName = sanitizeFilename(file.originalname);
-    if (!safeName.endsWith(".json")) {
+    if (!/\.json(\.gz)?$/i.test(safeName)) {
       cb(new Error("Only JSON backup files can be uploaded"));
       return;
     }

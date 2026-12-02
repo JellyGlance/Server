@@ -35,6 +35,7 @@ const { buildOpsDigest, buildLibraryStorage, rememberDevices, pingThirdParty } =
 const { sendConfiguredMail, validateEmail } = require("../classes/smtp-mailer");
 const { createConnectionTestHandler } = require("../classes/connection-test");
 const { getBackupDir } = require("../utils/storage-paths");
+const { classifyBackupFile, isSafetyCopy } = require("../utils/backup-files");
 const { buildJellyfinPluginsResponse } = require("../utils/jellyfin-plugins");
 const {
   getIntegrations,
@@ -227,7 +228,7 @@ function getBackupSummary() {
 
   const backupFiles = fs
     .readdirSync(directoryPath)
-    .filter((file) => file.endsWith(".json"))
+    .filter((file) => classifyBackupFile(file) && !isSafetyCopy(file))
     .map((file) => {
       const filePath = path.join(directoryPath, file);
       const stats = fs.statSync(filePath);

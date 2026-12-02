@@ -1,13 +1,19 @@
 const fs = require("fs");
+const zlib = require("zlib");
 const path = require("path");
 
 // Everything the Backups page needs to know about the files in the backup folder.
 
 const tableCountCache = new Map();
 
+// json: portable JSON (.json, or .json.gz as written now). database: a plain pg_dump (.dump).
+// full: a zip holding the dump, config.json and a manifest.
+const BACKUP_TYPES = ["json", "database", "full"];
+
 function classifyBackupFile(name) {
-  if (/\.json$/i.test(name)) return "json";
-  if (/\.dump$/i.test(name)) return "full";
+  if (/\.json(\.gz)?$/i.test(name)) return "json";
+  if (/\.dump$/i.test(name)) return "database";
+  if (/\.zip$/i.test(name)) return "full";
   return null;
 }
 
@@ -16,7 +22,7 @@ function isSafetyCopy(name) {
   return /^pre-restore_.*\.dump$/i.test(name);
 }
 
-const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
+const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
 const SAFETY_COPIES_KEPT = 2;
 
 function cleanLimit(value, fallback, max) {
@@ -29,7 +35,7 @@ function cleanLimit(value, fallback, max) {
 // keepLast: newest N files to keep per type (0 = no limit). keepDays: delete files older than D days (0 = no limit).
 function normalizeRetention(value = {}) {
   const result = {};
-  for (const type of ["json", "full"]) {
+  for (const type of BACKUP_TYPES) {
     const input = value && typeof value === "object" ? value[type] || {} : {};
     const keepLast = cleanLimit(input.keepLast, DEFAULT_RETENTION[type].keepLast, 365);
     const keepDays = cleanLimit(input.keepDays, DEFAULT_RETENTION[type].keepDays, 3650);
@@ -44,8 +50,8 @@ function selectFilesToPrune(files, retention, now = Date.now()) {
   const rules = normalizeRetention(retention);
   const doomed = [];
   const byTime = (a, b) => new Date(b.datecreated || 0) - new Date(a.datecreated || 0);
-  for (const type of ["json", "full"]) {
-    const group = files.filter((file) => file.type === type && !(type === "full" && isSafetyCopy(file.name))).sort(byTime);
+  for (const type of BACKUP_TYPES) {
+    const group = files.filter((file) => file.type === type && !(type === "database" && isSafetyCopy(file.name))).sort(byTime);
     group.forEach((file, index) => {
       if (index === 0) return;
       const { keepLast, keepDays } = rules[type];
@@ -56,7 +62,7 @@ function selectFilesToPrune(files, retention, now = Date.now()) {
     });
   }
   files
-    .filter((file) => file.type === "full" && isSafetyCopy(file.name))
+    .filter((file) => file.type === "database" && isSafetyCopy(file.name))
     .sort(byTime)
     .slice(SAFETY_COPIES_KEPT)
     .forEach((file) => doomed.push(file));
@@ -105,7 +111,9 @@ async function scanJsonBackup(filePath) {
   let tables = 0;
   let rows = 0;
   let started = false;
-  for await (const chunk of fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 })) {
+  const source = fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 });
+  const input = /\.gz$/i.test(filePath) ? source.pipe(zlib.createGunzip()) : source;
+  for await (const chunk of input) {
     for (let i = 0; i < chunk.length; i++) {
       const byte = chunk[i];
       if (inString) {
@@ -135,7 +143,8 @@ function countJsonBackup(filePath, size, mtimeMs) {
   if (size <= SYNC_PARSE_BYTES) {
     let result = { tables: null, rows: null };
     try {
-      result = summariseTables(JSON.parse(fs.readFileSync(filePath, "utf8")));
+      const raw = fs.readFileSync(filePath);
+      result = summariseTables(JSON.parse((/\.gz$/i.test(filePath) ? zlib.gunzipSync(raw) : raw).toString("utf8")));
     } catch {
       result = { tables: null, rows: null };
     }
@@ -168,13 +177,16 @@ function listBackupFiles(directoryPath, { offbox = {}, inspect = null } = {}) {
       const stats = fs.statSync(filePath);
       let counts = { tables: null, rows: null };
       let pg = null;
+      let appVersion = null;
+      let damaged = false;
       if (type === "json") counts = countJsonBackup(filePath, stats.size, stats.mtimeMs);
       else if (typeof inspect === "function") {
         const info = inspect(filePath);
         if (info?.ok) {
           counts = { tables: info.tables ?? null, rows: null };
-          pg = { server: info.serverVersion || null, dump: info.pgDumpVersion || null, migrations: Array.isArray(info.migrations) ? info.migrations.length : null };
-        }
+          pg = { server: info.serverVersion || null, dump: info.pgDumpVersion || null, migrations: Array.isArray(info.migrations) ? info.migrations.length : info.migrationsCount ?? null };
+          appVersion = info.appVersion || null;
+        } else if (info && info.ok === false) damaged = true;
       }
       const copy = offbox && typeof offbox === "object" ? offbox[name] : null;
       return {
@@ -184,11 +196,22 @@ function listBackupFiles(directoryPath, { offbox = {}, inspect = null } = {}) {
         datecreated: getBirthtimeFallback(stats, name),
         tables: counts.tables,
         rows: counts.rows,
-        safety: type === "full" && isSafetyCopy(name),
+        safety: type === "database" && isSafetyCopy(name),
+        // What "tables" counts differs by type: JSON counts the selected datasets, database and full count PostgreSQL tables.
+        tablesKind: type === "json" ? "datasets" : "tables",
+        includesConfig: type === "full",
+        appVersion,
+        damaged,
         pg,
         offbox: copy ? { ok: Boolean(copy.ok), at: copy.at || null, kind: copy.kind || null, error: copy.error || null } : null,
       };
     });
 }
 
-module.exports = { isSafetyCopy, normalizeRetention, selectFilesToPrune, DEFAULT_RETENTION, classifyBackupFile, getBirthtimeFallback, countJsonBackup, scanJsonBackup, listBackupFiles };
+// Resolves when the background scans of large JSON backups have finished (or after maxMs).
+function settleScans(maxMs = 5000) {
+  if (!inFlightScans.size) return Promise.resolve();
+  return Promise.race([Promise.allSettled([...inFlightScans.values()]), new Promise((resolve) => setTimeout(resolve, maxMs).unref())]);
+}
+
+module.exports = { settleScans, isSafetyCopy, normalizeRetention, selectFilesToPrune, DEFAULT_RETENTION, classifyBackupFile, getBirthtimeFallback, countJsonBackup, scanJsonBackup, listBackupFiles };

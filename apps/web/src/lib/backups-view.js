@@ -70,18 +70,48 @@ export function destinationProblems(dest = {}) {
   return problems;
 }
 
-export const BACKUP_TYPES = ["json", "full", "both"];
+export const BACKUP_TYPES = ["json", "database", "full"];
 
 export function countByType(files = []) {
   return files.reduce(
     (counts, file) => {
       if (file?.safety) counts.safety += 1;
-      else if (file?.type === "full") counts.full += 1;
+      else if (BACKUP_TYPES.includes(file?.type)) counts[file.type] += 1;
       else counts.json += 1;
       return counts;
     },
-    { json: 0, full: 0, safety: 0 }
+    { json: 0, database: 0, full: 0, safety: 0 }
   );
+}
+
+// Real backups and the safety copies made before restores are shown in separate lists.
+export function splitSafety(files = []) {
+  const backups = [];
+  const safety = [];
+  for (const file of files) (file?.safety ? safety : backups).push(file);
+  return { backups, safety };
+}
+
+// What the Contents column shows. JSON counts datasets (the tables chosen in the coverage list), the
+// other types count PostgreSQL tables, so the unit is part of the answer and the two never read as equal.
+export function contentsOf(file) {
+  const count = Number.isFinite(file?.tables) ? file.tables : null;
+  if (file?.damaged) return { kind: "damaged", count: null };
+  if (count === null) return { kind: "unknown", count: null };
+  if (file.type === "full") return { kind: "full", count };
+  if (file.type === "database") return { kind: "tables", count };
+  return { kind: "datasets", count };
+}
+
+// How the Off-box cell reads. A missing destination is a neutral "off", never a warning.
+export function offboxStateOf(file, destinationKind) {
+  if (file?.offbox) return file.offbox.ok ? "copied" : "failed";
+  if (file?.safety) return "none";
+  return destinationKind && destinationKind !== "local" ? "pending" : "off";
+}
+
+export function canCopyOffbox(file, destinationKind) {
+  return Boolean(file) && !file.safety && !file.damaged && destinationKind !== "local" && Boolean(destinationKind);
 }
 
 // What the restore panel shows for a compatibility report: blockers first, then warnings.
@@ -109,4 +139,4 @@ export function isRetentionDirty(current, saved) {
   return JSON.stringify(current) !== JSON.stringify(saved);
 }
 
-export const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
+export const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };

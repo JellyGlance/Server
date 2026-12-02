@@ -2,11 +2,15 @@ const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
 const { Client } = require("pg");
+const os = require("os");
+const zipFormat = require("./backup-zip");
+const appVersion = require("../package.json").version;
 
-// Full (database) backups: a pg_dump custom-format archive of the whole database.
-// The file is a normal pg_dump archive, so it can also be restored by hand with pg_restore.
+// Database backups: a pg_dump custom-format archive of the whole database (.dump). It is a normal
+// pg_dump archive, so it can also be restored by hand with pg_restore.
+// Full backups: a .zip holding that dump, config.json (app_config) and a manifest (see backup-zip.js).
 // Secrets are not treated specially: app_config and the integration settings are inside the
-// dump exactly as the app stores them (integration secrets AES-GCM encrypted with
+// dump and config.json exactly as the app stores them (integration secrets AES-GCM encrypted with
 // INTEGRATION_SECRET_KEY or JWT_SECRET, the off-box destination secret as saved).
 
 const TOOL_TIMEOUT_MS = 60 * 60 * 1000;
@@ -137,7 +141,8 @@ function assessCompatibility(info, env) {
   const warnings = [];
   const details = { pendingMigrations: 0, unknownMigrations: 0 };
   if (!info || info.ok === false) {
-    blockers.push(info?.code === "unsupported-archive" ? "newer-archive" : "unreadable");
+    const code = info?.code;
+    blockers.push(code === "unsupported-archive" ? "newer-archive" : code === "checksum" ? "checksum-mismatch" : code === "newer-format" ? "newer-format" : code === "invalid-backup" ? "invalid-backup" : "unreadable");
     return { ok: false, blockers, warnings, details };
   }
   if (!env.restoreMajor || !env.serverMajor) blockers.push("tools-missing");
@@ -242,38 +247,109 @@ async function getCapabilities(overrides = {}) {
 
 // ---- Create ---------------------------------------------------------------------------------
 
-function timestampName(prefix, now = new Date()) {
+function timestampName(prefix, now = new Date(), extension = ".dump") {
   const pad = (n) => String(n).padStart(2, "0");
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
-  return `${prefix}_${stamp}.dump`;
+  return `${prefix}_${stamp}${extension}`;
 }
 
-async function createFullBackup({ dir, prefix = "backup_full", now = new Date(), overrides = {}, log = () => {} } = {}) {
+async function runDump(targetPath, params, log) {
+  let result;
+  try {
+    result = await run("pg_dump", ["--format=custom", "--no-owner", "--no-privileges", "--file", targetPath, ...connectionArgs(params)], { env: toolEnv(params), maxOutput: 1024 });
+  } catch (error) {
+    fs.rmSync(targetPath, { force: true });
+    throw new FullBackupError(`pg_dump could not start: ${error.message}`, "tools-missing");
+  }
+  if (result.code !== 0) {
+    fs.rmSync(targetPath, { force: true });
+    throw new FullBackupError(`pg_dump failed: ${result.stderr.trim().split("\n").slice(-2).join(" ") || `exit ${result.code}`}`, "dump-failed");
+  }
+}
+
+async function requireCapabilities(overrides) {
   const capabilities = await getCapabilities(overrides);
   if (!capabilities.available) {
-    throw new FullBackupError(`Full backups are not available here (${capabilities.reason})`, capabilities.reason, { capabilities });
+    throw new FullBackupError(`Database backups are not available here (${capabilities.reason})`, capabilities.reason, { capabilities });
   }
+  return capabilities;
+}
+
+// A plain pg_dump archive (.dump). Also used for the safety copy taken before a restore (prefix "pre-restore").
+async function createDatabaseDump({ dir, prefix = "backup_db", now = new Date(), overrides = {}, log = () => {} } = {}) {
+  const capabilities = await requireCapabilities(overrides);
   fs.mkdirSync(dir, { recursive: true });
   const params = connectionParams(overrides);
   const finalPath = path.join(dir, timestampName(prefix, now));
   const partialPath = `${finalPath}.partial`;
   const startedAt = Date.now();
   log(`Running pg_dump ${capabilities.pgDump} against PostgreSQL ${capabilities.server}`);
-  let result;
-  try {
-    result = await run("pg_dump", ["--format=custom", "--no-owner", "--no-privileges", "--file", partialPath, ...connectionArgs(params)], { env: toolEnv(params), maxOutput: 1024 });
-  } catch (error) {
-    fs.rmSync(partialPath, { force: true });
-    throw new FullBackupError(`pg_dump could not start: ${error.message}`, "tools-missing");
-  }
-  if (result.code !== 0) {
-    fs.rmSync(partialPath, { force: true });
-    throw new FullBackupError(`pg_dump failed: ${result.stderr.trim().split("\n").slice(-2).join(" ") || `exit ${result.code}`}`, "dump-failed");
-  }
+  await runDump(partialPath, params);
+  fs.chmodSync(partialPath, 0o600); // backups hold the app settings and encrypted integration secrets
   fs.renameSync(partialPath, finalPath);
   const size = fs.statSync(finalPath).size;
   invalidateInspect(finalPath);
   return { path: finalPath, name: path.basename(finalPath), size, durationMs: Date.now() - startedAt, capabilities };
+}
+
+async function readAppConfigRows(overrides) {
+  const params = connectionParams(overrides);
+  const client = new Client({
+    host: params.host,
+    port: Number(params.port),
+    user: params.user,
+    password: params.password,
+    database: params.database,
+    connectionTimeoutMillis: 8000,
+    ...(process.env.POSTGRES_SSL_ENABLED === "true" ? { ssl: { rejectUnauthorized: process.env.POSTGRES_SSL_REJECT_UNAUTHORIZED !== "false" } } : {}),
+  });
+  await client.connect();
+  try {
+    const { rows } = await client.query("SELECT * FROM app_config");
+    return rows;
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+// A Full backup (.zip): the dump, config.json and a manifest with versions and checksums.
+async function createFullZipBackup({ dir, now = new Date(), overrides = {}, log = () => {} } = {}) {
+  const capabilities = await requireCapabilities(overrides);
+  fs.mkdirSync(dir, { recursive: true });
+  const params = connectionParams(overrides);
+  const finalPath = path.join(dir, timestampName("backup_full", now, ".zip"));
+  const dumpPath = `${finalPath}.dump.partial`;
+  const zipPath = `${finalPath}.partial`;
+  const startedAt = Date.now();
+  try {
+    log(`Running pg_dump ${capabilities.pgDump} against PostgreSQL ${capabilities.server}`);
+    await runDump(dumpPath, params);
+    const info = await inspectDump(dumpPath, { overrides, force: true });
+    if (!info.ok) throw new FullBackupError(`The new dump could not be read back: ${info.error}`, "dump-failed");
+    const rows = await readAppConfigRows(overrides);
+    log("Packing database.dump, config.json and manifest.json into a zip");
+    await zipFormat.writeFullZip({
+      zipPath,
+      dumpPath,
+      config: { format: "jellyglance-config", exportedAt: now.toISOString(), app_config: rows },
+      manifest: {
+        createdAt: now.toISOString(),
+        appVersion,
+        database: params.database,
+        postgres: { server: info.serverVersion, pgDump: info.pgDumpVersion },
+        tables: info.tables,
+        migrations: { count: Array.isArray(info.migrations) ? info.migrations.length : null, latest: Array.isArray(info.migrations) ? info.migrations[info.migrations.length - 1] || null : null },
+      },
+    });
+    fs.chmodSync(zipPath, 0o600);
+    fs.renameSync(zipPath, finalPath);
+  } finally {
+    fs.rmSync(dumpPath, { force: true });
+    fs.rmSync(zipPath, { force: true });
+    invalidateInspect(dumpPath);
+  }
+  invalidateInspect(finalPath);
+  return { path: finalPath, name: path.basename(finalPath), size: fs.statSync(finalPath).size, durationMs: Date.now() - startedAt, capabilities };
 }
 
 // ---- Inspect --------------------------------------------------------------------------------
@@ -330,7 +406,7 @@ async function inspectDump(filePath, { overrides = {}, force = false } = {}) {
   return info;
 }
 
-// What the list on the Backups page needs: cached inspection results keyed by file name.
+// What the list on the Backups page needs: cached inspection results for a file (dump or zip). Zips are read for their manifest only.
 function cachedInspection(filePath) {
   try {
     const stats = fs.statSync(filePath);
@@ -340,16 +416,70 @@ function cachedInspection(filePath) {
   }
 }
 
-async function checkRestore(filePath, overrides = {}) {
-  const [info, capabilities] = await Promise.all([inspectDump(filePath, { overrides }), getCapabilities(overrides)]);
-  const compat = assessCompatibility(info, {
-    restoreMajor: capabilities.pgRestoreMajor,
-    serverMajor: capabilities.serverMajor,
-    localMigrations: localMigrationNames(),
-  });
+function describeZipInfo(result) {
+  if (!result.ok) return result;
+  const m = result.manifest;
+  return {
+    ok: true,
+    kind: "zip",
+    createdAt: m.createdAt || null,
+    appVersion: m.appVersion || null,
+    database: m.database || null,
+    serverVersion: m.postgres?.server || null,
+    pgDumpVersion: m.postgres?.pgDump || null,
+    tables: Number.isFinite(m.tables) ? m.tables : null,
+    migrationsCount: Number.isFinite(m.migrations?.count) ? m.migrations.count : null,
+    migrations: null,
+    manifest: m,
+  };
+}
+
+async function inspectZipBackup(filePath, { force = false } = {}) {
+  const stats = fs.statSync(filePath);
+  const key = `${filePath}:${stats.size}:${stats.mtimeMs}`;
+  if (!force && inspectCache.has(key)) return inspectCache.get(key);
+  const info = describeZipInfo(await zipFormat.inspectZip(filePath));
+  if (inspectCache.size >= INSPECT_CACHE_LIMIT) inspectCache.clear();
+  inspectCache.set(key, info);
+  return info;
+}
+
+// Dumps and zips alike, for the list.
+function inspectForList(filePath) {
+  return /\.zip$/i.test(filePath) ? inspectZipBackup(filePath) : inspectDump(filePath);
+}
+
+const isZip = (filePath) => /\.zip$/i.test(filePath);
+
+function tempDirFor(dir) {
+  return path.join(dir || os.tmpdir(), `.restore-${process.pid}-${Date.now()}`);
+}
+
+// Is this file restorable here? For a zip the structure, manifest and checksums are checked first, then the dump inside.
+async function checkRestore(filePath, overrides = {}, { dir } = {}) {
+  const capabilities = await getCapabilities(overrides);
+  const env = { restoreMajor: capabilities.pgRestoreMajor, serverMajor: capabilities.serverMajor, localMigrations: localMigrationNames() };
+  let info;
+  let manifest = null;
+  if (isZip(filePath)) {
+    const tempDir = tempDirFor(dir);
+    try {
+      const extracted = await zipFormat.extractVerified(filePath, tempDir);
+      manifest = extracted.manifest;
+      info = await inspectDump(extracted.dumpPath, { overrides, force: true });
+    } catch (error) {
+      if (!(error instanceof zipFormat.BackupZipError)) throw error;
+      info = { ok: false, code: error.code === "checksum" ? "checksum" : error.code === "newer-format" ? "newer-format" : "invalid-backup", error: error.message };
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  } else {
+    info = await inspectDump(filePath, { overrides });
+  }
+  const compat = assessCompatibility(info, env);
   if (!capabilities.available && capabilities.reason === "tool-too-old" && !compat.blockers.includes("tools-missing")) compat.blockers.push("tool-too-old");
   compat.ok = compat.blockers.length === 0;
-  return { info, capabilities, compat };
+  return { info: manifest ? { ...info, appVersion: manifest.appVersion || null, kind: "zip" } : info, capabilities, compat };
 }
 
 // ---- Restore --------------------------------------------------------------------------------
@@ -447,19 +577,38 @@ function restoreInTransaction(filePath, params, { serverMajor }) {
 
 // Restores a Full backup. Order: compatibility check, a safety dump of the current database, then
 // one pg_restore in a single transaction (a failure leaves the current data untouched).
-async function restoreFullBackup(filePath, { dir, overrides = {}, runMigrations = true, log = () => {} } = {}) {
-  const check = await checkRestore(filePath, overrides);
+async function restoreBackup(filePath, { dir, overrides = {}, runMigrations = true, log = () => {} } = {}) {
+  const check = await checkRestore(filePath, overrides, { dir });
   if (!check.compat.ok) {
     throw new FullBackupError(`This backup cannot be restored here: ${check.compat.blockers.join(", ")}`, "incompatible", { compat: check.compat, statusCode: 409 });
   }
   log("Compatibility check passed");
-  const safety = await createFullBackup({ dir, prefix: "pre-restore", overrides, log });
+  const safety = await createDatabaseDump({ dir, prefix: "pre-restore", overrides, log });
   log(`Safety copy of the current database saved as ${safety.name}`);
+
+  // A zip is unpacked (and verified again) just before use, so what is restored is exactly what was checked.
+  let tempDir = null;
+  let dumpPath = filePath;
+  if (isZip(filePath)) {
+    tempDir = tempDirFor(dir);
+    try {
+      dumpPath = (await zipFormat.extractVerified(filePath, tempDir)).dumpPath;
+      log("Unpacked database.dump from the zip and verified its checksum");
+    } catch (error) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+      throw new FullBackupError(error.message, "incompatible", { statusCode: 409, safetyCopy: safety.name });
+    }
+  }
 
   const params = connectionParams(overrides);
   const startedAt = Date.now();
   const capabilities = check.capabilities;
-  const result = await restoreInTransaction(filePath, params, { serverMajor: capabilities.serverMajor });
+  let result;
+  try {
+    result = await restoreInTransaction(dumpPath, params, { serverMajor: capabilities.serverMajor });
+  } finally {
+    if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
+  }
   if (!result.ok) {
     throw new FullBackupError(
       `The restore failed and nothing was changed: ${summariseSqlError(result.stderr)}`,
@@ -488,11 +637,14 @@ module.exports = {
   localMigrationNames,
   getToolVersions,
   getCapabilities,
-  createFullBackup,
+  createDatabaseDump,
+  createFullZipBackup,
   inspectDump,
+  inspectZipBackup,
+  inspectForList,
   cachedInspection,
   checkRestore,
-  restoreFullBackup,
+  restoreBackup,
   stripTransactionTimeout,
   summariseSqlError,
   timestampName,

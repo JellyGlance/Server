@@ -9,7 +9,10 @@ import DeleteBinLineIcon from "remixicon-react/DeleteBinLineIcon";
 import Database2LineIcon from "remixicon-react/Database2LineIcon";
 import DownloadCloud2LineIcon from "remixicon-react/DownloadCloud2LineIcon";
 import ErrorWarningFillIcon from "remixicon-react/ErrorWarningFillIcon";
+import FileCopyLineIcon from "remixicon-react/FileCopyLineIcon";
 import FileTextLineIcon from "remixicon-react/FileTextLineIcon";
+import FileZipLineIcon from "remixicon-react/FileZipLineIcon";
+import InformationLineIcon from "remixicon-react/InformationLineIcon";
 import EyeFillIcon from "remixicon-react/EyeFillIcon";
 import EyeOffFillIcon from "remixicon-react/EyeOffFillIcon";
 import PulseLineIcon from "remixicon-react/PulseLineIcon";
@@ -18,19 +21,24 @@ import UploadCloud2LineIcon from "remixicon-react/UploadCloud2LineIcon";
 import axios from "../../../lib/axios_instance";
 import { formatDate as formatLocaleDate } from "../../../lib/format-date";
 import {
+  BACKUP_TYPES,
   DEFAULT_RETENTION,
   EMPTY_DESTINATION,
   ageInDays,
   canConfirmFullRestore,
+  canCopyOffbox,
   clampRetentionValue,
   compatItems,
+  contentsOf,
   countByType,
   destinationProblems,
   isRetentionDirty,
   formatFileSize,
   isDestinationDirty,
   normalizeDestination,
+  offboxStateOf,
   sortNewestFirst,
+  splitSafety,
   summarizeBackups,
 } from "../../../lib/backups-view";
 import "../../css/settings/backups-page.css";
@@ -106,14 +114,16 @@ function BackupPage() {
   const [typed, setTyped] = useState("");
   const menuRef = useRef(null);
 
-  const sortedFiles = useMemo(() => sortNewestFirst(files), [files]);
-  const summary = useMemo(() => summarizeBackups(files, tables), [files, tables]);
+  const { backups: realFiles, safety: safetyFiles } = useMemo(() => splitSafety(files), [files]);
+  const sortedFiles = useMemo(() => sortNewestFirst(realFiles), [realFiles]);
+  const sortedSafety = useMemo(() => sortNewestFirst(safetyFiles), [safetyFiles]);
+  const summary = useMemo(() => summarizeBackups(realFiles, tables), [realFiles, tables]);
   const problems = destinationProblems(destination);
   const dirty = isDestinationDirty(destination, savedDestination);
   const latestAge = ageInDays(summary.latest?.datecreated);
   const lastCopy = sortedFiles.find((file) => file.offbox);
   const counts = useMemo(() => countByType(files), [files]);
-  const fullAvailable = Boolean(capabilities?.full?.available);
+  const dumpsAvailable = Boolean(capabilities?.full?.available);
   const retentionDirty = isRetentionDirty(retention, savedRetention);
   const kindLabel = (kind) => t(`BACKUPS_PAGE.DESTINATION.KIND_${String(kind || "local").toUpperCase()}`);
 
@@ -177,13 +187,14 @@ function BackupPage() {
   }
 
   async function createBackup(type = "json") {
+    if (busyAction) return;
     try {
       setMenuOpen(false);
       setBusyAction("create");
       setMessage(null);
       await axios.get("/backup/beginBackup", { headers: getHeaders(), params: { type }, timeout: 0 });
       await fetchData();
-      setMessage({ type: "success", text: t("BACKUPS_PAGE.MESSAGES.CREATED") });
+      setMessage({ type: "success", text: t("BACKUPS_PAGE.MESSAGES.CREATED_TYPE", { type: t(`BACKUPS_PAGE.TYPES.${type.toUpperCase()}_TITLE`) }) });
     } catch (error) {
       setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.CREATE_FAILED")) });
     } finally {
@@ -229,7 +240,7 @@ function BackupPage() {
   function askRestore(file) {
     setTyped("");
     setRestoreCheck(null);
-    if (file.type === "full") {
+    if (file.type !== "json") {
       setPending({ action: "restore-full", name: file.name });
       axios
         .get(`/backup/files/${encodeURIComponent(file.name)}/inspect`, { headers: getHeaders(), timeout: 120000 })
@@ -257,6 +268,19 @@ function BackupPage() {
       const safety = data?.safetyCopy ? ` ${t("BACKUPS_PAGE.MESSAGES.SAFETY_KEPT", { name: data.safetyCopy })}` : "";
       setMessage({ type: "danger", text: `${reason || t("BACKUPS_PAGE.MESSAGES.RESTORE_FAILED")}${safety}` });
     } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function copyOffbox(filename) {
+    try {
+      setBusyAction(`offbox-${filename}`);
+      await axios.post(`/backup/files/${encodeURIComponent(filename)}/offbox`, {}, { headers: getHeaders(), timeout: 0 });
+      setMessage({ type: "success", text: t("BACKUPS_PAGE.MESSAGES.COPIED_OFFBOX", { name: filename }) });
+    } catch (error) {
+      setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.COPY_FAILED")) });
+    } finally {
+      await fetchData();
       setBusyAction("");
     }
   }
@@ -368,7 +392,7 @@ function BackupPage() {
     const allowed = canConfirmFullRestore(typed, restoreCheck?.compat);
     return (
       <tr className="bk-confirm-row">
-        <td colSpan={6}>
+        <td colSpan={7}>
           <div className="bk-confirm bk-confirm-full" role="alertdialog" aria-label={t("BACKUPS_PAGE.CONFIRM.FULL_TITLE", { name: file.name })}>
             <div className="bk-confirm-copy">
               <strong>{t("BACKUPS_PAGE.CONFIRM.FULL_TITLE", { name: file.name })}</strong>
@@ -392,7 +416,15 @@ function BackupPage() {
                     </div>
                     <div>
                       <dt>{t("BACKUPS_PAGE.CONFIRM.CONTAINS")}</dt>
-                      <dd>{info?.ok ? t("BACKUPS_PAGE.CONFIRM.CONTAINS_VALUE", { tables: info.tables ?? "?", migrations: Array.isArray(info.migrations) ? info.migrations.length : "?" }) : "—"}</dd>
+                      <dd>
+                        {info?.ok
+                          ? t(info.kind === "zip" ? "BACKUPS_PAGE.CONFIRM.CONTAINS_ZIP" : "BACKUPS_PAGE.CONFIRM.CONTAINS_VALUE", {
+                              tables: info.tables ?? "?",
+                              migrations: Array.isArray(info.migrations) ? info.migrations.length : (info.migrationsCount ?? "?"),
+                              app: info.appVersion || "?",
+                            })
+                          : "—"}
+                      </dd>
                     </div>
                   </dl>
                   <ul className="bk-compat">
@@ -435,7 +467,7 @@ function BackupPage() {
     const action = pending.action;
     return (
       <tr className="bk-confirm-row">
-        <td colSpan={6}>
+        <td colSpan={7}>
           <div className="bk-confirm" role="alertdialog" aria-label={t(`BACKUPS_PAGE.CONFIRM.${action === "restore" ? "RESTORE_TITLE" : "DELETE_TITLE"}`, { name: file.name })}>
             <div className="bk-confirm-copy">
               <strong>{t(`BACKUPS_PAGE.CONFIRM.${action === "restore" ? "RESTORE_TITLE" : "DELETE_TITLE"}`, { name: file.name })}</strong>
@@ -455,6 +487,112 @@ function BackupPage() {
     );
   }
 
+  function renderContents(file) {
+    const contents = contentsOf(file);
+    if (contents.kind === "damaged") return <span className="bk-copy is-error">{t("BACKUPS_PAGE.FILES.DAMAGED")}</span>;
+    if (contents.kind === "unknown") return <span className="bk-muted">—</span>;
+    const key = contents.kind === "datasets" ? "DATASETS" : contents.kind === "full" ? "FULL_CONTENTS" : "TABLE_COUNT";
+    return <span title={t(`BACKUPS_PAGE.FILES.${key}_HELP`)}>{t(`BACKUPS_PAGE.FILES.${key}`, { count: contents.count })}</span>;
+  }
+
+  function renderOffbox(file) {
+    const state = offboxStateOf(file, savedDestination.kind);
+    if (state === "copied" || state === "failed") {
+      const ok = state === "copied";
+      return (
+        <span className={`bk-copy ${ok ? "is-ok" : "is-error"}`} title={file.offbox.error || formatWhen(file.offbox.at)}>
+          <StatusDot ok={ok} />
+          {ok ? t("BACKUPS_PAGE.FILES.COPIED") : t("BACKUPS_PAGE.FILES.COPY_FAILED")}
+        </span>
+      );
+    }
+    if (state === "pending") return <span className="bk-muted">{t("BACKUPS_PAGE.FILES.NOT_COPIED")}</span>;
+    return (
+      <span className="bk-muted bk-dash" title={t(state === "off" ? "BACKUPS_PAGE.FILES.OFFBOX_OFF_HELP" : "BACKUPS_PAGE.FILES.OFFBOX_SAFETY_HELP")} aria-label={t(state === "off" ? "BACKUPS_PAGE.FILES.OFFBOX_OFF_HELP" : "BACKUPS_PAGE.FILES.OFFBOX_SAFETY_HELP")}>
+        —
+      </span>
+    );
+  }
+
+  function renderFilesTable(list, safety) {
+    return (
+      <div className={`bk-card${safety ? " bk-card-flat" : ""}`}>
+        <table className="bk-table bk-files-table">
+          <thead>
+            <tr>
+              <th scope="col">{t("BACKUPS_PAGE.FILES.NAME")}</th>
+              <th scope="col">{t("BACKUPS_PAGE.FILES.TYPE")}</th>
+              <th scope="col">{t("BACKUPS_PAGE.FILES.CREATED")}</th>
+              <th scope="col">{t("BACKUPS_PAGE.FILES.SIZE")}</th>
+              <th scope="col">
+                <span className="bk-th-help" title={t("BACKUPS_PAGE.FILES.CONTENTS_HELP")}>
+                  {t("BACKUPS_PAGE.FILES.CONTENTS")}
+                  <InformationLineIcon size={13} aria-hidden="true" />
+                </span>
+              </th>
+              <th scope="col">{t("BACKUPS_PAGE.FILES.OFFBOX")}</th>
+              <th scope="col">
+                <span className="bk-sr">{t("BACKUPS_PAGE.FILES.ACTIONS")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.flatMap((file) => {
+              const rows = [
+                <tr key={file.name} className={pending?.name === file.name ? "is-pending" : ""}>
+                  <td data-label={t("BACKUPS_PAGE.FILES.NAME")} className="bk-name">
+                    <ArchiveDrawerFillIcon size={16} aria-hidden="true" />
+                    <span title={file.name}>{file.name}</span>
+                    {file.pg?.server ? <small className="bk-pg">{t("BACKUPS_PAGE.FILES.PG", { version: file.pg.server })}</small> : null}
+                  </td>
+                  <td data-label={t("BACKUPS_PAGE.FILES.TYPE")}>
+                    <em className={`bk-type is-${file.type || "json"}`}>{t(`BACKUPS_PAGE.TYPES.${String(file.type || "json").toUpperCase()}`)}</em>
+                  </td>
+                  <td data-label={t("BACKUPS_PAGE.FILES.CREATED")}>{formatWhen(file.datecreated)}</td>
+                  <td data-label={t("BACKUPS_PAGE.FILES.SIZE")} title={file.type === "json" ? t(/\.gz$/i.test(file.name) ? "BACKUPS_PAGE.FILES.SIZE_JSON_GZ" : "BACKUPS_PAGE.FILES.SIZE_JSON") : undefined}>
+                    {formatFileSize(file.size)}
+                  </td>
+                  <td data-label={t("BACKUPS_PAGE.FILES.CONTENTS")}>{renderContents(file)}</td>
+                  <td data-label={t("BACKUPS_PAGE.FILES.OFFBOX")}>{renderOffbox(file)}</td>
+                  <td className="bk-row-actions">
+                    {canCopyOffbox(file, savedDestination.kind) ? (
+                      <button type="button" className="bk-btn is-small is-icon" onClick={() => copyOffbox(file.name)} disabled={busy} aria-label={`${t("BACKUPS_PAGE.ACTIONS.COPY_OFFBOX")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.COPY_OFFBOX")}>
+                        {busyAction === `offbox-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <FileCopyLineIcon size={15} aria-hidden="true" />}
+                      </button>
+                    ) : null}
+                    <button type="button" className="bk-btn is-small" onClick={() => downloadBackup(file.name)} disabled={busy} aria-label={`${t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")}>
+                      {busyAction === `download-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <DownloadCloud2LineIcon size={15} aria-hidden="true" />}
+                      <span>{t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")}</span>
+                    </button>
+                    <button type="button" className="bk-btn is-small" onClick={() => askRestore(file)} disabled={busy || file.damaged} aria-label={`${t("BACKUPS_PAGE.ACTIONS.RESTORE")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.RESTORE")}>
+                      {busyAction === `restore-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <RefreshLineIcon size={15} aria-hidden="true" />}
+                      <span>{t("BACKUPS_PAGE.ACTIONS.RESTORE")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="bk-btn is-small is-icon is-danger"
+                      onClick={() => {
+                        setTyped("");
+                        setPending({ action: "delete", name: file.name });
+                      }}
+                      disabled={busy}
+                      aria-label={`${t("BACKUPS_PAGE.ACTIONS.DELETE")} ${file.name}`}
+                      title={t("BACKUPS_PAGE.ACTIONS.DELETE")}
+                    >
+                      {busyAction === `delete-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <DeleteBinLineIcon size={15} aria-hidden="true" />}
+                    </button>
+                  </td>
+                </tr>,
+              ];
+              if (pending?.name === file.name) rows.push(<Fragment key={`${file.name}-confirm`}>{renderConfirm(file)}</Fragment>);
+              return rows;
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
   return (
     <div className="backup-page bk-page">
       <header className="bk-head">
@@ -465,43 +603,34 @@ function BackupPage() {
         </div>
         <div className="bk-head-actions">
           <div className="bk-split" ref={menuRef}>
-            <button type="button" className="bk-btn is-primary" onClick={() => createBackup("json")} disabled={busy}>
+            <button type="button" className="bk-btn is-primary" onClick={() => setMenuOpen(!menuOpen)} disabled={busy} aria-haspopup="menu" aria-expanded={menuOpen}>
               {busyAction === "create" ? <span className="bk-spinner" aria-hidden="true" /> : <AddLineIcon size={15} aria-hidden="true" />}
               {busyAction === "create" ? t("BACKUPS_PAGE.ACTIONS.CREATING") : t("BACKUPS_PAGE.ACTIONS.CREATE")}
-            </button>
-            <button type="button" className="bk-btn is-primary is-caret" onClick={() => setMenuOpen(!menuOpen)} disabled={busy} aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t("BACKUPS_PAGE.TYPES.CHOOSE")} title={t("BACKUPS_PAGE.TYPES.CHOOSE")}>
-              <ArrowDownSLineIcon size={16} aria-hidden="true" />
+              {busyAction === "create" ? null : <ArrowDownSLineIcon size={16} aria-hidden="true" />}
             </button>
             {menuOpen ? (
-              <div className="bk-menu" role="menu">
-                <button type="button" role="menuitem" onClick={() => createBackup("json")}>
-                  <FileTextLineIcon size={18} aria-hidden="true" />
-                  <span>
-                    <strong>{t("BACKUPS_PAGE.TYPES.JSON_TITLE")}</strong>
-                    <small>{t("BACKUPS_PAGE.TYPES.JSON_HELP")}</small>
-                  </span>
-                </button>
-                <button type="button" role="menuitem" onClick={() => createBackup("full")} disabled={!fullAvailable}>
-                  <Database2LineIcon size={18} aria-hidden="true" />
-                  <span>
-                    <strong>{t("BACKUPS_PAGE.TYPES.FULL_TITLE")}</strong>
-                    <small>{fullAvailable ? t("BACKUPS_PAGE.TYPES.FULL_HELP") : t(`BACKUPS_PAGE.TYPES.UNAVAILABLE_${String(capabilities?.full?.reason || "unknown").replace(/-/g, "_").toUpperCase()}`)}</small>
-                  </span>
-                </button>
-                <button type="button" role="menuitem" onClick={() => createBackup("both")} disabled={!fullAvailable}>
-                  <ArchiveDrawerFillIcon size={18} aria-hidden="true" />
-                  <span>
-                    <strong>{t("BACKUPS_PAGE.TYPES.BOTH_TITLE")}</strong>
-                    <small>{t("BACKUPS_PAGE.TYPES.BOTH_HELP")}</small>
-                  </span>
-                </button>
+              <div className="bk-menu" role="menu" aria-label={t("BACKUPS_PAGE.TYPES.CHOOSE")}>
+                {BACKUP_TYPES.map((type) => {
+                  const needsTools = type !== "json";
+                  const unavailable = needsTools && !dumpsAvailable;
+                  const Icon = type === "json" ? FileTextLineIcon : type === "database" ? Database2LineIcon : FileZipLineIcon;
+                  return (
+                    <button type="button" role="menuitem" key={type} onClick={() => createBackup(type)} disabled={unavailable || busy}>
+                      <Icon size={18} aria-hidden="true" />
+                      <span>
+                        <strong>{t(`BACKUPS_PAGE.TYPES.${type.toUpperCase()}_TITLE`)}</strong>
+                        <small>{unavailable ? t(`BACKUPS_PAGE.TYPES.UNAVAILABLE_${String(capabilities?.full?.reason || "unknown").replace(/-/g, "_").toUpperCase()}`) : t(`BACKUPS_PAGE.TYPES.${type.toUpperCase()}_HELP`)}</small>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
           </div>
           <label className={`bk-btn${busy ? " is-disabled" : ""}`}>
             {busyAction === "upload" ? <span className="bk-spinner" aria-hidden="true" /> : <UploadCloud2LineIcon size={15} aria-hidden="true" />}
             {busyAction === "upload" ? t("BACKUPS_PAGE.ACTIONS.UPLOADING", { percent: uploadProgress }) : t("BACKUPS_PAGE.ACTIONS.UPLOAD")}
-            <input ref={fileInputRef} type="file" accept=".json,.dump,application/json" onChange={uploadBackup} disabled={busy} />
+            <input ref={fileInputRef} type="file" accept=".json,.gz,.dump,.zip,application/json,application/gzip,application/zip" onChange={uploadBackup} disabled={busy} />
           </label>
         </div>
       </header>
@@ -526,7 +655,7 @@ function BackupPage() {
         <li>
           <span>{t("BACKUPS_PAGE.STATS.FILES")}</span>
           <strong>{summary.count}</strong>
-          <small>{t("BACKUPS_PAGE.STATS.BREAKDOWN", { json: counts.json, full: counts.full + counts.safety, size: formatFileSize(summary.totalSize) })}</small>
+          <small>{t("BACKUPS_PAGE.STATS.BREAKDOWN", { json: counts.json, database: counts.database, full: counts.full, size: formatFileSize(summary.totalSize) })}</small>
         </li>
         <li>
           <span>{t("BACKUPS_PAGE.STATS.OFFBOX")}</span>
@@ -553,70 +682,33 @@ function BackupPage() {
       <section className="bk-section" aria-labelledby={`${uid}-files`}>
         <div className="bk-section-head">
           <h2 id={`${uid}-files`}>{t("BACKUPS_PAGE.FILES.TITLE")}</h2>
-          <span>{t("BACKUPS_PAGE.FILES.COUNT", { count: files.length })}</span>
+          <span>{t("BACKUPS_PAGE.FILES.COUNT", { count: realFiles.length })}</span>
         </div>
-        {sortedFiles.length ? (
-          <div className="bk-card">
-            <table className="bk-table bk-files-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t("BACKUPS_PAGE.FILES.NAME")}</th>
-                  <th scope="col">{t("BACKUPS_PAGE.FILES.CREATED")}</th>
-                  <th scope="col">{t("BACKUPS_PAGE.FILES.SIZE")}</th>
-                  <th scope="col">{t("BACKUPS_PAGE.FILES.TABLES")}</th>
-                  <th scope="col">{t("BACKUPS_PAGE.FILES.OFFBOX")}</th>
-                  <th scope="col">
-                    <span className="bk-sr">{t("BACKUPS_PAGE.FILES.ACTIONS")}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedFiles.flatMap((file) => {
-                  const rows = [
-                    <tr key={file.name} className={pending?.name === file.name ? "is-pending" : ""}>
-                      <td data-label={t("BACKUPS_PAGE.FILES.NAME")} className="bk-name">
-                        <ArchiveDrawerFillIcon size={16} aria-hidden="true" />
-                        <span title={file.name}>{file.name}</span>
-                        <em className={`bk-type${file.type === "full" ? " is-full" : ""}`}>{t(file.safety ? "BACKUPS_PAGE.TYPES.SAFETY" : `BACKUPS_PAGE.TYPES.${String(file.type || "json").toUpperCase()}`)}</em>
-                        {file.pg?.server ? <small className="bk-pg">{t("BACKUPS_PAGE.FILES.PG", { version: file.pg.server })}</small> : null}
-                      </td>
-                      <td data-label={t("BACKUPS_PAGE.FILES.CREATED")}>{formatWhen(file.datecreated)}</td>
-                      <td data-label={t("BACKUPS_PAGE.FILES.SIZE")}>{formatFileSize(file.size)}</td>
-                      <td data-label={t("BACKUPS_PAGE.FILES.TABLES")}>{file.tables ?? "—"}</td>
-                      <td data-label={t("BACKUPS_PAGE.FILES.OFFBOX")}>
-                        {file.offbox ? (
-                          <span className={`bk-copy ${file.offbox.ok ? "is-ok" : "is-error"}`} title={file.offbox.error || formatWhen(file.offbox.at)}>
-                            <StatusDot ok={file.offbox.ok} />
-                            {file.offbox.ok ? t("BACKUPS_PAGE.FILES.COPIED") : t("BACKUPS_PAGE.FILES.COPY_FAILED")}
-                          </span>
-                        ) : (
-                          <span className="bk-muted">{t("BACKUPS_PAGE.FILES.NOT_COPIED")}</span>
-                        )}
-                      </td>
-                      <td className="bk-row-actions">
-                        <button type="button" className="bk-btn is-small" onClick={() => downloadBackup(file.name)} disabled={busy} aria-label={`${t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")}>
-                          {busyAction === `download-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <DownloadCloud2LineIcon size={15} aria-hidden="true" />}
-                          <span>{t("BACKUPS_PAGE.ACTIONS.DOWNLOAD")}</span>
-                        </button>
-                        <button type="button" className="bk-btn is-small" onClick={() => askRestore(file)} disabled={busy} aria-label={`${t("BACKUPS_PAGE.ACTIONS.RESTORE")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.RESTORE")}>
-                          {busyAction === `restore-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <RefreshLineIcon size={15} aria-hidden="true" />}
-                          <span>{t("BACKUPS_PAGE.ACTIONS.RESTORE")}</span>
-                        </button>
-                        <button type="button" className="bk-btn is-small is-icon is-danger" onClick={() => {
-                            setTyped("");
-                            setPending({ action: "delete", name: file.name });
-                          }} disabled={busy} aria-label={`${t("BACKUPS_PAGE.ACTIONS.DELETE")} ${file.name}`} title={t("BACKUPS_PAGE.ACTIONS.DELETE")}>
-                          {busyAction === `delete-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <DeleteBinLineIcon size={15} aria-hidden="true" />}
-                        </button>
-                      </td>
-                    </tr>,
-                  ];
-                  if (pending?.name === file.name) rows.push(<Fragment key={`${file.name}-confirm`}>{renderConfirm(file)}</Fragment>);
-                  return rows;
-                })}
-              </tbody>
-            </table>
-          </div>
+        {sortedFiles.length || sortedSafety.length ? (
+          <>
+            {sortedFiles.length ? renderFilesTable(sortedFiles, false) : (
+              <div className="bk-empty">
+                <ArchiveDrawerFillIcon size={26} aria-hidden="true" />
+                <strong>{t("BACKUPS_PAGE.FILES.EMPTY_TITLE")}</strong>
+                <span>{t("BACKUPS_PAGE.FILES.EMPTY_BODY")}</span>
+              </div>
+            )}
+            <p className="bk-footnote">
+              <InformationLineIcon size={14} aria-hidden="true" />
+              <span>{t("BACKUPS_PAGE.FILES.NOTE")}</span>
+            </p>
+            {sortedSafety.length ? (
+              <details className="bk-safety" open={sortedSafety.some((file) => file.name === pending?.name) || undefined}>
+                <summary>
+                  <ArrowDownSLineIcon size={16} aria-hidden="true" />
+                  <strong>{t("BACKUPS_PAGE.FILES.SAFETY_TITLE")}</strong>
+                  <span>{t("BACKUPS_PAGE.FILES.SAFETY_COUNT", { count: sortedSafety.length, size: formatFileSize(sortedSafety.reduce((sum, file) => sum + Number(file.size || 0), 0)) })}</span>
+                </summary>
+                <p>{t("BACKUPS_PAGE.FILES.SAFETY_HELP")}</p>
+                {renderFilesTable(sortedSafety, true)}
+              </details>
+            ) : null}
+          </>
         ) : loaded ? (
           <div className="bk-empty">
             <ArchiveDrawerFillIcon size={26} aria-hidden="true" />
@@ -756,7 +848,7 @@ function BackupPage() {
           <span>{t("BACKUPS_PAGE.RETENTION.HINT")}</span>
         </div>
         <form className="bk-card bk-retention" onSubmit={saveRetention}>
-          {["json", "full"].map((type) => (
+          {BACKUP_TYPES.map((type) => (
             <fieldset key={type} className="bk-retention-row">
               <legend>{t(`BACKUPS_PAGE.TYPES.${type.toUpperCase()}_TITLE`)}</legend>
               <div className="bk-field">

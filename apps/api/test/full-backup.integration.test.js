@@ -36,12 +36,12 @@ test("full backup round trip into a throwaway database", { skip: !enabled }, asy
   await admin.query(`DROP DATABASE IF EXISTS "${target}"`);
   await admin.query(`CREATE DATABASE "${target}"`);
   try {
-    const created = await fb.createFullBackup({ dir });
+    const created = await fb.createDatabaseDump({ dir });
     assert.ok(created.size > 0);
     const check = await fb.checkRestore(created.path);
     assert.equal(check.compat.ok, true, JSON.stringify(check.compat));
 
-    await fb.restoreFullBackup(created.path, { dir, overrides: { database: target }, runMigrations: false });
+    await fb.restoreBackup(created.path, { dir, overrides: { database: target }, runMigrations: false });
     assert.deepEqual(await tableCounts(target), await tableCounts(process.env.POSTGRES_DB || "jellyglance"));
     assert.ok(fs.readdirSync(dir).some((name) => name.startsWith("pre-restore_")), "a safety copy is made first");
 
@@ -51,7 +51,47 @@ test("full backup round trip into a throwaway database", { skip: !enabled }, asy
     await t.query("CREATE VIEW zz_blocker AS SELECT * FROM app_config");
     await t.end();
     const before = await tableCounts(target);
-    await assert.rejects(() => fb.restoreFullBackup(created.path, { dir, overrides: { database: target }, runMigrations: false }), (error) => error.code === "restore-failed");
+    await assert.rejects(() => fb.restoreBackup(created.path, { dir, overrides: { database: target }, runMigrations: false }), (error) => error.code === "restore-failed");
+    assert.deepEqual(await tableCounts(target), before);
+  } finally {
+    await admin.query(`DROP DATABASE IF EXISTS "${target}"`);
+    await admin.end();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("full zip backup round trip into a throwaway database", { skip: !enabled }, async () => {
+  const fb = require("../classes/full-backup");
+  const zip = require("../classes/backup-zip");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jg-fullzip-"));
+  const admin = client("postgres");
+  await admin.connect();
+  await admin.query(`DROP DATABASE IF EXISTS "${target}"`);
+  await admin.query(`CREATE DATABASE "${target}"`);
+  try {
+    const created = await fb.createFullZipBackup({ dir });
+    assert.ok(created.name.endsWith(".zip"));
+    assert.deepEqual(fs.readdirSync(dir).filter((name) => name.endsWith(".partial")), [], "no partial files are left behind");
+    const info = await zip.inspectZip(created.path);
+    assert.equal(info.ok, true);
+    assert.ok(info.manifest.tables > 0);
+
+    const check = await fb.checkRestore(created.path, {}, { dir });
+    assert.equal(check.compat.ok, true, JSON.stringify(check.compat));
+
+    await fb.restoreBackup(created.path, { dir, overrides: { database: target }, runMigrations: false });
+    assert.deepEqual(await tableCounts(target), await tableCounts(process.env.POSTGRES_DB || "jellyglance"));
+    assert.ok(fs.readdirSync(dir).some((name) => name.startsWith("pre-restore_")), "a safety copy is made first");
+    assert.deepEqual(fs.readdirSync(dir).filter((name) => !name.startsWith("pre-restore_") && !name.endsWith(".zip")), [], "temporary extraction is cleaned up");
+
+    // A damaged zip is refused and the target is untouched.
+    const bytes = fs.readFileSync(created.path);
+    const damaged = path.join(dir, "damaged.zip");
+    fs.writeFileSync(damaged, bytes.subarray(0, Math.floor(bytes.length / 2)));
+    const before = await tableCounts(target);
+    const refused = await fb.checkRestore(damaged, {}, { dir });
+    assert.equal(refused.compat.ok, false);
+    await assert.rejects(() => fb.restoreBackup(damaged, { dir, overrides: { database: target }, runMigrations: false }));
     assert.deepEqual(await tableCounts(target), before);
   } finally {
     await admin.query(`DROP DATABASE IF EXISTS "${target}"`);

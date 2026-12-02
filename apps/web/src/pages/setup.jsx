@@ -311,8 +311,8 @@ function Setup() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!String(file.name || "").toLowerCase().endsWith(".json")) {
-      setRestoreStatus({ status: "error", message: "Choose a JellyGlance or Jellystat .json backup file." });
+    if (!/\.json(\.gz)?$/i.test(String(file.name || ""))) {
+      setRestoreStatus({ status: "error", message: "Choose a JellyGlance or Jellystat .json or .json.gz backup file." });
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -535,7 +535,7 @@ function Setup() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".json,application/json"
+                    accept=".json,.gz,application/json,application/gzip"
                     disabled={processing}
                     onChange={handleBackupRestore}
                   />

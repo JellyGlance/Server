@@ -410,7 +410,8 @@
 
 .bk-files-table td:nth-child(2),
 .bk-files-table td:nth-child(3),
-.bk-files-table td:nth-child(4) {
+.bk-files-table td:nth-child(4),
+.bk-files-table td:nth-child(5) {
   white-space: nowrap;
 }
 
@@ -691,19 +692,6 @@
   display: inline-flex;
 }
 
-.bk-page .bk-split .bk-btn:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.bk-page .bk-split .bk-btn.is-caret {
-  width: 34px;
-  padding: 0;
-  border-left-color: rgba(255, 255, 255, 0.35);
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-
 .bk-menu {
   position: absolute;
   top: calc(100% + 4px);
@@ -762,9 +750,96 @@
   line-height: 1.35;
 }
 
+.bk-type.is-database {
+  border-color: rgba(229, 169, 61, 0.5);
+  color: var(--bk-warn);
+}
+
 .bk-type.is-full {
   border-color: rgba(201, 0, 0, 0.6);
   color: var(--bk-red-text);
+}
+
+.bk-dash {
+  cursor: default;
+}
+
+.bk-th-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: help;
+}
+
+.bk-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 2px 0;
+  color: var(--bk-muted);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.bk-footnote svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Safety copies, kept out of the list of real backups */
+.bk-safety {
+  margin-top: 12px;
+  border: 1px solid var(--bk-line);
+  border-radius: 8px;
+  background: var(--bk-surface);
+}
+
+.bk-safety summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  color: var(--bk-text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bk-safety summary::-webkit-details-marker {
+  display: none;
+}
+
+.bk-safety summary svg {
+  flex: none;
+  color: var(--bk-muted);
+  transform: rotate(-90deg);
+  transition: transform 0.12s ease;
+}
+
+.bk-safety[open] summary svg {
+  transform: none;
+}
+
+.bk-safety summary span {
+  color: var(--bk-muted);
+  font-size: 0.8rem;
+}
+
+.bk-safety summary:focus-visible {
+  outline: 2px solid var(--bk-red);
+  outline-offset: -2px;
+}
+
+.bk-safety > p {
+  margin: 0;
+  padding: 0 12px 8px;
+  color: var(--bk-muted);
+  font-size: 0.78rem;
+}
+
+.bk-safety .bk-card {
+  border-width: 1px 0 0;
+  border-radius: 0 0 8px 8px;
 }
 
 .bk-pg {
@@ -979,10 +1054,6 @@
 
   .bk-split .bk-btn:first-child {
     flex: 1 1 auto;
-  }
-
-  .bk-page .bk-split .bk-btn.is-caret {
-    width: 44px;
   }
 
   .bk-menu {

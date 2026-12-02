@@ -1,5 +1,6 @@
 const { Pool } = require("pg");
 const fs = require("fs");
+const zlib = require("zlib");
 const path = require("path");
 const configClass = require("./config");
 
@@ -10,8 +11,11 @@ const { uploadBackupRemote } = require("./command-center");
 
 const taskstate = require("../logging/taskstate");
 const { tables } = require("../global/backup_tables");
-const { listBackupFiles, selectFilesToPrune } = require("../utils/backup-files");
-const { createFullBackup } = require("./full-backup");
+const {
+  listBackupFiles,
+  selectFilesToPrune,
+} = require("../utils/backup-files");
+const { createDatabaseDump, createFullZipBackup } = require("./full-backup");
 
 // Database connection parameters
 const postgresUser = process.env.POSTGRES_USER;
@@ -30,7 +34,8 @@ function checkFolderWritePermission(folderPath) {
     return false;
   }
 }
-const BACKUP_TYPES = ["json", "full", "both"];
+const BACKUP_TYPES = ["json", "database", "full"];
+const TYPE_LABELS = { json: "JSON", database: "Database", full: "Full" };
 
 function normalizeBackupType(type) {
   const value = String(type || "json").toLowerCase();
@@ -49,9 +54,15 @@ function pruneBackups(directoryPath, retention, refLog) {
   for (const file of doomed) {
     const target = path.join(directoryPath, file.name);
     fs.unlinkSync(target);
-    refLog.logData.push({ color: "yellow", Message: `${target} has been deleted.` });
+    refLog.logData.push({
+      color: "yellow",
+      Message: `${target} has been deleted.`,
+    });
   }
-  refLog.logData.push({ color: "lawngreen", Message: doomed.length + " backups removed." });
+  refLog.logData.push({
+    color: "lawngreen",
+    Message: doomed.length + " backups removed.",
+  });
   return doomed.length;
 }
 
@@ -65,42 +76,126 @@ async function createJsonBackup({ config, backuppath, refLog }) {
     database: postgresDatabase,
   });
   try {
-    const ExcludedTables = (config.settings?.ExcludedTables || []).filter((table) => table !== "app_config");
-    const filteredTables = tables.filter((table) => table.value === "app_config" || !ExcludedTables.includes(table.value));
+    const ExcludedTables = (config.settings?.ExcludedTables || []).filter(
+      (table) => table !== "app_config",
+    );
+    const filteredTables = tables.filter(
+      (table) =>
+        table.value === "app_config" || !ExcludedTables.includes(table.value),
+    );
     if (filteredTables.length === 0) {
       throw new Error("No tables to backup");
     }
-    const filePath = path.join(backuppath, `backup_${dayjs().format("YYYY-MM-DD HH-mm-ss")}.json`);
-    refLog.logData.push({ color: "yellow", Message: "Begin Backup " + filePath });
-    const backupData = [];
-    for (const table of filteredTables) {
-      const { rows } = await pool.query(`SELECT * FROM ${table.value}`);
-      refLog.logData.push({ color: "dodgerblue", Message: `Saving ${rows.length} rows for table ${table.value}` });
-      backupData.push({ [table.value]: rows });
-    }
-    const stream = fs.createWriteStream(filePath, { flags: "a" });
-    await new Promise((resolve, reject) => {
-      stream.on("finish", resolve);
-      stream.on("error", reject);
-      stream.write(JSON.stringify(backupData, null, 2));
-      stream.end();
+    const filePath = path.join(
+      backuppath,
+      `backup_${dayjs().format("YYYY-MM-DD HH-mm-ss")}.json.gz`,
+    );
+    refLog.logData.push({
+      color: "yellow",
+      Message: "Begin Backup " + filePath,
     });
-    return { type: "json", name: path.basename(filePath), path: filePath, size: fs.statSync(filePath).size, durationMs: Date.now() - startedAt };
+    // Compact JSON, gzip compressed as it is written. The format is the same array of {table: rows} as before.
+    const gzip = zlib.createGzip({ level: 6 });
+    const partialPath = `${filePath}.partial`;
+    const out = fs.createWriteStream(partialPath, { flags: "w", mode: 0o600 });
+    const finished = new Promise((resolve, reject) => {
+      out.on("finish", resolve);
+      out.on("error", reject);
+      gzip.on("error", reject);
+    });
+    finished.catch(() => {});
+    gzip.pipe(out);
+    const write = (text) =>
+      gzip.write(text)
+        ? Promise.resolve()
+        : new Promise((resolve) => gzip.once("drain", resolve));
+    try {
+      await write("[");
+      let first = true;
+      for (const table of filteredTables) {
+        const { rows } = await pool.query(`SELECT * FROM ${table.value}`);
+        refLog.logData.push({
+          color: "dodgerblue",
+          Message: `Saving ${rows.length} rows for table ${table.value}`,
+        });
+        await write(`${first ? "" : ","}{${JSON.stringify(table.value)}:[`);
+        first = false;
+        for (let i = 0; i < rows.length; i += 500) {
+          await write(
+            (i ? "," : "") +
+              rows
+                .slice(i, i + 500)
+                .map((row) => JSON.stringify(row))
+                .join(","),
+          );
+        }
+        await write("]}");
+      }
+      await write("]");
+      gzip.end();
+      await finished;
+      fs.renameSync(partialPath, filePath);
+    } catch (error) {
+      gzip.destroy();
+      out.destroy();
+      fs.rmSync(partialPath, { force: true });
+      throw error;
+    }
+    return {
+      type: "json",
+      name: path.basename(filePath),
+      path: filePath,
+      size: fs.statSync(filePath).size,
+      durationMs: Date.now() - startedAt,
+    };
   } finally {
     await pool.end();
   }
 }
 
-async function createFullDatabaseBackup({ backuppath, refLog }) {
-  const result = await createFullBackup({ dir: backuppath, log: (message) => refLog.logData.push({ color: "yellow", Message: message }) });
-  return { type: "full", name: result.name, path: result.path, size: result.size, durationMs: result.durationMs };
+async function createDatabaseBackup({ backuppath, refLog }) {
+  const result = await createDatabaseDump({
+    dir: backuppath,
+    log: (message) =>
+      refLog.logData.push({ color: "yellow", Message: message }),
+  });
+  return {
+    type: "database",
+    name: result.name,
+    path: result.path,
+    size: result.size,
+    durationMs: result.durationMs,
+  };
 }
 
-// Backup function. options.type is "json" (default), "full" or "both". Resolves to a summary the caller can report.
+async function createFullBackupFile({ backuppath, refLog }) {
+  const result = await createFullZipBackup({
+    dir: backuppath,
+    log: (message) =>
+      refLog.logData.push({ color: "yellow", Message: message }),
+  });
+  return {
+    type: "full",
+    name: result.name,
+    path: result.path,
+    size: result.size,
+    durationMs: result.durationMs,
+  };
+}
+
+// Backup function. options.type is "json" (default), "database" or "full". Resolves to a summary the caller can report.
 async function backup(refLog, options = {}) {
   const type = normalizeBackupType(options.type);
   const startedAt = Date.now();
-  const summary = { ok: true, type, files: [], removed: 0, error: null, durationMs: 0 };
+  const summary = {
+    ok: true,
+    type,
+    trigger: options.trigger || null,
+    files: [],
+    removed: 0,
+    error: null,
+    durationMs: 0,
+  };
   const config = await new configClass().getConfig();
 
   if (config.error) {
@@ -109,7 +204,10 @@ async function backup(refLog, options = {}) {
     return { ...summary, ok: false, error: "Failed to get config" };
   }
 
-  refLog.logData.push({ color: "lawngreen", Message: `Starting ${type === "both" ? "JSON and Full" : type === "full" ? "Full" : "JSON"} Backup` });
+  refLog.logData.push({
+    color: "lawngreen",
+    Message: `Starting ${TYPE_LABELS[type]} Backup`,
+  });
 
   const backuppath = getBackupDir();
   try {
@@ -122,30 +220,62 @@ async function backup(refLog, options = {}) {
   } catch (error) {
     failRun(refLog, error.message);
     await Logging.updateLog(refLog.uuid, refLog.logData, taskstate.FAILED);
-    return { ...summary, ok: false, error: error.message, durationMs: Date.now() - startedAt };
+    return {
+      ...summary,
+      ok: false,
+      error: error.message,
+      durationMs: Date.now() - startedAt,
+    };
   }
 
-  const wanted = type === "both" ? ["json", "full"] : [type];
+  const wanted = [type];
   const errors = [];
   for (const kind of wanted) {
     try {
-      const created = kind === "json" ? await createJsonBackup({ config, backuppath, refLog }) : await createFullDatabaseBackup({ backuppath, refLog });
-      refLog.logData.push({ color: "lawngreen", Message: `${kind === "json" ? "JSON" : "Full"} backup complete (${created.name})` });
-      const copy = options.offbox === false ? { skipped: true } : await uploadBackupRemote(created.path, refLog);
-      summary.files.push({ type: created.type, name: created.name, size: created.size, durationMs: created.durationMs, offbox: copy });
+      const created =
+        kind === "json"
+          ? await createJsonBackup({ config, backuppath, refLog })
+          : kind === "database"
+            ? await createDatabaseBackup({ backuppath, refLog })
+            : await createFullBackupFile({ backuppath, refLog });
+      refLog.logData.push({
+        color: "lawngreen",
+        Message: `${TYPE_LABELS[kind]} backup complete (${created.name})`,
+      });
+      const copy =
+        options.offbox === false
+          ? { skipped: true }
+          : await uploadBackupRemote(created.path, refLog);
+      summary.files.push({
+        type: created.type,
+        name: created.name,
+        size: created.size,
+        durationMs: created.durationMs,
+        offbox: copy,
+      });
     } catch (error) {
       console.log(error);
-      errors.push(`${kind === "json" ? "JSON" : "Full"} backup: ${error.message}`);
+      errors.push(`${TYPE_LABELS[kind]} backup: ${error.message}`);
       failRun(refLog, error.message);
     }
   }
 
   try {
-    refLog.logData.push({ color: "dodgerblue", Message: "Removing old backups" });
-    summary.removed = pruneBackups(backuppath, config.settings?.BackupRetention, refLog);
+    refLog.logData.push({
+      color: "dodgerblue",
+      Message: "Removing old backups",
+    });
+    summary.removed = pruneBackups(
+      backuppath,
+      config.settings?.BackupRetention,
+      refLog,
+    );
   } catch (error) {
     console.log(error);
-    refLog.logData.push({ color: "orange", Message: `Removing old backups failed: ${error.message}` });
+    refLog.logData.push({
+      color: "orange",
+      Message: `Removing old backups failed: ${error.message}`,
+    });
   }
 
   summary.durationMs = Date.now() - startedAt;

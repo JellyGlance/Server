@@ -1272,7 +1272,10 @@ const OFFBOX_LOG_LIMIT = 60;
 const DESTINATION_TEST_FILE = "jellyglance-connection-test.txt";
 
 function contentTypeFor(filename) {
-  return /\.json$/i.test(filename) ? "application/json" : "application/octet-stream";
+  if (/\.json$/i.test(filename)) return "application/json";
+  if (/\.gz$/i.test(filename)) return "application/gzip";
+  if (/\.zip$/i.test(filename)) return "application/zip";
+  return "application/octet-stream";
 }
 
 // Sends one object to the configured destination (WebDAV/HTTP PUT or S3-compatible PUT).
