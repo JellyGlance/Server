@@ -158,6 +158,31 @@ const initialAutomationApps = automationApps.map((app, index) => ({
   values: {},
 }));
 
+const repeatableArrApps = automationApps.filter((app) =>
+  ["sonarr", "radarr", "lidarr", "readarr", "prowlarr", "bazarr"].includes(app.slug)
+);
+
+function arrKind(app) {
+  return String(app?.slug || app?.name || "").trim().toLowerCase();
+}
+
+function arrDisplayName(app) {
+  const label = String(app?.values?.label || "").trim();
+  return label || app?.name || "Arr";
+}
+
+function nextArrLabel(name, existing = []) {
+  const used = new Set(existing.map((app) => arrDisplayName(app).toLowerCase()));
+  if (!used.has(String(name).toLowerCase())) return name;
+  let n = 2;
+  while (used.has(`${name} ${n}`.toLowerCase())) n += 1;
+  return `${name} ${n}`;
+}
+
+function isExtraArrInstance(app, all = []) {
+  return all.filter((item) => arrKind(item) === arrKind(app)).length > 1;
+}
+
 const defaultAgentOptions = {
   tv: ["Sonarr", "SickChill"],
   movies: ["Radarr"],
@@ -187,8 +212,8 @@ function normalizeAutomationApps(savedApps) {
     return initialAutomationApps;
   }
 
-  const savedNames = new Set(automationSavedApps.map((app) => String(app.name || "").toLowerCase()));
-  const missingDefaults = initialAutomationApps.filter((app) => !savedNames.has(app.name.toLowerCase()));
+  const savedKinds = new Set(automationSavedApps.map((app) => arrKind(app)).filter(Boolean));
+  const missingDefaults = initialAutomationApps.filter((app) => !savedKinds.has(arrKind(app)));
   return [...automationSavedApps, ...missingDefaults];
 }
 
@@ -383,8 +408,8 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
           <AppIcon app={app} />
         </span>
         <div>
-          <h2>{app.name}</h2>
-          <p>{type === "download" ? app.protocol : app.purpose}</p>
+          <h2>{type === "automation" ? arrDisplayName(app) : app.name}</h2>
+          <p>{type === "download" ? app.protocol : app.purpose}{type === "automation" && arrDisplayName(app) !== app.name ? ` · ${app.name}` : ""}</p>
         </div>
         <span className={`integration-status ${statusKey}`} title={statusLabel}>
           <span className={`integration-status-light ${statusKey}`} aria-hidden="true" />
@@ -392,6 +417,16 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
         </span>
       </div>
       <div className="integration-fields">
+        {type === "automation" ? (
+          <label>
+            Name
+            <input
+              value={values.label || ""}
+              onChange={(event) => onChange(app.instanceId, "label", event.target.value)}
+              placeholder={app.name}
+            />
+          </label>
+        ) : null}
         <label>
           URL
           <input
@@ -681,6 +716,7 @@ export default function Integrations({
     }
   });
   const [selectedClient, setSelectedClient] = useState(downloadClientOptions[0].name);
+  const [selectedArr, setSelectedArr] = useState(repeatableArrApps[0].name);
   const [firstRunVisibleIds, setFirstRunVisibleIds] = useState([]);
   const [healthHistory, setHealthHistory] = useState([]);
   const [diagnostics, setDiagnostics] = useState([]);
@@ -1173,6 +1209,43 @@ export default function Integrations({
     });
   }
 
+  function addArrInstance() {
+    const template = automationApps.find((item) => item.name === selectedArr);
+    if (!template) return;
+    setArrApps((current) => {
+      const same = current.filter((item) => arrKind(item) === template.slug);
+      const next = [
+        ...current,
+        {
+          ...template,
+          instanceId: `${template.name}-${Date.now()}-${current.length}`,
+          connected: false,
+          values: { label: nextArrLabel(template.name, same) },
+        },
+      ];
+      persist(next, clients, thirdParty);
+      return next;
+    });
+  }
+
+  function removeArrInstance(instanceId) {
+    setArrApps((current) => {
+      const removed = current.find((item) => item.instanceId === instanceId);
+      let next = current.filter((item) => item.instanceId !== instanceId);
+      if (removed && !next.some((item) => arrKind(item) === arrKind(removed))) {
+        const template = initialAutomationApps.find((item) => arrKind(item) === arrKind(removed));
+        if (template) {
+          const instanceIdForDefault = next.some((item) => item.instanceId === template.instanceId)
+            ? `${template.name}-${Date.now()}`
+            : template.instanceId;
+          next = [...next, { ...template, instanceId: instanceIdForDefault, connected: false, values: {} }];
+        }
+      }
+      persist(next, clients, thirdParty);
+      return next;
+    });
+  }
+
   function addFirstRunIntegration(key) {
     const [kind, identifier] = String(key || "").split(":");
     if (kind === "arr") {
@@ -1216,7 +1289,7 @@ export default function Integrations({
         <div>
           <p>Media control</p>
           <h1>Integrations</h1>
-          <span>Connect automation apps and as many download clients as your stack needs.</span>
+          <span>Connect as many Sonarr, Radarr and other Arr instances as your stack needs, plus download clients.</span>
         </div>
         <div className="integrations-status">
           <Plug2FillIcon />
@@ -1404,7 +1477,7 @@ export default function Integrations({
           <div className="integration-section-title">
             <div>
               <h2>Arr Apps</h2>
-              <span>Sonarr, Radarr, Lidarr, Readarr, Prowlarr, and Bazarr</span>
+              <span>Connect as many Sonarr, Radarr and other Arr instances as your stack needs. Give each one a name.</span>
             </div>
             <Settings3LineIcon />
           </div>
@@ -1433,6 +1506,19 @@ export default function Integrations({
               </label>
             </div>
           ) : null}
+          {!firstRun ? (
+            <div className="client-adder" style={{ marginBottom: 12 }}>
+              <select value={selectedArr} onChange={(event) => setSelectedArr(event.target.value)}>
+                {repeatableArrApps.map((app) => (
+                  <option key={app.slug}>{app.name}</option>
+                ))}
+              </select>
+              <button type="button" onClick={addArrInstance}>
+                <AddLineIcon size={18} />
+                Add instance
+              </button>
+            </div>
+          ) : null}
           <div className="integration-grid">
             {primaryAutomationApps.map((app) => (
               <IntegrationCard
@@ -1440,10 +1526,11 @@ export default function Integrations({
                 app={app}
                 type="automation"
                 onChange={(instanceId, field, value) => updateIntegration("arrApps", setArrApps, instanceId, field, value)}
-                onRemove={(instanceId) => removeIntegration("arrApps", setArrApps, instanceId)}
+                onRemove={(instanceId) => removeArrInstance(instanceId)}
                 onSave={(instanceId) => saveIntegration("arrApps", setArrApps, instanceId)}
                 onTest={(instanceId) => testIntegration("arrApps", setArrApps, instanceId)}
                 onCopySecret={copySecret}
+                removable={isExtraArrInstance(app, primaryAutomationApps)}
               />
             ))}
           </div>

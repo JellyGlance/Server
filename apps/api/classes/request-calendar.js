@@ -5,6 +5,7 @@
 //   - a live read of the Sonarr and Radarr calendar endpoints when they are connected
 // Only titles somebody has requested are listed. Everything here is read-only.
 const { axios } = require("./axios");
+const { arrLabel } = require("./arr-instances");
 const { getIntegrations, getIntegrationData } = require("./integration-store");
 
 const MAX_DAYS = 31;
@@ -171,14 +172,16 @@ async function fetchArrCalendar(app, window) {
       },
     });
     const rows = Array.isArray(response.data) ? response.data : [];
+    const label = arrLabel(app);
     return {
       service,
+      label,
       ok: true,
       releases: rows.map((row) =>
         service === "Radarr"
           ? {
               type: "movie",
-              service,
+              service: label,
               title: row.title,
               tmdbId: row.tmdbId,
               date: row.digitalRelease || row.physicalRelease || row.inCinemas,
@@ -186,7 +189,7 @@ async function fetchArrCalendar(app, window) {
             }
           : {
               type: "episode",
-              service,
+              service: label,
               title: row.series?.title || row.title,
               tvdbId: row.series?.tvdbId,
               tmdbId: row.series?.tmdbId,
@@ -218,7 +221,7 @@ async function getCalendar(requests, query = {}) {
     const apps = (integrations.arrApps || []).filter((app) => app.connected && arrService(app));
     const results = await Promise.all(apps.map((app) => fetchArrCalendar(app, window)));
     live = results.flatMap((result) => result.releases);
-    sources.push(...results.map((result) => ({ name: result.service, ok: result.ok, error: result.ok ? "" : result.error })));
+    sources.push(...results.map((result) => ({ name: result.label || result.service, ok: result.ok, error: result.ok ? "" : result.error })));
   } catch (error) {
     sources.push({ name: "Sonarr / Radarr", ok: false, error: error.message || "Unavailable" });
   }

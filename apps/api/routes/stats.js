@@ -1300,12 +1300,22 @@ router.get("/getLibraryMetadata", async (req, res) => {
   }
 });
 
+// Largest page /getLibraryItemsWithStats returns; db-helper never reads more rows than this anyway.
+const LIBRARY_ITEMS_MAX_PAGE_SIZE = 500;
+
+function libraryItemsPageSize(size) {
+  const parsed = Number.parseInt(size, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return LIBRARY_ITEMS_MAX_PAGE_SIZE;
+  return Math.min(parsed, LIBRARY_ITEMS_MAX_PAGE_SIZE);
+}
+
 router.post("/getLibraryItemsWithStats", async (req, res) => {
-  const { size = 999999999, page = 1, search, sort = "Date", desc = true } = req.query;
-  const { libraryid } = req.body;
-  if (libraryid === undefined) {
-    res.status(400).send({ error: "Invalid Library Id" });
+  const { size, page = 1, search, sort = "Date", desc = true } = req.query;
+  const { libraryid } = req.body || {};
+  if (libraryid === undefined || libraryid === null || String(libraryid).trim() === "") {
+    return res.status(400).send({ error: "Invalid Library Id" });
   }
+  const pageSize = libraryItemsPageSize(size);
 
   const sortMap = [
     { field: "Date", column: "DateCreated" },
@@ -1325,7 +1335,7 @@ router.post("/getLibraryItemsWithStats", async (req, res) => {
       order_by: sortField,
       sort_order: desc ? "desc" : "asc",
       pageNumber: page,
-      pageSize: size,
+      pageSize,
       where: [
         {
           field: `a."ParentId"`,
@@ -1352,7 +1362,7 @@ router.post("/getLibraryItemsWithStats", async (req, res) => {
     // const { rows } = await db.query(`SELECT * FROM jf_library_items_with_playcount_playtime where "ParentId"=$1`, [libraryid]);
     // res.send(rows);
     const result = await dbHelper.query(query);
-    const response = { current_page: page, pages: result.pages, size: size, sort: sort, desc: desc, results: result.results };
+    const response = { current_page: page, pages: result.pages, size: pageSize, sort: sort, desc: desc, results: result.results };
     if (search && search.length > 0) {
       response.search = search;
     }
@@ -1360,6 +1370,8 @@ router.post("/getLibraryItemsWithStats", async (req, res) => {
     res.send(response);
   } catch (error) {
     console.log(error);
+    res.status(503);
+    sendSafeError(res, error);
   }
 });
 

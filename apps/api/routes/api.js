@@ -46,6 +46,7 @@ const {
   saveIntegrationHealthResults,
   encryptSecret,
 } = require("../classes/integration-store");
+const { arrLabel, listArrApps } = require("../classes/arr-instances");
 const authRouter = require("./auth");
 
 const dayjs = require("dayjs");
@@ -2715,12 +2716,8 @@ function findArrMediaMatch(items, request) {
 
 async function fetchArrRatings(request) {
   const integrations = await getIntegrations().catch(() => ({ arrApps: [] }));
-  const apps = (integrations.arrApps || []).filter((app) => app.connected && app.values?.url && app.values?.secret);
   const mediaType = String(request.mediaType || "").toLowerCase();
-  const app =
-    mediaType === "movie"
-      ? apps.find((entry) => String(entry.slug || entry.name || "").toLowerCase().includes("radarr"))
-      : apps.find((entry) => String(entry.slug || entry.name || "").toLowerCase().includes("sonarr"));
+  const app = (mediaType === "movie" ? listArrApps(integrations, { kind: "radarr" }) : listArrApps(integrations, { kind: "sonarr" }))[0];
 
   if (!app) return {};
 
@@ -4468,35 +4465,40 @@ async function getArrItemByProvider(app, providerType, providerId) {
 
 async function getArrLinks(item, liveItem, seriesLiveItem) {
   const integrations = await getIntegrations();
-  const apps = integrations.arrApps?.filter((app) => app.connected) || [];
   const links = [];
 
-  const radarr = apps.find((app) => String(app.slug || app.name).toLowerCase().includes("radarr"));
-  const sonarr = apps.find((app) => String(app.slug || app.name).toLowerCase().includes("sonarr"));
+  const radarrs = listArrApps(integrations, { kind: "radarr" });
+  const sonarrs = listArrApps(integrations, { kind: "sonarr" });
 
-  if (radarr && item.Type === "Movie") {
+  if (item.Type === "Movie") {
     const tmdbId = firstProviderId(liveItem?.ProviderIds, ["Tmdb", "TMDb", "TheMovieDb"]);
-    const match = await getArrItemByProvider(radarr, "movie", tmdbId);
-    const base = cleanIntegrationUrl(radarr.values?.url);
-    links.push({
-      name: "Radarr",
-      type: "movie",
-      url: match?.titleSlug ? `${base}/movie/${match.titleSlug}` : `${base}/add/new?term=${encodeURIComponent(tmdbId ? `tmdb:${tmdbId}` : item.Name || "")}`,
-      matched: Boolean(match),
-    });
+    for (const radarr of radarrs) {
+      const match = await getArrItemByProvider(radarr, "movie", tmdbId);
+      const base = cleanIntegrationUrl(radarr.values?.url);
+      links.push({
+        name: arrLabel(radarr),
+        type: "movie",
+        instanceId: radarr.instanceId,
+        url: match?.titleSlug ? `${base}/movie/${match.titleSlug}` : `${base}/add/new?term=${encodeURIComponent(tmdbId ? `tmdb:${tmdbId}` : item.Name || "")}`,
+        matched: Boolean(match),
+      });
+    }
   }
 
-  if (sonarr && ["Series", "Season", "Episode"].includes(item.Type)) {
+  if (["Series", "Season", "Episode"].includes(item.Type)) {
     const providerIds = seriesLiveItem?.ProviderIds || liveItem?.ProviderIds;
     const tvdbId = firstProviderId(providerIds, ["Tvdb", "TVDB", "TheTVDB"]);
-    const match = await getArrItemByProvider(sonarr, "series", tvdbId);
-    const base = cleanIntegrationUrl(sonarr.values?.url);
-    links.push({
-      name: "Sonarr",
-      type: "series",
-      url: match?.titleSlug ? `${base}/series/${match.titleSlug}` : `${base}/add/new?term=${encodeURIComponent(tvdbId ? `tvdb:${tvdbId}` : item.SeriesName || item.Name || "")}`,
-      matched: Boolean(match),
-    });
+    for (const sonarr of sonarrs) {
+      const match = await getArrItemByProvider(sonarr, "series", tvdbId);
+      const base = cleanIntegrationUrl(sonarr.values?.url);
+      links.push({
+        name: arrLabel(sonarr),
+        type: "series",
+        instanceId: sonarr.instanceId,
+        url: match?.titleSlug ? `${base}/series/${match.titleSlug}` : `${base}/add/new?term=${encodeURIComponent(tvdbId ? `tvdb:${tvdbId}` : item.SeriesName || item.Name || "")}`,
+        matched: Boolean(match),
+      });
+    }
   }
 
   return links;

@@ -36,9 +36,8 @@
     "socket.io": "^4.7.2",
     "socket.io-client": "^4.8.1",
     "swagger-autogen": "^2.23.5",
-    "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.0",
-    "ws": "^8.21.3"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

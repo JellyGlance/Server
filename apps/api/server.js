@@ -71,6 +71,7 @@ const { normalizeApiKeyScope } = require("./classes/api-key-scope");
 
 // websocket
 const { setupWebSocketServer } = require("./ws");
+const { checkApiKey } = require("./utils/api-key-auth");
 const writeEnvVariables = require("./classes/env");
 const { buildEnvContent } = require("./classes/env");
 const { buildAppManifest } = require("./utils/app-manifest");
@@ -613,20 +614,16 @@ async function authenticate(req, res, next) {
   if (typeof apiKey === "string" && apiKey) {
     const keysjson = await dbInstance.query('SELECT api_keys FROM app_config where "ID"=1').then((res) => res.rows[0].api_keys);
 
-    if (!keysjson || Object.keys(keysjson).length === 0) {
-      return res.status(404).json({ message: "No API keys configured" });
+    const checked = checkApiKey(keysjson, apiKey);
+    if (!checked.ok) {
+      return res.status(checked.status).json(checked.body);
     }
-    const keys = keysjson || [];
-    const match = keys.find((obj) => obj.key === apiKey);
-
-    if (match) {
-      req.permissions = DEFAULT_ROLE_PERMISSIONS.Owner;
-      req.apiKeyScope = normalizeApiKeyScope(match.scope, { fallback: "full" });
-      touchApiKeyLastUsed(apiKey);
-      next();
-      return;
-    }
-    return res.status(403).json({ message: "Invalid API key" });
+    const { match } = checked;
+    req.permissions = DEFAULT_ROLE_PERMISSIONS.Owner;
+    req.apiKeyScope = normalizeApiKeyScope(match.scope, { fallback: "full" });
+    touchApiKeyLastUsed(apiKey);
+    next();
+    return;
   }
 
   return res.status(401).json({
@@ -936,7 +933,7 @@ function installShutdownHandlers(server) {
     const server = http.createServer(app);
     server.requestTimeout = 0;
     server.headersTimeout = 0;
-    setupWebSocketServer(server, BASE_NAME);
+    setupWebSocketServer(server, BASE_NAME, { resolveAccess: resolveTokenAccess });
     installShutdownHandlers(server);
     server.listen(PORT, LISTEN_IP, async () => {
       console.log(`[JellyGlance] Server listening on http://${LISTEN_IP}:${PORT}`);

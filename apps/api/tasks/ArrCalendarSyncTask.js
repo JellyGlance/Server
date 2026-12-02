@@ -1,6 +1,7 @@
 const { parentPort } = require("worker_threads");
 const { axios } = require("../classes/axios");
 const { getIntegrations, saveIntegrationData } = require("../classes/integration-store");
+const { arrLabel } = require("../classes/arr-instances");
 const WebhookManager = require("../classes/webhook-manager");
 const audiobookshelf = require("../classes/audiobookshelf");
 const { safeHttpGet, stripTrailingSlashes } = require("../utils/security");
@@ -258,7 +259,7 @@ async function runArrCalendarSyncTask() {
       calendar: {
         releases,
         sources: sources.map((source, index) => ({
-          name: source.name,
+          name: arrLabel(source),
           slug: source.slug,
           instanceId: source.instanceId,
           connected: results[index]?.status === "fulfilled",
