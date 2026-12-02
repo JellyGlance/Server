@@ -972,10 +972,6 @@
       "PREVIEW_SUBJECT": "Предпросмотр рассылки",
       "GENERATED": "Создано {{date}}",
       "PREVIEW_EMPTY": "Создайте предпросмотр, чтобы увидеть рассылку.",
-      "RECIPIENTS_few": "{{count}} получателя",
-      "RECIPIENTS_many": "{{count}} получателей",
-      "LEGACY_HELP_few": "{{count}} получателя используются, если в кампании не настроены получатели.",
-      "LEGACY_HELP_many": "{{count}} получателей используется, если в кампании не настроены получатели.",
       "TAB_CHANNELS": "Channels",
       "TAB_AUTOMATIONS": "Automations",
       "TAB_ARCHIVE": "Archive",
@@ -1015,7 +1011,11 @@
       "ARCHIVE_PREVIEW": "Archive preview",
       "OPEN_ARCHIVE": "Open public archive",
       "SAVE_ARCHIVE": "Save archive settings",
-      "SAVE_AUTOMATIONS": "Save automations"
+      "SAVE_AUTOMATIONS": "Save automations",
+      "RECIPIENTS_few": "{{count}} получателя",
+      "RECIPIENTS_many": "{{count}} получателей",
+      "LEGACY_HELP_few": "{{count}} получателя используются, если в кампании не настроены получатели.",
+      "LEGACY_HELP_many": "{{count}} получателей используется, если в кампании не настроены получатели."
     },
     "REQUESTS": {
       "TITLE": "Найти или запросить медиа",
@@ -1518,5 +1518,127 @@
     "BUFFERING_LINK": "Open Active transcodes",
     "INSIGHTS": "Insights finds duplicates, unwatched giants and transcode trends.",
     "INSIGHTS_LINK": "Open Insights"
+  },
+  "INTEGRATIONS_PAGE": {
+    "EYEBROW": "Media control",
+    "TITLE": "Integrations",
+    "SUBTITLE": "Connect your media server, automation apps, request tools and download clients. Each tab groups apps by what they do.",
+    "CONNECTORS": "connectors",
+    "SUMMARY_LABEL": "Integration status summary",
+    "CATEGORIES_LABEL": "Integration categories",
+    "TOOLBAR_LABEL": "Bulk actions",
+    "TABS": {
+      "MEDIA_SERVER": "Media Server",
+      "AUTOMATION": "Arr Apps",
+      "SEERR": "Seerr Apps",
+      "DOWNLOADS": "Download Clients",
+      "INVITES": "3rd party apps",
+      "METADATA": "Metadata"
+    },
+    "STATUS": {
+      "CONNECTED": "Connected",
+      "ERROR": "Error",
+      "NOT_CONNECTED": "Not connected",
+      "UNSET": "Not configured"
+    },
+    "SUMMARY": {
+      "CONNECTED": "Connected",
+      "ATTENTION": "Needs attention",
+      "UNSET": "Not configured"
+    },
+    "ACTIONS": {
+      "EDIT": "Edit",
+      "SET_UP": "Set up",
+      "TEST": "Test connection",
+      "TESTING": "Testing…",
+      "SAVE": "Save",
+      "DONE": "Done",
+      "REMOVE": "Remove",
+      "CONFIRM_REMOVE": "Yes, remove",
+      "CANCEL": "Cancel",
+      "ADD_INSTANCE": "Add instance",
+      "ADD_CLIENT": "Add client",
+      "TEST_ALL": "Test all",
+      "TESTING_ALL": "Testing…",
+      "EXPORT": "Export",
+      "IMPORT": "Import",
+      "REVEAL": "Reveal secret",
+      "HIDE": "Hide secret",
+      "COPY": "Copy secret"
+    },
+    "CARD": {
+      "REMOVE_QUESTION": "Remove {{name}}?",
+      "REMOVE_HINT": "This deletes its saved settings from JellyGlance. The app itself is not touched.",
+      "UNSET_BODY": "Not set up yet. Add the URL and {{field}} to connect {{name}}.",
+      "SUMMARY_URL": "Address",
+      "SUMMARY_KEY": "Credentials",
+      "KEY_SAVED": "Saved on the server",
+      "KEY_MISSING": "Not saved",
+      "KEY_OPTIONAL": "Not needed",
+      "INSTANCE_OF": "{{app}} instance"
+    },
+    "FIELDS": {
+      "NAME": "Name",
+      "URL": "URL",
+      "USERNAME": "Username",
+      "PASSWORD": "Password",
+      "OPTIONAL": "{{label}} (optional)",
+      "HELP_NAME": "Shown on this card and around JellyGlance. Handy when you run more than one.",
+      "HELP_URL": "Include http:// or https:// and the port if it has one.",
+      "ERROR_URL": "This needs to start with http:// or https://",
+      "HELP_SECRET_SAVED": "A key is already saved on the server. Leave this blank to keep it, or paste a new one to replace it.",
+      "HELP_SECRET": "Stored encrypted on the server."
+    },
+    "GROUPS": {
+      "COUNT": "{{connected}} of {{total}} connected",
+      "LIBRARY": {
+        "TITLE": "Library automation",
+        "DESCRIPTION": "Apps that find, grab and organise shows, films, music and books."
+      },
+      "INDEXERS": {
+        "TITLE": "Indexers and subtitles",
+        "DESCRIPTION": "Supporting apps that feed the others with sources and subtitles."
+      },
+      "TV_ALTERNATIVE": {
+        "TITLE": "TV alternative",
+        "DESCRIPTION": "SickChill is used for health checks only. It does not fill the JellyGlance release calendar, so use Sonarr for that."
+      }
+    },
+    "SECTIONS": {
+      "AUTOMATION": {
+        "TITLE": "Arr Apps",
+        "DESCRIPTION": "Connect as many Sonarr, Radarr and other Arr instances as your stack needs. Give each one a name."
+      },
+      "SEERR": {
+        "TITLE": "Request apps",
+        "DESCRIPTION": "Jellyseerr and Overseerr request management."
+      },
+      "DOWNLOADS": {
+        "TITLE": "Download clients",
+        "DESCRIPTION": "Add more than one torrent or Usenet client."
+      },
+      "INVITES": {
+        "TITLE": "3rd party apps",
+        "DESCRIPTION": "Wizarr, Tdarr, Maintainerr, Audiobookshelf, Unpackerr and Kometa."
+      },
+      "METADATA": {
+        "TITLE": "Metadata",
+        "DESCRIPTION": "Online services JellyGlance looks titles up in."
+      },
+      "HEALTH": {
+        "TITLE": "Health History",
+        "DESCRIPTION": "Recent integration checks."
+      }
+    },
+    "ADD": {
+      "APP_TYPE": "App type",
+      "CLIENT_TYPE": "Client type"
+    },
+    "EMPTY": {
+      "DOWNLOADS_TITLE": "No download clients yet",
+      "DOWNLOADS_BODY": "Pick a client type above and choose Add client. You can add the same one more than once.",
+      "HEALTH_TITLE": "Nothing to check yet",
+      "HEALTH_BODY": "Connect an integration and its health checks will show up here."
+    }
   }
 }

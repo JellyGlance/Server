@@ -1,0 +1,800 @@
+/* Integrations page redesign: grouped sections, consistent cards with a status pill, clear actions.
+   Everything is scoped to the settings (non first-run) page so the first-run wizard keeps its layout.
+   Uses the shared tokens from variables.css; no new colours beyond the status greens and reds the
+   page already used. */
+
+.integrations-page:not(.is-first-run) {
+  --jg-int-ok: #86efac;
+  --jg-int-ok-bg: rgba(34, 197, 94, 0.13);
+  --jg-int-bad: #fca5a5;
+  --jg-int-bad-bg: rgba(248, 113, 113, 0.13);
+  --jg-int-idle: #cbd5e1;
+  --jg-int-idle-bg: rgba(148, 163, 184, 0.12);
+  --jg-int-card-bg: rgba(17, 22, 30, 0.86);
+  --jg-int-field-bg: rgba(255, 255, 255, 0.045);
+}
+
+.jg-int-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Hero: title on the left, status summary on the right */
+.integrations-page .jg-int-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.jg-int-hero-copy p {
+  margin: 0 0 4px;
+  color: var(--primary-light-color);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.jg-int-hero-copy span {
+  display: block;
+  max-width: 62ch;
+  color: var(--muted-text-color);
+  line-height: 1.5;
+}
+
+.jg-int-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-stats li {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--jg-control-radius, 12px);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.jg-int-stats strong {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.jg-int-stats span {
+  color: var(--muted-text-color);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.jg-int-stats svg {
+  color: var(--primary-light-color);
+}
+
+.jg-int-stats .is-connected strong {
+  color: var(--jg-int-ok);
+}
+
+.jg-int-stats .is-attention strong {
+  color: var(--jg-int-bad);
+}
+
+.jg-int-stats .is-unset strong {
+  color: var(--jg-int-idle);
+}
+
+/* Category tabs with a count of what is set up */
+.integrations-page .jg-int-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.integrations-page .jg-int-tabs button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--jg-control-radius, 12px);
+  white-space: nowrap;
+}
+
+.integrations-page .jg-int-tabs button:focus-visible,
+.jg-int-btn:focus-visible,
+.jg-int-adder select:focus-visible {
+  outline: 2px solid var(--secondary-color);
+  outline-offset: 2px;
+}
+
+.jg-int-tab-count {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.jg-int-tab-count.has-attention {
+  background: var(--jg-int-bad-bg);
+  color: var(--jg-int-bad);
+  box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.45);
+}
+
+/* Section heading, toolbar and add row */
+.jg-int-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 14px;
+}
+
+.jg-int-section-head h2 {
+  margin: 0;
+  font-size: var(--jg-type-title, 1.2rem);
+}
+
+.jg-int-section-head p {
+  margin: 4px 0 0;
+  max-width: 70ch;
+  color: var(--muted-text-color);
+  font-size: 0.85rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.jg-int-section-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--primary-light-color);
+}
+
+.jg-int-toolbar,
+.jg-int-adder,
+.jg-int-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jg-int-bar {
+  justify-content: space-between;
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--jg-control-radius, 12px);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.jg-int-adder label {
+  color: var(--muted-text-color);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.jg-int-adder select {
+  min-height: 40px;
+  min-width: 160px;
+  padding: 0 12px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--jg-control-radius, 12px);
+  background: var(--jg-int-field-bg);
+  color: var(--text-color);
+}
+
+.jg-int-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted-text-color);
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Buttons */
+.integrations-page .jg-int-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--jg-control-radius, 12px);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-color);
+  font-size: 0.85rem;
+  font-weight: 800;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.integrations-page .jg-int-btn:hover:not(:disabled) {
+  border-color: rgba(var(--primary-light-rgb), 0.55);
+  background: rgba(var(--primary-rgb), 0.16);
+}
+
+.integrations-page .jg-int-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.integrations-page .jg-int-btn.is-primary {
+  border-color: var(--primary-color);
+  background: var(--primary-dark-color);
+  color: #fff;
+}
+
+.integrations-page .jg-int-btn.is-primary:hover:not(:disabled) {
+  background: #7f58a8;
+}
+
+.integrations-page .jg-int-btn.is-quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+.integrations-page .jg-int-btn.is-danger {
+  border-color: rgba(248, 113, 113, 0.4);
+  color: var(--jg-int-bad);
+}
+
+.integrations-page .jg-int-btn.is-danger:hover:not(:disabled) {
+  border-color: rgba(248, 113, 113, 0.75);
+  background: var(--jg-int-bad-bg);
+}
+
+.integrations-page .jg-int-btn.is-danger.is-quiet {
+  border-color: transparent;
+}
+
+.jg-int-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.jg-int-file:focus-within {
+  outline: 2px solid var(--secondary-color);
+  outline-offset: 2px;
+}
+
+/* Arr groups */
+.jg-int-group + .jg-int-group {
+  margin-top: 26px;
+}
+
+.jg-int-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 12px;
+}
+
+.jg-int-group-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.jg-int-group-head p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted-text-color);
+  font-size: 0.82rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Card grid: one column on phones, then as many 300px+ columns as fit */
+.integrations-page .jg-int-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+/* Cards */
+.integrations-page:not(.is-first-run) .integration-card.jg-int-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 16px 16px 18px;
+  overflow: hidden;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--jg-card-radius, 14px);
+  background: var(--jg-int-card-bg);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+  transition: border-color 0.15s ease;
+}
+
+.jg-int-card::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--integration-accent, var(--primary-light-color));
+  content: "";
+  opacity: 0.85;
+}
+
+.jg-int-card:hover,
+.jg-int-card:focus-within {
+  border-color: rgba(var(--primary-light-rgb), 0.4);
+}
+
+.integrations-page:not(.is-first-run) .integration-card.jg-int-card.is-attention {
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+.integrations-page:not(.is-first-run) .integration-card.jg-int-card.is-unset {
+  border-style: dashed;
+  background: rgba(17, 22, 30, 0.5);
+  box-shadow: none;
+}
+
+.jg-int-card.is-unset::before {
+  opacity: 0.35;
+}
+
+.jg-int-card-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.jg-int-logo {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: var(--jg-control-radius, 12px);
+  background: color-mix(in srgb, var(--integration-accent, var(--primary-light-color)) 18%, rgba(255, 255, 255, 0.04));
+}
+
+.jg-int-logo img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.jg-int-logo .integration-fallback-icon {
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.jg-int-card.is-unset .jg-int-logo img {
+  filter: grayscale(0.6);
+  opacity: 0.85;
+}
+
+.jg-int-card-title {
+  min-width: 0;
+}
+
+.integrations-page .jg-int-card .jg-int-card-title h3 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.integrations-page .jg-int-card .jg-int-card-title p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 0;
+  color: var(--muted-text-color);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.jg-int-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(var(--secondary-rgb), 0.16);
+  color: #9ee0ee;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+/* Status pill: icon + word, so colour is never the only signal */
+.jg-int-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  background: var(--jg-int-idle-bg);
+  color: var(--jg-int-idle);
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.jg-int-pill.is-connected {
+  background: var(--jg-int-ok-bg);
+  color: var(--jg-int-ok);
+}
+
+.jg-int-pill.is-attention {
+  background: var(--jg-int-bad-bg);
+  color: var(--jg-int-bad);
+}
+
+.jg-int-pill-dot {
+  width: 9px;
+  height: 9px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.8;
+}
+
+/* Card body */
+.integrations-page .jg-int-summary {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.jg-int-summary > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 0.4fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.jg-int-summary > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.jg-int-summary dt {
+  color: var(--muted-text-color);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.jg-int-summary dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.integrations-page .jg-int-unset {
+  margin: 0;
+  color: var(--muted-text-color);
+  font-size: 0.85rem;
+  letter-spacing: normal;
+  line-height: 1.5;
+  text-transform: none;
+}
+
+/* Form */
+.jg-int-form {
+  display: grid;
+  gap: 12px;
+}
+
+.jg-int-field {
+  display: grid;
+  gap: 5px;
+}
+
+.integrations-page .jg-int-field label {
+  color: var(--text-color);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.integrations-page .jg-int-field input {
+  width: 100%;
+  min-height: var(--jg-touch-min, 44px);
+  padding: 0 12px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--jg-control-radius, 12px);
+  background: var(--jg-int-field-bg);
+  color: var(--text-color);
+  font-size: 0.9rem;
+}
+
+.integrations-page .jg-int-field input::placeholder {
+  color: var(--subtle-text-color);
+}
+
+.integrations-page .jg-int-field input:focus-visible {
+  border-color: var(--secondary-color);
+  outline: 2px solid rgba(var(--secondary-rgb), 0.45);
+  outline-offset: 0;
+}
+
+.integrations-page .jg-int-field input[aria-invalid="true"] {
+  border-color: rgba(248, 113, 113, 0.75);
+}
+
+.integrations-page .jg-int-field small,
+.integrations-page .jg-int-note {
+  color: var(--muted-text-color);
+  font-size: 0.75rem;
+  letter-spacing: normal;
+  line-height: 1.45;
+  text-transform: none;
+}
+
+.integrations-page .jg-int-field small.is-error {
+  color: var(--jg-int-bad);
+  font-weight: 700;
+}
+
+.jg-int-secret {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+
+.integrations-page .jg-int-secret button {
+  display: grid;
+  width: var(--jg-touch-min, 44px);
+  min-height: var(--jg-touch-min, 44px);
+  place-items: center;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--jg-control-radius, 12px);
+  background: var(--jg-int-field-bg);
+  color: var(--text-color);
+  cursor: pointer;
+}
+
+.integrations-page .jg-int-secret button:hover:not(:disabled) {
+  border-color: rgba(var(--primary-light-rgb), 0.55);
+}
+
+.integrations-page .jg-int-secret button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.integrations-page .jg-int-secret button:focus-visible {
+  outline: 2px solid var(--secondary-color);
+  outline-offset: 2px;
+}
+
+/* Result line from the last test or save */
+.integrations-page .jg-int-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: var(--jg-control-radius, 12px);
+  background: var(--jg-int-ok-bg);
+  color: var(--jg-int-ok);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-transform: none;
+}
+
+.jg-int-message svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.integrations-page .jg-int-message.is-error {
+  background: var(--jg-int-bad-bg);
+  color: var(--jg-int-bad);
+}
+
+.jg-int-message span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Actions pinned to the bottom of each card so rows of cards line up */
+.jg-int-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.jg-int-actions-end {
+  margin-left: auto;
+}
+
+.jg-int-confirm {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding: 12px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: var(--jg-control-radius, 12px);
+  background: var(--jg-int-bad-bg);
+}
+
+.jg-int-confirm strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.jg-int-confirm span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-text-color);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+/* Empty state with Blobbo */
+.jg-int-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 18px;
+  border: 1px dashed var(--surface-border-color);
+  border-radius: var(--jg-card-radius, 14px);
+  background: rgba(255, 255, 255, 0.02);
+  text-align: center;
+}
+
+.jg-int-empty strong {
+  font-size: 1rem;
+}
+
+.jg-int-empty > span:not(.jg-int-empty-art) {
+  max-width: 46ch;
+  color: var(--muted-text-color);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+/* Smaller screens */
+@media (max-width: 900px) {
+  .integrations-page .jg-int-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jg-int-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .jg-int-section-head {
+    display: grid;
+  }
+
+  .jg-int-toolbar,
+  .jg-int-toolbar .jg-int-btn {
+    width: 100%;
+  }
+
+  .jg-int-toolbar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .jg-int-toolbar .jg-int-btn {
+    min-height: var(--jg-touch-min, 44px);
+    padding: 0 8px;
+  }
+
+  .jg-int-bar {
+    display: grid;
+  }
+
+  .jg-int-adder {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jg-int-adder select,
+  .jg-int-adder .jg-int-btn {
+    width: 100%;
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-card .jg-int-btn {
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .integrations-page .jg-int-field input,
+  .jg-int-adder select {
+    font-size: var(--jg-input-font, 16px);
+  }
+
+  .jg-int-card-head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .jg-int-card-head .jg-int-pill {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .jg-int-actions .jg-int-btn:not(.jg-int-actions-end) {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jg-int-btn,
+  .jg-int-card {
+    transition: none;
+  }
+}
+
+/* Metadata provider cards share the card look (they keep their own form markup) */
+.integrations-page:not(.is-first-run) .integration-metadata-card {
+  position: relative;
+  overflow: hidden;
+  padding-left: 22px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: var(--jg-card-radius, 14px);
+  background: var(--jg-int-card-bg);
+}
+
+.integration-metadata-card::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--integration-accent, var(--primary-light-color));
+  content: "";
+  opacity: 0.85;
+}
+
+.integrations-page:not(.is-first-run) .integration-metadata-card p,
+.integrations-page:not(.is-first-run) .integration-metadata-card small {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.integrations-page:not(.is-first-run) .integration-metadata-card .integration-metadata-copy {
+  font-weight: 500;
+  line-height: 1.55;
+}
