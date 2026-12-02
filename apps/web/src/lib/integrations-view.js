@@ -100,3 +100,25 @@ export function configuredFirst(apps = []) {
   const unset = apps.filter((app) => integrationState(app) === "unset");
   return [...set, ...unset];
 }
+
+// Search text and status filter for the list tabs. The query matches the name, the label the user
+// gave it, the address and what the app does; "all" keeps every status.
+export function matchesQuery(app, query) {
+  const needle = String(query || "").trim().toLowerCase();
+  if (!needle) return true;
+  const haystack = [app?.name, app?.values?.label, app?.values?.url, app?.purpose, app?.protocol, app?.description, app?.slug]
+    .map((part) => String(part || "").toLowerCase())
+    .join(" ");
+  return needle.split(/\s+/).every((word) => haystack.includes(word));
+}
+
+export function filterApps(apps = [], { query = "", status = "all" } = {}) {
+  return apps.filter((app) => matchesQuery(app, query) && (status === "all" || integrationState(app) === status));
+}
+
+// How many recent checks to show when a row is opened, newest first.
+export function recentChecks(entries = [], limit = 6) {
+  return [...(Array.isArray(entries) ? entries : [])]
+    .sort((a, b) => new Date(b?.checkedAt || 0) - new Date(a?.checkedAt || 0))
+    .slice(0, limit);
+}

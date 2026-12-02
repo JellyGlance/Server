@@ -1,6 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AddLineIcon from "remixicon-react/AddLineIcon";
+import ArrowDownSLineIcon from "remixicon-react/ArrowDownSLineIcon";
+import CloseLineIcon from "remixicon-react/CloseLineIcon";
+import SearchLineIcon from "remixicon-react/SearchLineIcon";
 import CheckboxCircleFillIcon from "remixicon-react/CheckboxCircleFillIcon";
 import CheckboxCircleLineIcon from "remixicon-react/CheckboxCircleLineIcon";
 import DeleteBinLineIcon from "remixicon-react/DeleteBinLineIcon";
@@ -29,11 +32,13 @@ import {
   configuredFirst,
   credentialState,
   displayUrl,
+  filterApps,
   groupArrApps,
   healthSummary,
   healthTimeline,
   integrationState,
   isLiveConnected,
+  recentChecks,
   summarizeStates,
   urlStatus,
 } from "../lib/integrations-view";
@@ -447,12 +452,215 @@ function SectionHead({ title, description, aside = null, level = 2 }) {
   );
 }
 
-function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopySecret, removable = false, collapsible = false, startOpen = false, healthEntries = [], diagnostic = null }) {
+// Menu of apps to add: logo, name and what it does, one step instead of pick-then-add.
+function AddMenu({ label, buttonLabel, options, onPick }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const buttonRef = useRef(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    rootRef.current?.querySelector('[role="menuitem"]')?.focus();
+    function onPointer(event) {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, [open]);
+
+  function onKeyDown(event) {
+    const items = [...(rootRef.current?.querySelectorAll('[role="menuitem"]') || [])];
+    const index = items.indexOf(document.activeElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      buttonRef.current?.focus();
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(index + 1) % items.length]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(index - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    } else if (event.key === "Tab") {
+      setOpen(false);
+    }
+  }
+
+  return (
+    <div className="jg-int-menu" ref={rootRef} onKeyDown={onKeyDown}>
+      <button
+        type="button"
+        ref={buttonRef}
+        className="jg-int-btn is-primary"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <AddLineIcon size={15} aria-hidden="true" />
+        {buttonLabel}
+        <ArrowDownSLineIcon size={15} aria-hidden="true" />
+      </button>
+      {open ? (
+        <ul id={menuId} role="menu" aria-label={label} className="jg-int-menu-list">
+          {options.map((option) => (
+            <li role="none" key={option.name}>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onPick(option.name);
+                }}
+              >
+                <span className="jg-int-logo is-small">
+                  <AppIcon app={option} />
+                </span>
+                <span className="jg-int-menu-copy">
+                  <strong>{option.name}</strong>
+                  <small>{option.purpose || option.protocol || ""}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+// Search box and status chips for the list tabs.
+function FilterBar({ query, onQuery, status, onStatus, counts }) {
+  const { t } = useTranslation();
+  const searchId = useId();
+  const chips = [
+    ["all", t("INTEGRATIONS_PAGE.FILTER.ALL"), counts.total],
+    ["connected", t("INTEGRATIONS_PAGE.STATUS.CONNECTED"), counts.connected],
+    ["attention", t("INTEGRATIONS_PAGE.SUMMARY.ATTENTION"), counts.attention],
+    ["unset", t("INTEGRATIONS_PAGE.SUMMARY.UNSET"), counts.unset],
+  ];
+  return (
+    <div className="jg-int-filterbar">
+      <div className="jg-int-search">
+        <label className="jg-int-sr" htmlFor={searchId}>
+          {t("INTEGRATIONS_PAGE.FILTER.SEARCH_LABEL")}
+        </label>
+        <SearchLineIcon size={15} aria-hidden="true" />
+        <input
+          id={searchId}
+          type="search"
+          value={query}
+          onChange={(event) => onQuery(event.target.value)}
+          placeholder={t("INTEGRATIONS_PAGE.FILTER.SEARCH_PLACEHOLDER")}
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {query ? (
+          <button type="button" onClick={() => onQuery("")} aria-label={t("INTEGRATIONS_PAGE.FILTER.CLEAR")} title={t("INTEGRATIONS_PAGE.FILTER.CLEAR")}>
+            <CloseLineIcon size={15} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      <div className="jg-int-chips" role="group" aria-label={t("INTEGRATIONS_PAGE.FILTER.STATUS_LABEL")}>
+        {chips.map(([key, label, count]) => (
+          <button
+            type="button"
+            key={key}
+            className={`jg-int-chipbtn is-${key}${status === key ? " is-active" : ""}`}
+            aria-pressed={status === key}
+            onClick={() => onStatus(key)}
+          >
+            {label}
+            <span>{count}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// What needs attention across every tab, one click to the row.
+function AttentionStrip({ items, onJump }) {
+  const { t } = useTranslation();
+  if (!items.length) return null;
+  const shown = items.slice(0, 8);
+  return (
+    <section className="jg-int-attention" aria-label={t("INTEGRATIONS_PAGE.ATTENTION.TITLE", { count: items.length })}>
+      <ErrorWarningFillIcon size={16} aria-hidden="true" />
+      <strong>{t("INTEGRATIONS_PAGE.ATTENTION.TITLE", { count: items.length })}</strong>
+      <ul>
+        {shown.map(({ tab, app }) => (
+          <li key={app.instanceId}>
+            <button type="button" onClick={() => onJump(tab, app)} aria-label={t("INTEGRATIONS_PAGE.ATTENTION.JUMP", { name: app.values?.label || app.name })}>
+              {app.values?.label || app.name}
+            </button>
+          </li>
+        ))}
+        {items.length > shown.length ? <li className="jg-int-attention-more">+{items.length - shown.length}</li> : null}
+      </ul>
+    </section>
+  );
+}
+
+function ListSkeleton() {
+  const { t } = useTranslation();
+  return (
+    <div className="jg-int-card jg-int-skeleton" role="status" aria-busy="true">
+      <span className="jg-int-sr">{t("INTEGRATIONS_PAGE.LOADING")}</span>
+      {[0, 1, 2, 3].map((index) => (
+        <div className="jg-int-skel-row" key={index} aria-hidden="true">
+          <i className="is-logo" />
+          <i className="is-line" />
+          <i className="is-line is-short" />
+          <i className="is-pill" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// The last few checks of one app, opened from its row.
+function HealthDetail({ id, entries, latestText }) {
+  const { t } = useTranslation();
+  const checks = recentChecks(entries, 6);
+  return (
+    <div id={id} className="jg-int-detail">
+      <div className="jg-int-detail-head">
+        <strong>{t("INTEGRATIONS_PAGE.HEALTH.RECENT")}</strong>
+        {latestText ? <span title={latestText}>{latestText}</span> : null}
+      </div>
+      {checks.length ? (
+        <ul>
+          {checks.map((entry, index) => (
+            <li key={`${entry.checkedAt || index}-${index}`} className={entry.ok ? "is-ok" : "is-error"}>
+              {entry.ok ? <CheckboxCircleFillIcon size={14} aria-hidden="true" /> : <ErrorWarningFillIcon size={14} aria-hidden="true" />}
+              <time dateTime={entry.checkedAt}>{formatHealthDate(entry.checkedAt)}</time>
+              <span>{entry.message || (entry.ok ? t("INTEGRATIONS_PAGE.HEALTH.OK") : t("INTEGRATIONS_PAGE.HEALTH.FAILED"))}</span>
+              {entry.version && !String(entry.message || "").includes(entry.version) ? <code>{entry.version}</code> : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>{t("INTEGRATIONS_PAGE.HEALTH.NO_CHECKS_HELP")}</p>
+      )}
+    </div>
+  );
+}
+
+function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopySecret, removable = false, collapsible = false, startOpen = false, healthEntries = [], diagnostic = null, highlight = false }) {
   const { t } = useTranslation();
   const uid = useId();
   const urlInputRef = useRef(null);
   const focusOnOpen = useRef(false);
   const [open, setOpen] = useState(startOpen);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const { auth: clientAuth, authHint } = type === "download" ? downloadClientAuth(app) : {};
   const usesUserPass = clientAuth === "userpass";
@@ -603,6 +811,7 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
   const secretId = `${uid}-secret`;
   const secretHelpId = `${uid}-secret-help`;
   const panelId = `${uid}-panel`;
+  const detailId = `${uid}-detail`;
   const resultText = app.message || diagnostic?.message || "";
   const resultIsError = app.message ? app.messageType === "error" : diagnostic ? !diagnostic.ok : false;
   const canTest = urlState === "valid";
@@ -618,7 +827,7 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
   }
 
   return (
-    <li className={`jg-int-row is-${state}${editing ? " is-editing" : ""}`} data-app={arrKind(app)}>
+    <li id={`jg-int-row-${app.instanceId}`} className={`jg-int-row is-${state}${editing ? " is-editing" : ""}${highlight ? " is-highlight" : ""}`} data-app={arrKind(app)}>
       <div className="jg-int-row-main">
         <span className="jg-int-logo">
           <AppIcon app={app} />
@@ -658,7 +867,19 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
           ) : null}
         </div>
         <div className="jg-int-health">
-          {state === "unset" ? null : <HealthCell entries={healthEntries} />}
+          {state === "unset" ? null : (
+            <button
+              type="button"
+              className="jg-int-health-btn"
+              aria-expanded={detailsOpen}
+              aria-controls={detailsOpen ? detailId : undefined}
+              aria-label={t("INTEGRATIONS_PAGE.HEALTH.TOGGLE", { name: displayName })}
+              onClick={() => setDetailsOpen(!detailsOpen)}
+            >
+              <HealthCell entries={healthEntries} />
+              <ArrowDownSLineIcon size={14} className="jg-int-caret" aria-hidden="true" />
+            </button>
+          )}
         </div>
         <div className="jg-int-row-actions">
           {state === "unset" ? (
@@ -713,6 +934,8 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
           )}
         </div>
       </div>
+
+      {detailsOpen && state !== "unset" ? <HealthDetail id={detailId} entries={healthEntries} latestText={resultText} /> : null}
 
       {confirmingRemove ? (
         <div className="jg-int-confirm" role="alertdialog" aria-label={t("INTEGRATIONS_PAGE.CARD.REMOVE_QUESTION", { name: displayName })}>
@@ -1079,8 +1302,6 @@ export default function Integrations({
       return {};
     }
   });
-  const [selectedClient, setSelectedClient] = useState(downloadClientOptions[0].name);
-  const [selectedArr, setSelectedArr] = useState(repeatableArrApps[0].name);
   const [firstRunVisibleIds, setFirstRunVisibleIds] = useState([]);
   const [healthHistory, setHealthHistory] = useState([]);
   const [diagnostics, setDiagnostics] = useState([]);
@@ -1096,6 +1317,10 @@ export default function Integrations({
   const [justAddedId, setJustAddedId] = useState("");
   const [savedIntegrationsAvailable, setSavedIntegrationsAvailable] = useState(false);
   const [loadedSavedIntegrations, setLoadedSavedIntegrations] = useState(!firstRun);
+  const [ready, setReady] = useState(firstRun);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [highlightId, setHighlightId] = useState("");
   const connectorCount = useMemo(() => arrApps.length + clients.length + thirdParty.length, [arrApps.length, clients.length, thirdParty.length]);
   const automationOnlyApps = useMemo(() => arrApps.filter((app) => !isSeerrApp(app)), [arrApps]);
   const sickChillApps = useMemo(() => automationOnlyApps.filter((app) => String(app.name).toLowerCase() === "sickchill"), [automationOnlyApps]);
@@ -1170,6 +1395,8 @@ export default function Integrations({
   function selectIntegrationTab(tabKey) {
     const normalized = normalizeIntegrationTabSlug(tabKey) || firstRunDefaultTab;
     setInternalActiveTab(normalized);
+    setQuery("");
+    setStatusFilter("all");
     onTabChange?.(normalized);
   }
 
@@ -1235,7 +1462,7 @@ export default function Integrations({
         }
       }
     }
-    loadIntegrations();
+    loadIntegrations().finally(() => setReady(true));
     if (!firstRun || loadedSavedIntegrations) {
       loadHealthHistory();
     }
@@ -1548,8 +1775,8 @@ export default function Integrations({
     }
   }
 
-  function addClient() {
-    const client = downloadClientOptions.find((item) => item.name === selectedClient);
+  function addClient(name) {
+    const client = downloadClientOptions.find((item) => item.name === name);
     if (!client) return;
     setClients((current) => {
       const addedId = `${client.name}-${Date.now()}-${current.length}`;
@@ -1568,8 +1795,8 @@ export default function Integrations({
     });
   }
 
-  function addArrInstance() {
-    const template = automationApps.find((item) => item.name === selectedArr);
+  function addArrInstance(name) {
+    const template = automationApps.find((item) => item.name === name);
     if (!template) return;
     setArrApps((current) => {
       const same = current.filter((item) => arrKind(item) === template.slug);
@@ -1678,42 +1905,90 @@ export default function Integrations({
     );
   }
 
-  function renderAdder({ id, label, value, onSelect, options, onAdd, addLabel }) {
-    return (
-      <div className="jg-int-adder">
-        <label className="jg-int-sr" htmlFor={id}>
-          {label}
-        </label>
-        <select id={id} value={value} onChange={(event) => onSelect(event.target.value)}>
-          {options.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-        <button type="button" className="jg-int-btn is-primary" onClick={onAdd}>
-          <AddLineIcon size={15} aria-hidden="true" />
-          {addLabel}
-        </button>
-      </div>
-    );
-  }
-
   function sectionCount(apps) {
     const summary = summarizeStates(apps);
     return <span className="jg-int-count">{t("INTEGRATIONS_PAGE.GROUPS.COUNT", { connected: summary.connected, total: summary.total })}</span>;
   }
 
-  function renderList({ apps, listName, setList, type, removable, onRemove, head = false }) {
+  const showLists = !firstRun && ready;
+  const attentionItems = useMemo(
+    () =>
+      Object.entries(tabLists).flatMap(([tab, list]) => list.filter((app) => integrationState(app) === "attention").map((app) => ({ tab, app }))),
+    [automationOnlyApps, seerrApps, clients, thirdParty],
+  );
+
+  function jumpTo(tab, app) {
+    setQuery("");
+    setStatusFilter("all");
+    selectIntegrationTab(tab);
+    setHighlightId(app.instanceId);
+  }
+
+  useEffect(() => {
+    if (!highlightId || !ready) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(`jg-int-row-${highlightId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+    const timer = window.setTimeout(() => setHighlightId(""), 2600);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [highlightId, ready, activeTab]);
+
+  function onTabKeyDown(event) {
+    const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    const buttons = [...event.currentTarget.querySelectorAll("button")];
+    const index = buttons.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next =
+      event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next].focus();
+    buttons[next].click();
+  }
+
+  function renderFilter(list) {
     return (
-      <>
-        {head ? (
-          <div className="jg-int-colhead" aria-hidden="true">
-            <span>{t("INTEGRATIONS_PAGE.COLUMNS.APP")}</span>
-            <span>{t("INTEGRATIONS_PAGE.COLUMNS.ADDRESS")}</span>
-            <span>{t("INTEGRATIONS_PAGE.COLUMNS.STATUS")}</span>
-            <span>{t("INTEGRATIONS_PAGE.COLUMNS.HEALTH")}</span>
-            <span />
-          </div>
-        ) : null}
+      <FilterBar query={query} onQuery={setQuery} status={statusFilter} onStatus={setStatusFilter} counts={summarizeStates(list)} />
+    );
+  }
+
+  function renderNoMatch() {
+    return (
+      <IntegrationEmpty
+        title={t("INTEGRATIONS_PAGE.FILTER.NO_MATCH_TITLE")}
+        action={
+          <button
+            type="button"
+            className="jg-int-btn"
+            onClick={() => {
+              setQuery("");
+              setStatusFilter("all");
+            }}
+          >
+            {t("INTEGRATIONS_PAGE.FILTER.CLEAR_FILTERS")}
+          </button>
+        }
+      >
+        {t("INTEGRATIONS_PAGE.FILTER.NO_MATCH_BODY")}
+      </IntegrationEmpty>
+    );
+  }
+
+  // One bordered card: optional group header, column header, then the rows.
+  function renderList({ apps, listName, setList, type, removable, onRemove, groupHead = null }) {
+    return (
+      <div className="jg-int-card">
+        {groupHead}
+        <div className="jg-int-colhead" aria-hidden="true">
+          <span>{t("INTEGRATIONS_PAGE.COLUMNS.APP")}</span>
+          <span>{t("INTEGRATIONS_PAGE.COLUMNS.ADDRESS")}</span>
+          <span>{t("INTEGRATIONS_PAGE.COLUMNS.STATUS")}</span>
+          <span>{t("INTEGRATIONS_PAGE.COLUMNS.HEALTH")}</span>
+          <span />
+        </div>
         <ul className="jg-int-list">
           {configuredFirst(apps).map((app) => (
             <IntegrationCard
@@ -1722,6 +1997,7 @@ export default function Integrations({
               type={type}
               collapsible
               startOpen={app.instanceId === justAddedId}
+              highlight={app.instanceId === highlightId}
               healthEntries={healthByInstance.get(app.instanceId) || []}
               diagnostic={diagnosticById.get(app.instanceId) || null}
               onChange={(instanceId, field, value) => updateIntegration(listName, setList, instanceId, field, value)}
@@ -1733,7 +2009,7 @@ export default function Integrations({
             />
           ))}
         </ul>
-      </>
+      </div>
     );
   }
 
@@ -1897,13 +2173,16 @@ export default function Integrations({
         </section>
       ) : null}
 
+      {showLists ? <AttentionStrip items={attentionItems} onJump={jumpTo} /> : null}
+
       {firstRun ? null : (
 
-      <nav className="integration-subtabs jg-int-tabs" aria-label={t("INTEGRATIONS_PAGE.CATEGORIES_LABEL")}>
+      <nav className="integration-subtabs jg-int-tabs" aria-label={t("INTEGRATIONS_PAGE.CATEGORIES_LABEL")} onKeyDown={onTabKeyDown}>
         {availableTabItems.map(([key, label]) => {
           const list = tabLists[key];
           const configured = list ? list.filter((app) => integrationState(app) !== "unset").length : null;
-          const needsAttention = list ? list.some((app) => integrationState(app) === "attention") : false;
+          const attentionCount = list ? list.filter((app) => integrationState(app) === "attention").length : 0;
+          const needsAttention = attentionCount > 0;
           return (
             <button
               type="button"
@@ -1915,7 +2194,7 @@ export default function Integrations({
               {t(integrationTabLabelKeys[key], { defaultValue: label })}
               {configured !== null ? (
                 <span className={`jg-int-tab-count${needsAttention ? " has-attention" : ""}`}>
-                  {configured}
+                  {needsAttention ? attentionCount : configured}
                   {needsAttention ? <span className="jg-int-sr"> ({t("INTEGRATIONS_PAGE.SUMMARY.ATTENTION")})</span> : null}
                 </span>
               ) : null}
@@ -1974,44 +2253,50 @@ export default function Integrations({
 
       {!firstRun && notice ? <div className="integration-notice">{notice}</div> : null}
 
-      {!firstRun && activeTab === "automation" ? (
+      {!firstRun && !ready && activeTab !== "media-server" && activeTab !== "metadata" ? <ListSkeleton /> : null}
+
+      {showLists && activeTab === "automation" ? (
         <section className="integration-section jg-int-section">
           <SectionHead
             title={t("INTEGRATIONS_PAGE.SECTIONS.AUTOMATION.TITLE")}
             description={t("INTEGRATIONS_PAGE.SECTIONS.AUTOMATION.DESCRIPTION")}
             aside={
               <div className="jg-int-actionbar">
-                {renderAdder({
-                  id: "jg-int-add-arr",
-                  label: t("INTEGRATIONS_PAGE.ADD.APP_TYPE"),
-                  value: selectedArr,
-                  onSelect: setSelectedArr,
-                  options: repeatableArrApps.map((app) => app.name),
-                  onAdd: addArrInstance,
-                  addLabel: t("INTEGRATIONS_PAGE.ACTIONS.ADD_INSTANCE"),
-                })}
+                <AddMenu
+                  label={t("INTEGRATIONS_PAGE.ADD.APP_TYPE")}
+                  buttonLabel={t("INTEGRATIONS_PAGE.ACTIONS.ADD_INSTANCE")}
+                  options={repeatableArrApps}
+                  onPick={addArrInstance}
+                />
                 {renderToolbar()}
               </div>
             }
           />
-          {groupArrApps(automationOnlyApps).map((group, index) => (
-            <section className="jg-int-group" key={group.id} aria-labelledby={`jg-int-group-${group.id}`}>
-              <div className="jg-int-group-head">
-                <h3 id={`jg-int-group-${group.id}`}>{t(`${arrGroupKeys[group.id]}.TITLE`)}</h3>
-                {sectionCount(group.apps)}
-                <p>{t(`${arrGroupKeys[group.id]}.DESCRIPTION`)}</p>
-              </div>
-              {renderList({
-                apps: group.apps,
-                listName: "arrApps",
-                setList: setArrApps,
-                type: "automation",
-                removable: group.id === "tvAlternative" ? false : (app) => isExtraArrInstance(app, primaryAutomationApps),
-                onRemove: group.id === "tvAlternative" ? undefined : (instanceId) => removeArrInstance(instanceId),
-                head: index === 0,
-              })}
-            </section>
-          ))}
+          {renderFilter(automationOnlyApps)}
+          {(() => {
+            const fullGroups = groupArrApps(automationOnlyApps);
+            const groups = groupArrApps(filterApps(automationOnlyApps, { query, status: statusFilter })).filter((group) => group.apps.length);
+            if (!groups.length) return renderNoMatch();
+            return groups.map((group) => (
+              <section className="jg-int-group" key={group.id} aria-labelledby={`jg-int-group-${group.id}`}>
+                {renderList({
+                  apps: group.apps,
+                  listName: "arrApps",
+                  setList: setArrApps,
+                  type: "automation",
+                  removable: group.id === "tvAlternative" ? false : (app) => isExtraArrInstance(app, primaryAutomationApps),
+                  onRemove: group.id === "tvAlternative" ? undefined : (instanceId) => removeArrInstance(instanceId),
+                  groupHead: (
+                    <div className="jg-int-group-head">
+                      <h3 id={`jg-int-group-${group.id}`}>{t(`${arrGroupKeys[group.id]}.TITLE`)}</h3>
+                      {sectionCount(fullGroups.find((full) => full.id === group.id)?.apps || group.apps)}
+                      <p>{t(`${arrGroupKeys[group.id]}.DESCRIPTION`)}</p>
+                    </div>
+                  ),
+                })}
+              </section>
+            ));
+          })()}
           <div className="integration-link-panel jg-int-link">
             <div>
               <strong>Automation health</strong>
@@ -2024,61 +2309,84 @@ export default function Integrations({
         </section>
       ) : null}
 
-      {!firstRun && activeTab === "seerr" ? (
+      {showLists && activeTab === "seerr" ? (
         <section className="integration-section jg-int-section">
           <SectionHead
             title={t("INTEGRATIONS_PAGE.SECTIONS.SEERR.TITLE")}
             description={t("INTEGRATIONS_PAGE.SECTIONS.SEERR.DESCRIPTION")}
             aside={<div className="jg-int-actionbar">{renderToolbar()}</div>}
           />
-          {renderList({ apps: seerrApps, listName: "arrApps", setList: setArrApps, type: "automation", removable: false, head: true })}
+          {renderFilter(seerrApps)}
+          {(() => {
+            const visible = filterApps(seerrApps, { query, status: statusFilter });
+            if (!visible.length) return renderNoMatch();
+            return renderList({ apps: visible, listName: "arrApps", setList: setArrApps, type: "automation", removable: false });
+          })()}
         </section>
       ) : null}
 
-      {!firstRun && activeTab === "downloads" ? (
+      {showLists && activeTab === "downloads" ? (
         <section className="integration-section jg-int-section">
           <SectionHead
             title={t("INTEGRATIONS_PAGE.SECTIONS.DOWNLOADS.TITLE")}
             description={t("INTEGRATIONS_PAGE.SECTIONS.DOWNLOADS.DESCRIPTION")}
             aside={
               <div className="jg-int-actionbar">
-                {renderAdder({
-                  id: "jg-int-add-client",
-                  label: t("INTEGRATIONS_PAGE.ADD.CLIENT_TYPE"),
-                  value: selectedClient,
-                  onSelect: setSelectedClient,
-                  options: downloadClientOptions.map((client) => client.name),
-                  onAdd: addClient,
-                  addLabel: t("INTEGRATIONS_PAGE.ACTIONS.ADD_CLIENT"),
-                })}
+                <AddMenu
+                  label={t("INTEGRATIONS_PAGE.ADD.CLIENT_TYPE")}
+                  buttonLabel={t("INTEGRATIONS_PAGE.ACTIONS.ADD_CLIENT")}
+                  options={downloadClientOptions}
+                  onPick={addClient}
+                />
                 {renderToolbar()}
               </div>
             }
           />
           {clients.length ? (
-            renderList({ apps: clients, listName: "clients", setList: setClients, type: "download", removable: true, head: true })
+            <>
+              {renderFilter(clients)}
+              {(() => {
+                const visible = filterApps(clients, { query, status: statusFilter });
+                if (!visible.length) return renderNoMatch();
+                return renderList({ apps: visible, listName: "clients", setList: setClients, type: "download", removable: true });
+              })()}
+            </>
           ) : (
             <IntegrationEmpty title={t("INTEGRATIONS_PAGE.EMPTY.DOWNLOADS_TITLE")}>{t("INTEGRATIONS_PAGE.EMPTY.DOWNLOADS_BODY")}</IntegrationEmpty>
           )}
         </section>
       ) : null}
 
-      {!firstRun && activeTab === "invites" ? (
+      {showLists && activeTab === "invites" ? (
         <section className="integration-section jg-int-section">
           <SectionHead
             title={t("INTEGRATIONS_PAGE.SECTIONS.INVITES.TITLE")}
             description={t("INTEGRATIONS_PAGE.SECTIONS.INVITES.DESCRIPTION")}
             aside={<div className="jg-int-actionbar">{renderToolbar()}</div>}
           />
-          {groupThirdPartyApps(thirdParty).map((group, index) => (
-            <section className="jg-int-group" key={group.label} aria-labelledby={`jg-int-group-${group.id}`}>
-              <div className="jg-int-group-head">
-                <h3 id={`jg-int-group-${group.id}`}>{group.label}</h3>
-                {sectionCount(group.apps)}
-              </div>
-              {renderList({ apps: group.apps, listName: "thirdParty", setList: setThirdParty, type: "thirdParty", removable: false, head: index === 0 })}
-            </section>
-          ))}
+          {renderFilter(thirdParty)}
+          {(() => {
+            const fullGroups = groupThirdPartyApps(thirdParty);
+            const groups = groupThirdPartyApps(filterApps(thirdParty, { query, status: statusFilter }));
+            if (!groups.length) return renderNoMatch();
+            return groups.map((group) => (
+              <section className="jg-int-group" key={group.label} aria-labelledby={`jg-int-group-${group.id}`}>
+                {renderList({
+                  apps: group.apps,
+                  listName: "thirdParty",
+                  setList: setThirdParty,
+                  type: "thirdParty",
+                  removable: false,
+                  groupHead: (
+                    <div className="jg-int-group-head">
+                      <h3 id={`jg-int-group-${group.id}`}>{group.label}</h3>
+                      {sectionCount(fullGroups.find((full) => full.label === group.label)?.apps || group.apps)}
+                    </div>
+                  ),
+                })}
+              </section>
+            ));
+          })()}
           <div className="integration-link-panel jg-int-link">
             <div>
               <strong>Open connected tools</strong>

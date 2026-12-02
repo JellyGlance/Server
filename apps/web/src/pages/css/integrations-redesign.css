@@ -327,11 +327,11 @@
 /* Groups */
 .jg-int-group {
   display: grid;
-  gap: 6px;
+  gap: 0;
 }
 
 .jg-int-group + .jg-int-group {
-  margin-top: 8px;
+  margin-top: 2px;
 }
 
 .jg-int-group-head {
@@ -339,7 +339,9 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
-  padding: 0 2px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--jg-int-line);
+  background: var(--jg-int-surface-2);
 }
 
 .jg-int-group-head h3 {
@@ -368,7 +370,8 @@
   display: grid;
   grid-template-columns: var(--jg-int-cols);
   gap: 0 14px;
-  padding: 0 14px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--jg-int-line);
   color: var(--jg-int-muted);
   font-size: 0.68rem;
   font-weight: 700;
@@ -380,14 +383,17 @@
   grid-column: 1 / 3;
 }
 
-.jg-int-list {
-  margin: 0;
-  padding: 0;
+.jg-int-card {
   overflow: hidden;
-  list-style: none;
   border: 1px solid var(--jg-int-line);
   border-radius: 10px;
   background: var(--jg-int-surface);
+}
+
+.jg-int-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .jg-int-row + .jg-int-row {
@@ -905,4 +911,880 @@
   .integrations-page .jg-int-btn {
     transition: none;
   }
+}
+
+/* ---- v3 ---- */
+
+/* Attention strip */
+.jg-int-attention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 9px 14px;
+  border: 1px solid rgba(255, 123, 123, 0.35);
+  border-left: 3px solid var(--jg-int-red);
+  border-radius: 8px;
+  background: rgba(201, 0, 0, 0.1);
+  color: var(--jg-int-red-text);
+}
+
+.jg-int-attention strong {
+  color: var(--jg-int-text);
+  font-size: 0.84rem;
+}
+
+.jg-int-attention ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-attention button {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 123, 123, 0.4);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--jg-int-text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.jg-int-attention button:hover {
+  background: rgba(201, 0, 0, 0.25);
+}
+
+.jg-int-attention button:focus-visible {
+  outline: 2px solid var(--jg-int-red-text);
+  outline-offset: 2px;
+}
+
+.jg-int-attention-more {
+  align-self: center;
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+}
+
+/* Search and status chips */
+.jg-int-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.jg-int-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 240px;
+  max-width: 360px;
+  color: var(--jg-int-muted);
+}
+
+.jg-int-search > svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+}
+
+.integrations-page .jg-int-search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 32px 0 32px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background: var(--jg-int-surface);
+  color: var(--jg-int-text);
+  font-size: 0.82rem;
+}
+
+.jg-int-search input:focus-visible {
+  outline: 2px solid var(--jg-int-red-text);
+  outline-offset: 1px;
+}
+
+.jg-int-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.jg-int-search button {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--jg-int-muted);
+  cursor: pointer;
+}
+
+.jg-int-search button:hover {
+  color: var(--jg-int-text);
+}
+
+.jg-int-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jg-int-chipbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--jg-int-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.jg-int-chipbtn span {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.jg-int-chipbtn:hover {
+  color: var(--jg-int-text);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.jg-int-chipbtn.is-active {
+  border-color: var(--jg-int-red);
+  background: var(--jg-int-red);
+  color: #fff;
+}
+
+.jg-int-chipbtn:focus-visible {
+  outline: 2px solid var(--jg-int-red-text);
+  outline-offset: 2px;
+}
+
+/* Add menu */
+.jg-int-menu {
+  position: relative;
+}
+
+.jg-int-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 1px;
+  min-width: 250px;
+  max-height: 340px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 10px;
+  background: var(--jg-int-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.jg-int-menu-list button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--jg-int-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.jg-int-menu-list button:hover,
+.jg-int-menu-list button:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  outline: 0;
+}
+
+.jg-int-menu-list button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--jg-int-red-text);
+}
+
+.jg-int-menu-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.jg-int-menu-copy strong {
+  font-size: 0.84rem;
+}
+
+.jg-int-menu-copy small {
+  color: var(--jg-int-muted);
+  font-size: 0.72rem;
+}
+
+.jg-int-logo.is-small {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.jg-int-logo.is-small img {
+  width: 18px;
+  height: 18px;
+}
+
+/* Health cell is a button that opens the recent checks */
+.integrations-page .jg-int-health-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jg-int-health-btn:hover {
+  border-color: var(--jg-int-line-strong);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.jg-int-health-btn:focus-visible {
+  outline: 2px solid var(--jg-int-red-text);
+  outline-offset: 1px;
+}
+
+.jg-int-health-btn .jg-int-health-cell {
+  flex: 1 1 auto;
+}
+
+.jg-int-caret {
+  flex: 0 0 auto;
+  color: var(--jg-int-muted);
+  transition: transform 0.12s ease;
+}
+
+.jg-int-health-btn[aria-expanded="true"] .jg-int-caret {
+  transform: rotate(180deg);
+}
+
+.jg-int-health {
+  margin-left: -6px;
+}
+
+.jg-int-detail {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px 12px 64px;
+  border-top: 1px solid var(--jg-int-line);
+  background: #191919;
+}
+
+.jg-int-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.jg-int-detail-head strong {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.jg-int-detail-head span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jg-int-detail ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-detail li {
+  display: grid;
+  grid-template-columns: 14px 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 0.78rem;
+}
+
+.jg-int-detail li:first-child {
+  border-top: 0;
+}
+
+.jg-int-detail li.is-ok svg {
+  color: var(--jg-int-ok);
+}
+
+.jg-int-detail li.is-error svg {
+  color: var(--jg-int-red-text);
+}
+
+.jg-int-detail time {
+  color: var(--jg-int-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.jg-int-detail li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.jg-int-detail code {
+  color: var(--jg-int-muted);
+  font-size: 0.72rem;
+}
+
+.jg-int-detail p {
+  margin: 0;
+  color: var(--jg-int-muted);
+  font-size: 0.78rem;
+}
+
+/* Row highlighted after jumping to it */
+.jg-int-row.is-highlight {
+  background: rgba(201, 0, 0, 0.14);
+  box-shadow: inset 3px 0 0 var(--jg-int-red);
+}
+
+/* Loading */
+.jg-int-skeleton {
+  display: grid;
+}
+
+.jg-int-skel-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1.25fr) minmax(0, 1fr) 90px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+}
+
+.jg-int-skel-row + .jg-int-skel-row {
+  border-top: 1px solid var(--jg-int-line);
+}
+
+.jg-int-skel-row i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  animation: jg-int-pulse 1.4s ease-in-out infinite;
+}
+
+.jg-int-skel-row i.is-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.jg-int-skel-row i.is-short {
+  width: 60%;
+}
+
+.jg-int-skel-row i.is-pill {
+  height: 18px;
+  border-radius: 999px;
+}
+
+@keyframes jg-int-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jg-int-skel-row i {
+    animation: none;
+  }
+
+  .jg-int-caret {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .jg-int-filterbar {
+    display: grid;
+  }
+
+  .jg-int-search {
+    max-width: none;
+  }
+
+  .jg-int-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .jg-int-chipbtn {
+    flex: 0 0 auto;
+    min-height: 36px;
+  }
+
+  .integrations-page .jg-int-search input {
+    min-height: var(--jg-touch-min, 44px);
+    font-size: var(--jg-input-font, 16px);
+  }
+
+  .jg-int-menu {
+    width: 100%;
+  }
+
+  .jg-int-menu > .jg-int-btn {
+    width: 100%;
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-menu-list {
+    right: 0;
+    left: 0;
+    min-width: 0;
+  }
+
+  .jg-int-menu-list button {
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-health {
+    margin-left: 0;
+  }
+
+  .integrations-page .jg-int-health-btn {
+    min-height: var(--jg-touch-min, 44px);
+    padding: 2px 0;
+  }
+
+  .jg-int-detail {
+    padding: 10px 12px 12px;
+  }
+
+  .jg-int-detail li {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+  }
+
+  .jg-int-detail li time {
+    grid-column: 2;
+  }
+
+  .jg-int-detail li span {
+    grid-column: 2 / -1;
+  }
+
+  .jg-int-name > span {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .jg-int-group-head {
+    padding: 10px 12px;
+  }
+
+  .jg-int-attention {
+    padding: 10px 12px;
+  }
+}
+
+/* ---- Media server and metadata tabs, matched to the list tabs ---- */
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card,
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-panel,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card {
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: 10px;
+  background: var(--jg-int-surface);
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header p {
+  margin: 0;
+  color: var(--jg-int-red-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header span:not(.integration-icon) {
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header .integration-icon,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header .integration-icon img,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-icon img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-label,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card label {
+  margin: 0 0 4px;
+  color: var(--jg-int-text);
+  font-size: 0.76rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-control,
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-select,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card input {
+  min-height: 36px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background-color: #151515;
+  color: var(--jg-int-text);
+  font-size: 0.86rem;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-control:focus,
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-select:focus,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card input:focus {
+  border-color: var(--jg-int-red-text);
+  box-shadow: 0 0 0 1px var(--jg-int-red-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-text,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card small {
+  color: var(--jg-int-muted) !important;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-secret-field button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--jg-int-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn:hover:not(:disabled),
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--jg-int-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn-primary,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:first-child:not(.is-danger) {
+  border-color: var(--jg-int-red);
+  background: var(--jg-int-red);
+  color: #fff;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn-primary:hover:not(:disabled),
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:first-child:not(.is-danger):hover:not(:disabled) {
+  border-color: var(--jg-int-red-hover);
+  background: var(--jg-int-red-hover);
+  color: #fff;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:disabled,
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn:disabled {
+  opacity: 0.4;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button.is-danger {
+  color: var(--jg-int-red-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-secret-field button {
+  width: 36px;
+  padding: 0;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-card-header p {
+  margin: 0;
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-card-header > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 7px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--jg-int-muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-status.is-connected {
+  border-color: rgba(76, 194, 122, 0.35);
+  background: rgba(76, 194, 122, 0.1);
+  color: var(--jg-int-ok);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-status-light {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-status-text {
+  color: inherit;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card a {
+  color: var(--jg-int-red-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card.is-unset {
+  opacity: 1;
+}
+
+/* Connection check panel next to the Jellyfin form */
+.integrations-page.integrations-page:not(.is-first-run) .jf-connection-results {
+  border: 1px solid var(--jg-int-line);
+  border-radius: 8px;
+  background: var(--jg-int-surface-2);
+  box-shadow: none;
+}
+
+/* Default media agents */
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-panel .integration-subsection-title strong {
+  font-size: 0.95rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-panel .integration-subsection-title span {
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-grid {
+  gap: 14px;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-type-label {
+  color: var(--jg-int-muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice {
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice:hover {
+  border-color: var(--jg-int-line-strong);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice.is-selected {
+  border-color: var(--jg-int-red);
+  background: rgba(201, 0, 0, 0.1);
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice:focus-visible {
+  outline: 2px solid var(--jg-int-red-text);
+  outline-offset: 2px;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice-icon {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice-copy strong {
+  color: var(--jg-int-text);
+  font-size: 0.84rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice-copy small {
+  color: var(--jg-int-muted);
+  font-size: 0.72rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-check {
+  color: var(--jg-int-red-text);
+}
+
+/* Link panels: ghost buttons instead of purple */
+.integrations-page.integrations-page:not(.is-first-run) .jg-int-link a {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--jg-int-line-strong);
+  background: transparent;
+  color: var(--jg-int-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jg-int-link a:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jg-int-link strong {
+  font-size: 0.9rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jg-int-link span {
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-notice {
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background: var(--jg-int-surface);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-grid {
+  align-items: start;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-category {
+  align-content: start;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-connection-form {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-key-toggle.btn {
+  width: 36px;
+  padding: 0;
+  border: 1px solid var(--jg-int-line-strong);
+  background: transparent;
+  color: var(--jg-int-muted);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-key-toggle.btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--jg-int-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-connection-actions {
+  gap: 8px;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-key-toggle.btn,
+.integrations-page.integrations-page:not(.is-first-run) .jf-key-group .btn {
+  background: transparent !important;
+  border-color: var(--jg-int-line-strong) !important;
+  color: var(--jg-int-muted) !important;
+  border-radius: 8px !important;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-metadata-copy {
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
 }

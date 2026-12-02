@@ -1636,7 +1636,26 @@
       "FAILED": "Failed",
       "STRIP": "{{percent}}% healthy over the last {{count}} checks",
       "SUMMARY": "{{percent}}% · checked {{date}}",
-      "FAILING_SINCE": "Failing since {{date}}"
+      "FAILING_SINCE": "Failing since {{date}}",
+      "RECENT": "Recent checks",
+      "NO_CHECKS_HELP": "No checks recorded yet. Use Test to run one.",
+      "TOGGLE": "Recent checks for {{name}}"
+    },
+    "LOADING": "Loading connectors",
+    "FILTER": {
+      "ALL": "All",
+      "SEARCH_LABEL": "Search connectors",
+      "SEARCH_PLACEHOLDER": "Search by name or address",
+      "CLEAR": "Clear search",
+      "STATUS_LABEL": "Filter by status",
+      "NO_MATCH_TITLE": "No connectors match",
+      "NO_MATCH_BODY": "Try a different search or status filter.",
+      "CLEAR_FILTERS": "Clear filters"
+    },
+    "ATTENTION": {
+      "TITLE_one": "{{count}} connector needs attention",
+      "TITLE_other": "{{count}} connectors need attention",
+      "JUMP": "Go to {{name}}"
     }
   }
 }

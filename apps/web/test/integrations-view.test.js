@@ -5,6 +5,9 @@ import {
   configuredFirst,
   credentialState,
   displayUrl,
+  filterApps,
+  matchesQuery,
+  recentChecks,
   groupArrApps,
   healthSummary,
   healthTimeline,
@@ -130,5 +133,39 @@ describe("configuredFirst", () => {
   test("moves apps that are not set up to the end, keeping order otherwise", () => {
     const apps = [{ id: "a" }, { id: "b", connected: true }, { id: "c", values: { url: "http://c" } }, { id: "d" }];
     assert.deepEqual(configuredFirst(apps).map((app) => app.id), ["b", "c", "a", "d"]);
+  });
+});
+
+describe("filterApps", () => {
+  const apps = [
+    { name: "Sonarr", purpose: "Series automation", connected: true, values: { url: "https://tv.example.org", label: "Main" } },
+    { name: "Radarr", purpose: "Movie automation", values: { url: "https://films.example.org" } },
+    { name: "Lidarr", purpose: "Music automation", values: {} },
+  ];
+
+  test("matches name, label, address and purpose, all words", () => {
+    assert.equal(matchesQuery(apps[0], "main"), true);
+    assert.equal(matchesQuery(apps[0], "TV example"), true);
+    assert.equal(matchesQuery(apps[1], "movie"), true);
+    assert.equal(matchesQuery(apps[1], "movie music"), false);
+    assert.equal(matchesQuery(apps[2], ""), true);
+  });
+
+  test("filters by status and query together", () => {
+    assert.deepEqual(filterApps(apps, { status: "connected" }).map((app) => app.name), ["Sonarr"]);
+    assert.deepEqual(filterApps(apps, { status: "attention" }).map((app) => app.name), ["Radarr"]);
+    assert.deepEqual(filterApps(apps, { status: "unset" }).map((app) => app.name), ["Lidarr"]);
+    assert.deepEqual(filterApps(apps, { query: "automation", status: "all" }).length, 3);
+    assert.deepEqual(filterApps(apps, { query: "zzz" }), []);
+  });
+});
+
+describe("recentChecks", () => {
+  test("newest first and capped", () => {
+    const entries = Array.from({ length: 10 }, (_, index) => ({ ok: true, checkedAt: `2026-12-0${(index % 9) + 1}T00:00:00Z` }));
+    const list = recentChecks(entries, 4);
+    assert.equal(list.length, 4);
+    assert.ok(new Date(list[0].checkedAt) >= new Date(list[3].checkedAt));
+    assert.deepEqual(recentChecks(undefined), []);
   });
 });
