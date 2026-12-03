@@ -21,6 +21,11 @@
       "body": "Once a week JellyGlance restores the newest Database or Full backup into a throwaway database to make sure it really works, and shows the result on the Backups and Health pages. Test restore now runs one straight away."
     },
     {
+      "icon": "movie",
+      "title": "Letterboxd, Properly",
+      "body": "Link your Letterboxd profile on My Glance to see your diary, the household's ratings and your friends' reviews on every film page, add a Letterboxd this week widget to Home, have your Letterboxd watchlist requested through the normal request rules, and export your Jellyfin film history in Letterboxd's import format."
+    },
+    {
       "icon": "magic",
       "title": "Integrations, Redesigned",
       "body": "Integrations is a compact list with search, status filters and a health strip for each app, and you can add more than one Sonarr, Radarr or other Arr app. Apps whose last check failed now show as needing attention instead of keeping an old Connected badge."

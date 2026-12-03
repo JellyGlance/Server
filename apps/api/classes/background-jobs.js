@@ -29,6 +29,8 @@ async function tick() {
     await feed.maybeSendDigest().catch((error) => console.error("[BACKGROUND] Calendar digest failed:", error.message));
     const libraryTools = require("./library-tools");
     await libraryTools.maybeRunUpgradeBatch().catch((error) => console.error("[BACKGROUND] Upgrade searches failed:", error.message));
+    // Letterboxd diaries, friends and watchlists for linked accounts (see letterboxd).
+    await require("./letterboxd").maybeSync().catch((error) => console.error("[BACKGROUND] Letterboxd sync failed:", error.message));
     // Weekly restore test of the newest Database or Full backup (see backup-verify).
     await require("./backup-verify").maybeVerify().catch((error) => console.error("[BACKGROUND] Backup restore test failed:", error.message));
     const collections = require("./auto-collections");

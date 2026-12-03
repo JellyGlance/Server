@@ -1369,6 +1369,7 @@ function LetterboxdMetadataCard() {
       </div>
       <p className="integration-metadata-copy">
         No key needed. Paste any public Letterboxd list or watchlist link into a “Letterboxd list” collection builder and JellyGlance matches the films to your library by title and year.
+        Each person can also link their own profile on <Link to="/me">My Glance</Link>: their diary, the household&rsquo;s ratings and their friends&rsquo; reviews then show on film pages, their watchlist can be requested, and their Jellyfin history exports in Letterboxd&rsquo;s import format.
       </p>
     </article>
   );

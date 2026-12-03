@@ -1,0 +1,266 @@
+/* Letterboxd on My Glance, film pages and Home. Theme colours throughout; the three dots are the
+   only Letterboxd colours, as the mark next to the title. */
+.lbx-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: 12px;
+  background: var(--secondary-background-color);
+  color: var(--text-color);
+}
+
+.lbx-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.lbx-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.lbx-card h3 {
+  margin: 0 0 6px;
+  color: var(--muted-text-color);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lbx-dots {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.lbx-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.lbx-dots i:nth-child(1) { background: #ff8000; }
+.lbx-dots i:nth-child(2) { background: #00e054; }
+.lbx-dots i:nth-child(3) { background: #40bcf4; }
+
+.lbx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lbx-actions a {
+  color: var(--primary-light-color);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.lbx-card button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-color);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.lbx-card button.is-primary {
+  border-color: var(--primary-color);
+  background: var(--primary-color);
+  color: var(--on-primary-color, #ffffff);
+}
+
+.lbx-card button.is-danger {
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}
+
+.lbx-card button:disabled {
+  opacity: 0.55;
+}
+
+.lbx-form {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.lbx-form p,
+.lbx-muted {
+  margin: 0;
+  color: var(--muted-text-color);
+  font-size: 0.84rem;
+}
+
+.lbx-form > label {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.lbx-form input:not([type="checkbox"]) {
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: 10px;
+  background: var(--background-color);
+  color: var(--text-color);
+}
+
+.lbx-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+
+.lbx-check input {
+  margin-top: 3px;
+  accent-color: var(--primary-color);
+}
+
+.lbx-check small {
+  display: block;
+  color: var(--muted-text-color);
+}
+
+.lbx-error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 0.84rem;
+}
+
+.lbx-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 16px;
+}
+
+.lbx-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lbx-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 0.86rem;
+}
+
+.lbx-who {
+  color: var(--text-color);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.lbx-film {
+  color: var(--text-color);
+  font-weight: 600;
+}
+
+a.lbx-film {
+  color: var(--primary-light-color);
+}
+
+.lbx-stars {
+  color: var(--text-color);
+  letter-spacing: 0.04em;
+}
+
+.lbx-like {
+  color: #f87171;
+}
+
+.lbx-tag {
+  padding: 0 6px;
+  border: 1px solid var(--surface-border-color);
+  border-radius: 6px;
+  color: var(--muted-text-color);
+  font-size: 0.7rem;
+}
+
+.lbx-date {
+  margin-left: auto;
+  color: var(--muted-text-color);
+  font-size: 0.76rem;
+}
+
+.lbx-review {
+  display: -webkit-box;
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: var(--muted-text-color);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.lbx-review a {
+  color: var(--primary-light-color);
+}
+
+.lbx-watchlist ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84rem;
+}
+
+.lbx-watchlist li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lbx-watchlist small {
+  color: var(--muted-text-color);
+}
+
+.lbx-watchlist small.is-requested {
+  color: #4ade80;
+}
+
+.lbx-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--surface-border-color);
+}
+
+.lbx-card-foot small {
+  color: var(--muted-text-color);
+}
+
+.lbx-average {
+  color: var(--muted-text-color);
+  font-size: 0.84rem;
+}
+
+.lbx-film-card {
+  margin-top: 16px;
+}
+
+.lbx-film-group + .lbx-film-group {
+  padding-top: 10px;
+  border-top: 1px solid var(--surface-border-color);
+}

@@ -412,7 +412,7 @@ app.get("/webhook-cards/:id.jpg", fileRateLimit, (req, res) => {
   return res.end(card.buffer);
 });
 app.use("/cleanuparr", apiRateLimit, cleanuparrInboundRouter);
-app.use("/api", apiRateLimit, authenticate, restrictApiKeyScope, authorizeApiRoute, commandCenterRouter, apiRouter, () => {
+app.use("/api", apiRateLimit, authenticate, restrictApiKeyScope, authorizeApiRoute, commandCenterRouter, require("./routes/letterboxd"), apiRouter, () => {
   /*  #swagger.tags = ['API']*/
 }); // mount the API router at /api, with JWT middleware
 app.use("/sync", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), syncRouter, () => {
@@ -749,6 +749,10 @@ async function resolveTokenAccess(user) {
   return { user, permissions };
 }
 
+// Background jobs that act for one person (Letterboxd watchlist requests) resolve their access the
+// same way a signed-in request does.
+require("./classes/app-hooks").register("resolveAccess", resolveTokenAccess);
+
 function requirePermission(permission) {
   return (req, res, next) => {
     if (req.permissions?.[permission]) {
@@ -762,6 +766,11 @@ function requirePermission(permission) {
 
 function authorizeApiRoute(req, res, next) {
   const pathName = req.path.toLowerCase();
+
+  // Letterboxd is personal (each person's own link, diary and export): My Glance access is enough.
+  if (pathName.startsWith("/letterboxd")) {
+    return requirePermission("myGlance")(req, res, next);
+  }
 
   if (pathName === "/getconfig") {
     next();

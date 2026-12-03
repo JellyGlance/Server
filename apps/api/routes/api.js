@@ -5031,12 +5031,15 @@ router.get("/requests/:requestId/detail", async (req, res) => {
   }
 });
 
-router.post("/requests/media", async (req, res) => {
-  try {
+// Files one Seerr request for `user` with the request rules applied (quota, routing, hold or
+// auto-approve, logging). Used by POST /requests/media and by Letterboxd watchlist requests.
+// Resolves to { status, body } so callers decide how to answer.
+async function fileMediaRequest(user, body = {}) {
+  const req = { user, body };
+  {
     // A setup with read-only access to Seerr cannot file requests; say so without trying.
     if (requestDiscover.isReadOnlySeerr()) {
-      res.status(403).send({ error: "Demo: request blocked. This Seerr connection is read-only.", readOnly: true });
-      return;
+      return { status: 403, body: { error: "Demo: request blocked. This Seerr connection is read-only.", readOnly: true } };
     }
     const { getRequestPreferences, getUserRequestFolders, applyUserFolderOverride } = require("../classes/request-provider");
     const preferences = await getRequestPreferences();
@@ -5050,8 +5053,7 @@ router.post("/requests/media", async (req, res) => {
     const mediaType = String(req.body?.mediaType || "").toLowerCase();
     const quota = await requestRules.checkQuota(req.user, mediaType);
     if (!quota.allowed) {
-      res.status(429).send({ error: quota.message, quota: quota.usage });
-      return;
+      return { status: 429, body: { error: quota.message, quota: quota.usage } };
     }
     // Smart routing: genres come from Seerr so rules can match on them. If the lookup fails,
     // genre rules simply don't match and the request falls through to the safer defaults.
@@ -5113,7 +5115,16 @@ router.post("/requests/media", async (req, res) => {
         seerrRequestId: seerrRequest.id,
       })
       .catch((error) => console.log("[REQUESTS] Could not write routing log:", error.message));
-    res.send({ ...created, quota: await requestRules.usage(req.user, quota.rules).catch(() => null) });
+    return { status: 200, body: { ...created, quota: await requestRules.usage(req.user, quota.rules).catch(() => null) } };
+  }
+}
+require("../classes/app-hooks").register("fileMediaRequest", fileMediaRequest);
+require("../classes/app-hooks").register("searchSeerrMedia", searchSeerrMedia);
+
+router.post("/requests/media", async (req, res) => {
+  try {
+    const result = await fileMediaRequest(req.user, req.body || {});
+    res.status(result.status).send(result.body);
   } catch (error) {
     console.error("Seerr media request failed:", error);
     res.status(error.statusCode || 503).send({ error: error.message || "Unable to request media" });

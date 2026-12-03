@@ -13,6 +13,7 @@ import Loading from "./components/general/loading";
 import AchievementsPanel from "./components/my-glance/AchievementsPanel";
 import "./css/home-user-wrap.css";
 import "./css/my-glance.css";
+import LetterboxdCard from "./components/letterboxd/LetterboxdCard";
 
 function authHeaders() {
   return { Authorization: `Bearer ${localStorage.getItem("token")}` };
@@ -595,6 +596,8 @@ export default function MyGlance() {
       </div>
 
       {jellyfinUserId ? <AchievementsPanel userId={jellyfinUserId} /> : null}
+
+      <LetterboxdCard />
 
       {digests.length ? (
         <section className="my-glance-digest">

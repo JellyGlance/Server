@@ -43,6 +43,7 @@ import {
   ClockWidget,
   CollectionsWidget,
   NowListeningWidget,
+  LetterboxdWidget,
   SpaceToFreeWidget,
   DiskRunwayWidget,
   DownloadQueueWidget,
@@ -905,6 +906,10 @@ export default function Home({ kioskMode = false }) {
     enabled: !ownActivityOnly && orderedSectionIds.includes("nowListening"),
     refreshMs: 60 * 1000,
   });
+  const letterboxdWidget = useHomeWidgetData("/api/letterboxd/household", {
+    enabled: orderedSectionIds.includes("letterboxd"),
+    refreshMs: 30 * 60 * 1000,
+  });
   const collectionsWidget = useHomeWidgetData("/stats/home/collections", { enabled: !ownActivityOnly && orderedSectionIds.includes("autoCollections") });
   const spaceToFreeWidget = useHomeWidgetData("/stats/home/spaceToFree", {
     enabled: !ownActivityOnly && orderedSectionIds.includes("spaceToFree"),
@@ -1368,6 +1373,12 @@ export default function Home({ kioskMode = false }) {
       {shouldRenderSection("nowListening") && !ownActivityOnly ? (
         <section className={getHomeSectionClass("nowListening", "home-now-listening home-glass-card")} style={getHomeSectionStyle("nowListening")}>
           <NowListeningWidget data={nowListeningWidget.data} error={nowListeningWidget.error} />
+        </section>
+      ) : null}
+
+      {shouldRenderSection("letterboxd") ? (
+        <section className={getHomeSectionClass("letterboxd", "home-letterboxd home-glass-card")} style={getHomeSectionStyle("letterboxd")}>
+          <LetterboxdWidget data={letterboxdWidget.data} error={letterboxdWidget.error} />
         </section>
       ) : null}
 
