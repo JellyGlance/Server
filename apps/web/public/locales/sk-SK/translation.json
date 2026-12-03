@@ -1677,6 +1677,12 @@
     "EYEBROW": "Recovery center",
     "TITLE": "Backups",
     "SUBTITLE": "Create, download and restore backups, and keep a copy off this server.",
+    "TABS": {
+      "LABEL": "Backup sections",
+      "FILES": "Backups",
+      "SCHEDULE": "Schedule",
+      "NOTIFICATIONS": "Notifications"
+    },
     "LOADING": "Loading backups",
     "ACTIONS": {
       "CREATE": "Create backup",
@@ -1688,7 +1694,8 @@
       "DELETE": "Delete",
       "CANCEL": "Cancel",
       "DISMISS": "Dismiss message",
-      "COPY_OFFBOX": "Copy off-box"
+      "COPY_OFFBOX": "Copy off-box",
+      "MORE": "More actions"
     },
     "STATS": {
       "LABEL": "Backup summary",
@@ -1705,7 +1712,10 @@
       "OFFBOX_NONE": "No copy sent yet",
       "COVERAGE": "Coverage",
       "TABLES": "tables included",
-      "BREAKDOWN": "{{json}} JSON · {{database}} Database · {{full}} Full · {{size}}"
+      "BREAKDOWN": "{{json}} JSON · {{database}} Database · {{full}} Full · {{size}}",
+      "NEXT": "Next run",
+      "NEXT_NONE": "Not scheduled",
+      "STORAGE": "Storage used"
     },
     "FILES": {
       "TITLE": "Backup files",
@@ -1954,7 +1964,8 @@
       "SAVED": "Schedule saved",
       "SAVE_FAILED": "Unable to save the schedule",
       "LOAD_FAILED": "Unable to load the schedule",
-      "UNSAVED": "Unsaved changes"
+      "UNSAVED": "Unsaved changes",
+      "BANNER_PREVIEW": "Automatic backups and notifications are switched off in this environment. You can set a schedule and preview messages, but nothing will run or be sent."
     }
   }
 }
