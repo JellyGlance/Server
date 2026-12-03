@@ -25,6 +25,7 @@ import { loadSavedIntegrations } from "../lib/integrations-storage";
 import "./css/integrations.css";
 import "./css/calendar.css";
 import { selfhstIconUrl } from "../lib/selfhst-icons";
+import { isStaleSync } from "../lib/sync-freshness";
 
 const iconUrl = (slug) => {
   const safe = String(slug || "sonarr")
@@ -437,7 +438,8 @@ export default function Calendar() {
       instanceId: savedSource?.instanceId || syncedSource?.instanceId,
       connected,
       synced: Boolean(syncedSource),
-      error: syncedSource?.error || "",
+      // A saved key that can no longer be decrypted means the next sync will fail for this app.
+      error: syncedSource?.error || (savedSource?.secretUnreadable ? "The saved API key can't be read. Enter it again in Integrations." : ""),
     };
   });
   const connectedArrApps = activeSources.filter((app) => app.connected);
@@ -608,10 +610,12 @@ export default function Calendar() {
     setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + delta, 1));
   }
 
+  // Release lists older than this are still shown, but the source lights stop claiming "live".
+  const syncStale = Boolean(calendarData.syncedAt) && isStaleSync(calendarData.syncedAt, { maxMinutes: 24 * 60 });
   const syncLabel = syncing
     ? "Syncing releases…"
     : calendarData.syncedAt
-      ? `Synced ${relativeTime(calendarData.syncedAt)}`
+      ? `Synced ${relativeTime(calendarData.syncedAt)}${syncStale ? " · may be out of date" : ""}`
       : "Not synced yet";
   const noApps = loaded && !connectedArrApps.length;
   const neverSynced = loaded && connectedArrApps.length > 0 && !calendarData.syncedAt;
@@ -739,7 +743,7 @@ export default function Calendar() {
           const filterKey = sourceKey(app);
           const sourceReleaseCount = releases.filter((release) => sourceKey({ name: release.service }) === filterKey).length;
           const isSelected = activeSourceFilter === filterKey;
-          const lightClass = app.error ? "is-disconnected" : app.connected ? "is-connected" : "is-unset";
+          const lightClass = app.error ? "is-disconnected" : app.connected ? (syncStale ? "is-stale" : "is-connected") : "is-unset";
 
           return (
             <button

@@ -72,19 +72,19 @@ export default function ActivityMonitorSettings() {
 
   return (
     <div>
-      <h1>
-        <Trans i18nKey={"SETTINGS_PAGE.ACTIVITY_MONITOR"} defaults="Activity Monitor" />
-      </h1>
-      
-      <div className="mb-3 text-muted">
-        <small>
-            <Trans
-              i18nKey={"SETTINGS_PAGE.REALTIME_UPDATE_INFO"}
-              defaults="Changes are applied in real-time without server restart."
-            />
-        </small>
-      </div>
-        
+      {/* Same section header as the other settings pages. */}
+      <header className="settings-section-header">
+        <div>
+          <span>Playback</span>
+          <h2>
+            <Trans i18nKey={"SETTINGS_PAGE.ACTIVITY_MONITOR"} defaults="Activity Monitor" />
+          </h2>
+          <p>
+            <Trans i18nKey={"SETTINGS_PAGE.REALTIME_UPDATE_INFO"} defaults="Changes are applied in real-time without server restart." />
+          </p>
+        </div>
+      </header>
+
       <Form onSubmit={handleSubmit} className="settings-form">
         <Form.Group as={Row} className="mb-3">
           <Form.Label column className="">

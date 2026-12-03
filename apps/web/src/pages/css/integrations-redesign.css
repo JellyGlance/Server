@@ -957,6 +957,14 @@
   font-size: 0.84rem;
 }
 
+.jg-int-attention-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--jg-int-text);
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
 .jg-int-attention ul {
   display: flex;
   flex-wrap: wrap;

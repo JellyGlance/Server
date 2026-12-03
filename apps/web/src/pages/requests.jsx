@@ -300,6 +300,8 @@ export default function Requests() {
   }, []);
   const currentOwnerCandidates = useMemo(() => getCurrentRequestOwnerCandidates(currentConfig), [currentConfig]);
 
+  // Seerr sources that could not be read on the last sync: their requests are missing, not zero.
+  const failedSources = (data.sources || []).filter((source) => source.error);
   const visibleRequests = useMemo(() => {
     const normalizedSearch = mediaSearch.trim().toLowerCase();
     const filtered = (data.requests || []).filter((request) => {
@@ -1071,10 +1073,10 @@ export default function Requests() {
               className="rq-tool"
               onClick={() => (pageSection === "issues" ? loadIssues() : pageSection === "discover" ? setDiscoverNonce((value) => value + 1) : loadRequests(true))}
               disabled={loading || issuesLoading}
-              title={formatSyncedAgo(data.syncedAt) || "Refresh"}
+              title={failedSources.length ? "Sync failed. Refresh to try again." : formatSyncedAgo(data.syncedAt) || "Refresh"}
             >
               <RefreshLineIcon size={16} className={loading || issuesLoading ? "is-spinning" : ""} />
-              <span>{pageSection === "queue" && data.syncedAt ? formatSyncedAgo(data.syncedAt) : "Refresh"}</span>
+              <span>{pageSection === "queue" && data.syncedAt ? (failedSources.length ? "Sync failed" : formatSyncedAgo(data.syncedAt)) : "Refresh"}</span>
             </button>
             {bulkAvailable ? (
               <button
@@ -1107,6 +1109,11 @@ export default function Requests() {
           <div className="rq-readonly-hint" role="note">
             <ForbidLineIcon size={16} />
             <span>Demo: {seerrName} is connected read-only. You can browse and open titles; changes are turned off.{progress.simulated ? " Download bars are simulated demo data." : ""}</span>
+          </div>
+        ) : null}
+        {pageSection === "queue" && failedSources.length ? (
+          <div className="rq-banner is-error" role="alert">
+            {failedSources.map((source) => `${source.name} can't be reached, so its requests are missing: ${source.error}`).join(" ")}
           </div>
         ) : null}
         {actionMessage ? (
@@ -1363,14 +1370,14 @@ export default function Requests() {
             </div>
           ) : (
             <BlobboEmpty
-              title="Nothing in the queue."
+              title={failedSources.length ? "No requests could be loaded." : "Nothing in the queue."}
               action={
                 <button type="button" className="rq-btn" onClick={() => setPageSection("discover")}>
                   Open Discover
                 </button>
               }
             >
-              When someone requests a movie or show, it will land here.
+              {failedSources.length ? "The request app could not be reached. See the message above." : "When someone requests a movie or show, it will land here."}
             </BlobboEmpty>
           )
         ) : null}

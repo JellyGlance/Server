@@ -86,6 +86,10 @@ async function loadItem(id) {
   return episode || null;
 }
 
+// Seerr instances that just failed are skipped for a while (30 s, doubling to 5 min) instead of being
+// asked again on every Home or Downloads poll. Keyed by instance and address, so a fix is retried at once.
+const seerrBackoff = new Map();
+
 async function fetchSeerrSnapshot() {
   const integrations = await getIntegrations();
   const seerrApps = (integrations.arrApps || []).filter((app) => {
@@ -94,6 +98,10 @@ async function fetchSeerrSnapshot() {
   });
   const requests = [];
   for (const app of seerrApps) {
+    const backoffKey = `${app.instanceId}|${cleanUrl(app.values.url)}`;
+    const waiting = seerrBackoff.get(backoffKey);
+    if (waiting && Date.now() < waiting.until) continue;
+    if (!app.values?.secret) continue; // no usable key (for example one that can no longer be decrypted)
     try {
       const response = await axios.get(`${cleanUrl(app.values.url)}/api/v1/request`, {
         timeout: 12000,
@@ -118,8 +126,11 @@ async function fetchSeerrSnapshot() {
           sourceId: app.instanceId,
         });
       }
+      seerrBackoff.delete(backoffKey);
     } catch (error) {
-      console.warn("[command-center] Seerr snapshot failed:", error.message);
+      if (!waiting) console.warn("[command-center] Seerr snapshot failed:", error.message, "- retrying with backoff");
+      const wait = Math.min(waiting ? waiting.wait * 2 : 30000, 300000);
+      seerrBackoff.set(backoffKey, { wait, until: Date.now() + wait });
     }
   }
   return requests;

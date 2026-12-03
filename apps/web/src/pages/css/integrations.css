@@ -1519,6 +1519,12 @@
   box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.12), 0 0 22px rgba(34, 197, 94, 0.38);
 }
 
+/* Last known good, but not checked recently: neither a green light nor an alarm. */
+.integration-status-light.is-stale {
+  background: #f59e0b;
+  box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.12), 0 0 22px rgba(245, 158, 11, 0.3);
+}
+
 .integration-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));

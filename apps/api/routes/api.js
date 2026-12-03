@@ -93,6 +93,18 @@ const TDARR_TRANSCODE_CACHE_TTL_MS = 15000;
 const requestCache = new Map();
 const seerrMediaDetailCache = new Map();
 const tdarrTranscodeCache = new Map();
+// An app that cannot be reached is not asked again on every poll. After a failure the same error is
+// served for a while (30 s, doubling to 5 min); a success, a forced refresh or a settings change resets it.
+const unreachableBackoff = new Map();
+function activeBackoff(key) {
+  const entry = unreachableBackoff.get(key);
+  return entry && Date.now() < entry.until ? entry : null;
+}
+function noteUnreachable(key, error) {
+  const previous = unreachableBackoff.get(key);
+  const wait = Math.min(previous ? previous.wait * 2 : 30000, 300000);
+  unreachableBackoff.set(key, { wait, until: Date.now() + wait, error });
+}
 function roleExists(settings = {}, role) {
   return normalizeAccessRoles(settings).includes(role);
 }
@@ -1013,6 +1025,7 @@ function normalizeTdarrControlNodes(nodesData, nodeDirectory = []) {
 
 function clearTdarrTranscodeCache() {
   tdarrTranscodeCache.clear();
+  for (const key of unreachableBackoff.keys()) if (key.startsWith("tdarr:")) unreachableBackoff.delete(key);
 }
 
 function postTdarrApi(integration, path, data) {
@@ -1789,6 +1802,7 @@ function extractTdarrWorkersFromNodes(nodesData, nodeDirectory = []) {
 
 async function fetchTdarrBundle(integration, { activeOnly = false } = {}) {
   const url = cleanIntegrationUrl(integration.values?.url);
+  let statusError = null;
   const [statusResponse, statistics, queuedSearchRows, healthQueuedRows, historySuccessRows, historyErrorRows, nodesData, nodeDirectory, globalSettings] = await Promise.all([
     axios
       .get(`${url}/api/v2/status`, {
@@ -1796,7 +1810,7 @@ async function fetchTdarrBundle(integration, { activeOnly = false } = {}) {
         headers: getTdarrHeaders(integration),
       })
       .catch((error) => {
-        console.log("Tdarr status load failed:", getAxiosErrorMessage(error));
+        statusError = error;
         return { data: {} };
       }),
     fetchTdarrStatistics(integration),
@@ -1818,6 +1832,15 @@ async function fetchTdarrBundle(integration, { activeOnly = false } = {}) {
     fetchTdarrNodeDirectory(integration),
     fetchTdarrGlobalSettings(integration),
   ]);
+
+  // The status call is the cheapest one; when it fails Tdarr is not answering, and an empty bundle
+  // would read as "nothing transcoding".
+  if (statusError) {
+    const reason = getAxiosErrorMessage(statusError);
+    const error = new Error(`Tdarr can't be reached at ${url} (${reason}).`);
+    error.unreachable = true;
+    throw error;
+  }
 
   const workerRows = extractTdarrWorkersFromNodes(nodesData, nodeDirectory);
   const stagedWithProgress = mergeNodeProgressIntoStaged(workerRows, nodesData);
@@ -3518,11 +3541,15 @@ async function buildSeerrRequests(options = {}) {
   const integrations = await getIntegrations();
   const seerrApps = (integrations.arrApps || []).filter((integration) => integration.connected && isSeerrIntegration(integration));
   const results = [];
+  const sourceErrors = new Map();
   const { repairSeerrRequestFolders } = require("../classes/request-provider");
 
   for (const app of seerrApps) {
     const url = cleanIntegrationUrl(app.values?.url);
     const apiKey = app.values?.secret;
+    if (url && !apiKey) {
+      sourceErrors.set(app.instanceId, app.secretUnreadable ? "The saved API key can't be read. Enter it again in Settings > Integrations." : "No API key is saved. Add it in Settings > Integrations.");
+    }
     if (!url || !apiKey) continue;
 
     try {
@@ -3544,6 +3571,7 @@ async function buildSeerrRequests(options = {}) {
       }
       results.push(...(await Promise.all(requests.map((item) => normalizeSeerrRequest(item, app, options)))));
     } catch (error) {
+      sourceErrors.set(app.instanceId, getAxiosErrorMessage(error));
       results.push({
         id: `${app.instanceId}-error`,
         source: app.name,
@@ -3562,7 +3590,8 @@ async function buildSeerrRequests(options = {}) {
   }
 
   return {
-    sources: seerrApps.map((app) => ({ name: app.name, instanceId: app.instanceId, connected: app.connected })),
+    // error: this source could not be read on this sync, so an empty queue is not the real answer.
+    sources: seerrApps.map((app) => ({ name: app.name, instanceId: app.instanceId, connected: app.connected, ...(sourceErrors.has(app.instanceId) ? { error: sourceErrors.get(app.instanceId) } : {}) })),
     requests: sortedRequests,
     stats: buildRequestStats(sortedRequests),
     syncedAt: new Date().toISOString(),
@@ -7647,6 +7676,9 @@ router.get("/integrations", async (req, res) => {
 router.post("/integrations", async (req, res) => {
   try {
     const saved = await saveIntegrations(req.body || {});
+    // A changed address or key gets a fresh try straight away.
+    unreachableBackoff.clear();
+    clearTdarrTranscodeCache();
     await addAuditEntry(req, "integrations.updated", {
       arrApps: saved.arrApps?.length || 0,
       clients: saved.clients?.length || 0,
@@ -8106,11 +8138,24 @@ router.get("/tdarr/transcodes", async (req, res) => {
     const activeOnly = req.query?.activeOnly === "true";
     const cacheKey = `${integration.instanceId || integration.name || cleanIntegrationUrl(integration.values?.url) || "tdarr"}:${activeOnly ? "active" : "full"}`;
     const cached = tdarrTranscodeCache.get(cacheKey);
-    if (req.query?.force !== "true" && cached && Date.now() - cached.cachedAt < TDARR_TRANSCODE_CACHE_TTL_MS) {
+    const force = req.query?.force === "true";
+    if (!force && cached && Date.now() - cached.cachedAt < TDARR_TRANSCODE_CACHE_TTL_MS) {
       return res.send(cached.data);
     }
+    const backoffKey = `tdarr:${cacheKey}`;
+    const waiting = !force && activeBackoff(backoffKey);
+    if (waiting) return res.status(503).send({ error: waiting.error, unreachable: true });
 
-    const bundle = await fetchTdarrBundle(integration, { activeOnly });
+    let bundle;
+    try {
+      bundle = await fetchTdarrBundle(integration, { activeOnly });
+    } catch (error) {
+      if (!error.unreachable) throw error;
+      if (!unreachableBackoff.has(backoffKey)) console.warn("[tdarr]", error.message);
+      noteUnreachable(backoffKey, error.message);
+      return res.status(503).send({ error: error.message, unreachable: true });
+    }
+    unreachableBackoff.delete(backoffKey);
     tdarrTranscodeCache.set(cacheKey, { cachedAt: Date.now(), data: bundle });
     res.send(bundle);
   } catch (error) {

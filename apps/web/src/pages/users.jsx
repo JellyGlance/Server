@@ -23,6 +23,7 @@ import "./css/users/users.css";
 import Loading from "./components/general/loading";
 import i18next from "i18next";
 import { mediaServerName } from "../lib/media-server";
+import { significantParts, splitSeconds } from "../lib/human-time";
 
 const token = localStorage.getItem("token");
 const PERMISSION_DEFINITIONS = [
@@ -39,13 +40,11 @@ const PERMISSION_DEFINITIONS = [
 const LOCKED_PERMISSION_ROLES = new Set(["Owner", "Disabled"]);
 
 function formatWatchTime(seconds = 0) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (!hours && !minutes) {
-    return `0 ${i18next.t("UNITS.MINUTES")}`;
-  }
-
-  return `${hours ? `${hours} ${i18next.t("UNITS.HOURS")}` : ""}${minutes ? ` ${minutes} ${i18next.t("UNITS.MINUTES")}` : ""}`.trim();
+  const names = { day: ["UNITS.DAY", "UNITS.DAYS"], hour: ["UNITS.HOUR", "UNITS.HOURS"], minute: ["UNITS.MINUTE", "UNITS.MINUTES"] };
+  // "206 Days" rather than "4943 Hours 24 Minutes".
+  const parts = significantParts(splitSeconds(seconds).slice(0, 3));
+  if (!parts.length) return `0 ${i18next.t("UNITS.MINUTES")}`;
+  return parts.map(([value, unit]) => `${value.toLocaleString()} ${i18next.t(names[unit][value === 1 ? 0 : 1])}`).join(" ");
 }
 
 // Compact form for the user cards: "174h 30m", "45m".

@@ -1658,7 +1658,8 @@
     "ATTENTION": {
       "TITLE_one": "{{count}} connector needs attention",
       "TITLE_other": "{{count}} connectors need attention",
-      "JUMP": "Go to {{name}}"
+      "JUMP": "Go to {{name}}",
+      "KEYS_UNREADABLE": "Some saved API keys can no longer be read, usually because JWT_SECRET or INTEGRATION_SECRET_KEY changed. Edit each app marked Key needed and enter its key again."
     }
   },
   "BACKUPS_PAGE": {

@@ -1,4 +1,5 @@
 const express = require("express");
+const { getIntegrationData } = require("../classes/integration-store");
 const cleanuparr = require("../classes/cleanuparr");
 const API = require("../classes/api-loader");
 const { getAuditLog, mergeSettings, addAuditEntry, getSettings } = require("../classes/admin-history");
@@ -86,7 +87,10 @@ router.get("/item-glance/:id", async (req, res) => {
 router.get("/downloads/stitched", async (req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Downloads with matching requests' */
   try {
-    res.send({ items: await stitchDownloads() });
+    const [items, integrationData] = await Promise.all([stitchDownloads(), getIntegrationData()]);
+    // clients/syncedAt: how each client answered the last queue sync, so the page does not show a
+    // green light for a client that failed.
+    res.send({ items, clients: integrationData.downloads?.clients || [], syncedAt: integrationData.downloads?.syncedAt || null });
   } catch (error) {
     console.error("Download stitch failed:", error);
     res.status(503).send({ error: "Unable to stitch downloads" });

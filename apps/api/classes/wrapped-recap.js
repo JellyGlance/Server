@@ -72,11 +72,14 @@ async function buildWrapped(query = {}) {
               COUNT(DISTINCT a."EpisodeId")::int AS episodes, SUM(a."PlaybackDuration")::bigint AS seconds
          ${base} AND a."SeriesName" IS NOT NULL AND a."EpisodeId" IS NOT NULL
        GROUP BY a."SeriesName", day ORDER BY episodes DESC, seconds DESC LIMIT 1`, params),
-    q(`SELECT g.genre AS name, SUM(a."PlaybackDuration")::bigint AS seconds ${base.replace("WHERE", `
+    // Genres are grouped without case or edge spaces ("Crime" and "crime" are one), shown with the
+    // spelling used most often.
+    q(`SELECT mode() WITHIN GROUP (ORDER BY btrim(g.genre)) AS name, SUM(a."PlaybackDuration")::bigint AS seconds ${base.replace("WHERE", `
          JOIN jf_library_items i ON i."Id" = a."NowPlayingItemId"
          CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(i."Genres", '[]'::jsonb)) AS g(genre)
        WHERE`)}
-       GROUP BY g.genre ORDER BY seconds DESC LIMIT 5`, params),
+         AND btrim(g.genre) <> ''
+       GROUP BY lower(btrim(g.genre)) ORDER BY seconds DESC LIMIT 5`, params),
     q(`SELECT a."UserName" AS name, a."UserId" AS id, COUNT(*)::int AS plays, SUM(a."PlaybackDuration")::bigint AS seconds
          ${base} GROUP BY a."UserName", a."UserId" ORDER BY seconds DESC LIMIT 5`, params),
     q(`SELECT a."Client" AS name, COUNT(*)::int AS plays ${base} AND a."Client" IS NOT NULL

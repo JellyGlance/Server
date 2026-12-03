@@ -15,6 +15,7 @@ import "./css/integrations.css";
 import { useWatchingLock } from "./components/general/WatchingLockModal";
 import { selfhstIconUrl } from "../lib/selfhst-icons";
 import { downloadStateLabel } from "../lib/download-state";
+import { isStaleSync, syncLight } from "../lib/sync-freshness";
 
 const iconUrl = (slug) => selfhstIconUrl(slug);
 
@@ -54,6 +55,8 @@ export default function Downloads() {
   const [torrentValue, setTorrentValue] = useState("");
   const [torrentFile, setTorrentFile] = useState(null);
   const [downloads, setDownloads] = useState([]);
+  // How each client answered the last queue sync ({ clients, syncedAt } from /api/downloads/stitched).
+  const [queueSync, setQueueSync] = useState({ clients: [], syncedAt: null });
   const { guard: guardWatching, modal: watchingModal } = useWatchingLock();
   const [autobrrHits, setAutobrrHits] = useState([]);
   const [cleanuparr, setCleanuparr] = useState(null);
@@ -70,6 +73,21 @@ export default function Downloads() {
     }, new Map());
   }, [usableClients]);
   const activeCount = downloads.filter((download) => download.progress < 100).length;
+  const syncStale = isStaleSync(queueSync.syncedAt);
+  // Saved settings say "connected"; the last queue sync and an unreadable key can say otherwise.
+  function clientStatus(client) {
+    const synced = queueSync.clients.find((item) => item.instanceId === client.instanceId);
+    const connected = Boolean(client.connected && !client.secretUnreadable && (synced ? synced.connected : true));
+    const message = client.secretUnreadable
+      ? "The saved key can't be read. Enter it again in Integrations."
+      : !connected && synced?.message
+        ? synced.message
+        : client.message && (client.messageType === "error" || !client.connected)
+          ? client.message
+          : "";
+    return { connected, message, light: syncLight({ connected, stale: syncStale }) };
+  }
+  const unreachableClients = usableClients.filter((client) => !clientStatus(client).connected);
 
   async function loadDownloadData() {
     try {
@@ -93,6 +111,10 @@ export default function Downloads() {
       if (Array.isArray(downloadResponse.data?.items)) {
         setDownloads(downloadResponse.data.items);
       }
+      setQueueSync({
+        clients: Array.isArray(downloadResponse.data?.clients) ? downloadResponse.data.clients : [],
+        syncedAt: downloadResponse.data?.syncedAt || null,
+      });
       setAutobrrHits(Array.isArray(autobrrResponse.data?.items) ? autobrrResponse.data.items : []);
       setCleanuparr(cleanuparrResponse.data?.configured ? cleanuparrResponse.data : null);
     } catch (error) {
@@ -369,7 +391,12 @@ export default function Downloads() {
               </div>
             )) : (
               <div className="integration-empty-state">
-                {usableClients.length ? (
+                {unreachableClients.length ? (
+                  <>
+                    Can&rsquo;t read the queue from {unreachableClients.map((client) => client.name).join(", ")}, so downloads may be missing. Check the client in{" "}
+                    <Link to="/integrations">Integrations</Link>, then press <strong>{t("FEATURES.DOWNLOADS.SYNC_NOW")}</strong>.
+                  </>
+                ) : usableClients.length ? (
                   <>
                     Nothing downloading on {usableClients.map((client) => client.name).join(", ")} right now. Press{" "}
                     <strong>{t("FEATURES.DOWNLOADS.SYNC_NOW")}</strong> to check straight away.
@@ -389,6 +416,14 @@ export default function Downloads() {
           <div className="download-client-list">
             {usableClients.length ? usableClients.map((client) => {
               const count = downloads.filter((download) => download.client === client.name).length;
+              const status = clientStatus(client);
+              const lightTitle = !status.connected
+                ? "Not connected"
+                : status.light === "is-stale"
+                  ? queueSync.syncedAt
+                    ? `Last synced ${new Date(queueSync.syncedAt).toLocaleString()}. Press Sync now to check.`
+                    : "Not synced yet. Press Sync now to check."
+                  : "Connected";
               return (
                 <div className="download-client-row" key={client.instanceId}>
                   <span className="download-client-icon">{clientIcon(client) || <DownloadCloud2FillIcon size={20} />}</span>
@@ -398,13 +433,9 @@ export default function Downloads() {
                       {[client.protocol, t("FEATURES.DOWNLOADS.DOWNLOAD_COUNT", { count })].filter(Boolean).join(" · ")}
                     </span>
                     {/* Only problems are worth repeating here; "Saved" and similar are leftovers from Integrations. */}
-                    {client.message && (client.messageType === "error" || !client.connected) ? <small>{client.message}</small> : null}
+                    {status.message ? <small>{status.message}</small> : null}
                   </div>
-                  <span
-                    className={`integration-status-light ${client.connected ? "is-connected" : "is-disconnected"}`}
-                    title={client.connected ? "Connected" : "Not connected"}
-                    aria-label={client.connected ? "Connected" : "Not connected"}
-                  />
+                  <span className={`integration-status-light ${status.light}`} title={lightTitle} aria-label={lightTitle} />
                 </div>
               );
             }) : (

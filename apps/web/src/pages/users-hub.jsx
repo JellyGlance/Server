@@ -20,10 +20,10 @@ function readOwnUserId() {
 }
 
 export default function UsersHub() {
-  const { permissions } = readAuth();
+  const { isAdmin, permissions } = readAuth();
   const tabs = [
     { id: "users", label: "Users", icon: UserLineIcon, visible: Boolean(permissions.users), render: () => <Users /> },
-    { id: "invites", label: "Invites", icon: UserAddLineIcon, visible: readNavAvailability("jellyglance_wizarr_nav_available"), render: () => <Wizarr /> },
+    { id: "invites", label: "Invites", icon: UserAddLineIcon, visible: readNavAvailability("jellyglance_wizarr_nav_available"), linkable: isAdmin, render: () => <Wizarr /> },
   ];
 
   // Without the Users permission there's nothing to list, so send people to their own profile.

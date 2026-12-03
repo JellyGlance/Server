@@ -4,7 +4,7 @@
 // An integration counts as live when it was marked connected, or its last check said so.
 // A newer failed health check (see markFailingChecks) wins over a stale "connected".
 export function isLiveConnected(app) {
-  if (app?.lastCheckFailed) return false;
+  if (app?.lastCheckFailed || app?.secretUnreadable) return false;
   if (app?.connected) return true;
   if (app?.messageType === "error") return false;
   const message = String(app?.message || "");
@@ -86,6 +86,7 @@ export function groupArrApps(apps = []) {
 // "missing" the app is filled in but nothing usable is saved, so it cannot connect until re-entered
 // (for example when a stored key can no longer be decrypted).
 export function credentialState(app, { secretOptional = false } = {}) {
+  if (app?.secretUnreadable) return "missing";
   if (secretOptional) return "optional";
   if (String(app?.values?.secret || "").trim() || isLiveConnected(app)) return "saved";
   return String(app?.values?.url || "").trim() ? "missing" : "saved";

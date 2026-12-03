@@ -6,6 +6,8 @@ import { Button, FormSelect, Modal } from "react-bootstrap";
 import axios from "../lib/axios_instance.jsx";
 import Loading from "./components/general/loading";
 import LibraryFilterModal from "./components/library/library-filter-modal";
+import TimeLineIcon from "remixicon-react/TimeLineIcon";
+import "./css/stats.css";
 import "./css/timeline/activity-timeline.css";
 
 function readStoredLibraries() {
@@ -19,6 +21,15 @@ function readStoredLibraries() {
     return Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
+  }
+}
+
+// The signed-in Jellyfin user, so the timeline opens on your own history rather than the first name.
+function signedInUserId() {
+  try {
+    return JSON.parse(localStorage.getItem("config") || "{}")?.settings?.auth?.jellyfinUser?.id || "";
+  } catch {
+    return "";
   }
 }
 
@@ -64,8 +75,11 @@ function ActivityTimeline(props) {
       .then((response) => {
         const nextUsers = response.data || [];
         setUsers(nextUsers);
-        // A remembered choice may be someone this account can no longer see, so fall back to the first entry.
-        setSelectedUser((current) => (nextUsers.some((user) => user.UserId === current) ? current : nextUsers[0]?.UserId || ""));
+        // A remembered choice may be someone this account can no longer see: fall back to yourself, then the first entry.
+        const self = signedInUserId();
+        setSelectedUser((current) =>
+          nextUsers.some((user) => user.UserId === current) ? current : nextUsers.find((user) => user.UserId === self)?.UserId || nextUsers[0]?.UserId || ""
+        );
       })
       .catch((error) => {
         console.log(error);
@@ -94,11 +108,20 @@ function ActivityTimeline(props) {
 
   return (
     <div className="watch-stats">
-      <div className="Heading">
-        <h1>
-          <Trans i18nKey={"TIMELINE_PAGE.TIMELINE"} />
-        </h1>
-        <div className="d-flex flex-column flex-sm-row" style={{ whiteSpace: "nowrap" }}>
+      <div className="stats-page-header">
+        <div className="stats-title-block">
+          <div className="stats-title-icon">
+            <TimeLineIcon />
+          </div>
+          <div>
+            <p className="stats-eyebrow">Watch history</p>
+            <h1>
+              <Trans i18nKey={"TIMELINE_PAGE.TIMELINE"} />
+            </h1>
+            <p className="stats-subtitle">What each person watched, newest first.</p>
+          </div>
+        </div>
+        <div className="stats-controls d-flex flex-column flex-sm-row" style={{ whiteSpace: "nowrap" }}>
           <div className="user-selection">
             <div className="d-flex flex-row w-100 ms-sm-3 w-sm-100 w-sm-75 mb-3 my-sm-1">
               {!preselectedUser && (

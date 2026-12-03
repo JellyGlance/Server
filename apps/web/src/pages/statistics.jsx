@@ -145,7 +145,9 @@ function StatsOverview({ days }) {
       .reduce((sum, item) => sum + getStatValue(item), 0);
 
     return {
-      totalPlays: totalMovies + totalSeries,
+      // Every play in the window, from the playback-method stats. The movie and series lists are
+      // top-N rankings, so adding them up undercounts.
+      totalPlays: totalMethods || totalMovies + totalSeries,
       topLibrary: overview.libraries[0],
       topUser: overview.users[0],
       topClient: overview.clients[0],
@@ -247,16 +249,17 @@ function StatsOverview({ days }) {
 
 function Statistics() {
   const presets = [7, 30, 90];
-  const [days, setDays] = useState(
-    localStorage.getItem("PREF_STATISTICS_STAT_DAYS_INPUT") != undefined
-      ? localStorage.getItem("PREF_STATISTICS_STAT_DAYS_INPUT")
-      : localStorage.getItem("PREF_STATISTICS_STAT_DAYS") ?? 20
-  );
-  const [input, setInput] = useState(localStorage.getItem("PREF_STATISTICS_STAT_DAYS_INPUT") ?? 20);
+  // The window is the last one applied. A number typed into the box but never applied is not kept:
+  // it used to come back as the window on the next visit while the box showed something else.
+  // Installs from before this change only had the _INPUT key, so it is read once as a fallback.
+  const [days, setDays] = useState(() => {
+    const stored = parseInt(localStorage.getItem("PREF_STATISTICS_STAT_DAYS") ?? localStorage.getItem("PREF_STATISTICS_STAT_DAYS_INPUT"), 10);
+    return stored > 0 ? stored : 30;
+  });
+  const [input, setInput] = useState(days);
 
   const handleOnChange = (event) => {
     setInput(event.target.value);
-    localStorage.setItem("PREF_STATISTICS_STAT_DAYS_INPUT", event.target.value);
   };
 
   const storedTab = localStorage.getItem(`PREF_STATISTICS_LAST_SELECTED_TAB`);
@@ -272,6 +275,7 @@ function Statistics() {
     setInput(nextDays);
     setDays(nextDays);
     localStorage.setItem("PREF_STATISTICS_STAT_DAYS", nextDays);
+    // Still written so an older version opened in this browser shows the same window.
     localStorage.setItem("PREF_STATISTICS_STAT_DAYS_INPUT", nextDays);
   };
 

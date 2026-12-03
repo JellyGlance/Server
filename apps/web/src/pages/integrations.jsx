@@ -607,6 +607,7 @@ function AttentionStrip({ items, onJump }) {
         ))}
         {items.length > shown.length ? <li className="jg-int-attention-more">+{items.length - shown.length}</li> : null}
       </ul>
+      {items.some(({ app }) => app.secretUnreadable) ? <p className="jg-int-attention-note">{t("INTEGRATIONS_PAGE.ATTENTION.KEYS_UNREADABLE")}</p> : null}
     </section>
   );
 }

@@ -370,13 +370,30 @@ function getCachedReleaseNotes({ allowStale = false } = {}) {
   };
 }
 
+function placeholderRelease(version, channel) {
+  return {
+    id: `fallback-${version}`,
+    version,
+    name: `JellyGlance v${version}`,
+    date: null,
+    prerelease: channel === "beta",
+    draft: false,
+    url: `${RELEASES_URL}/tag/v${version}`,
+    body: `Release notes are temporarily unavailable because GitHub could not be reached. View JellyGlance v${version} on GitHub for the full notes.`,
+  };
+}
+
 function getFallbackReleaseNotes(currentVersion, channel) {
+  const version = normalizeVersion(currentVersion);
   const bundled = getBundledReleaseNotes(currentVersion, channel);
   if (bundled) {
+    // Bundled notes can lag behind the running build; list the running version first rather than
+    // opening on an older release's notes.
+    if (version && !bundled.releases.some((release) => normalizeVersion(release.version) === version)) {
+      return { ...bundled, releases: [placeholderRelease(version, channel), ...bundled.releases] };
+    }
     return bundled;
   }
-
-  const version = normalizeVersion(currentVersion);
 
   return {
     current_version: currentVersion,
@@ -384,18 +401,7 @@ function getFallbackReleaseNotes(currentVersion, channel) {
     releases_url: RELEASES_URL,
     cached: false,
     fallback: true,
-    releases: [
-      {
-        id: `fallback-${version}`,
-        version,
-        name: `JellyGlance v${version}`,
-        date: null,
-        prerelease: channel === "beta",
-        draft: false,
-        url: `${RELEASES_URL}/tag/v${version}`,
-        body: `Release notes are temporarily unavailable because GitHub could not be reached. View JellyGlance v${version} on GitHub for the full notes.`,
-      },
-    ],
+    releases: [placeholderRelease(version, channel)],
   };
 }
 
