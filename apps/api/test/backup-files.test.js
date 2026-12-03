@@ -101,6 +101,18 @@ test("safety copies are pruned on their own, keeping the two newest", () => {
   assert.deepEqual(doomed, ["pre-restore_1.dump"]);
 });
 
+test("pre-upgrade copies are kept apart from pre-restore copies, two of each", () => {
+  const files = [
+    file("pre-upgrade_a.dump", "database", 5),
+    file("pre-restore_1.dump", "database", 3),
+    file("pre-restore_2.dump", "database", 2),
+    file("pre-restore_3.dump", "database", 1),
+    file("x.dump", "database", 9),
+  ];
+  const doomed = selectFilesToPrune(files, { database: { keepLast: 1 } }, Date.UTC(2026, 11, 10)).map((f) => f.name);
+  assert.deepEqual(doomed, ["pre-restore_1.dump"], "restores never push out the upgrade copy");
+});
+
 test("gzip compressed JSON backups are counted by parsing and by scanning", async () => {
   const zlib = require("zlib");
   const dir = tempDir();

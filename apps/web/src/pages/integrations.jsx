@@ -589,7 +589,7 @@ function FilterBar({ query, onQuery, status, onStatus, counts }) {
 }
 
 // What needs attention across every tab, one click to the row.
-function AttentionStrip({ items, onJump }) {
+function AttentionStrip({ items, onJump, onRekey }) {
   const { t } = useTranslation();
   if (!items.length) return null;
   const shown = items.slice(0, 8);
@@ -607,8 +607,77 @@ function AttentionStrip({ items, onJump }) {
         ))}
         {items.length > shown.length ? <li className="jg-int-attention-more">+{items.length - shown.length}</li> : null}
       </ul>
-      {items.some(({ app }) => app.secretUnreadable) ? <p className="jg-int-attention-note">{t("INTEGRATIONS_PAGE.ATTENTION.KEYS_UNREADABLE")}</p> : null}
+      {items.some(({ app }) => app.secretUnreadable) ? (
+        <p className="jg-int-attention-note">
+          {t("INTEGRATIONS_PAGE.ATTENTION.KEYS_UNREADABLE")}{" "}
+          {onRekey ? (
+            <button type="button" className="jg-int-btn jg-int-rekey-open" onClick={onRekey}>
+              {t("INTEGRATIONS_PAGE.ATTENTION.REKEY_OPEN")}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
     </section>
+  );
+}
+
+// One form for every app whose saved key can no longer be decrypted, instead of editing them one by one.
+function RekeyPanel({ apps, onSave, onCancel }) {
+  const { t } = useTranslation();
+  const uid = useId();
+  const [values, setValues] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const filled = Object.values(values).filter((value) => String(value || "").trim()).length;
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await onSave(values);
+    } catch {
+      setError(t("INTEGRATIONS_PAGE.ATTENTION.REKEY_FAILED"));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="jg-int-rekey" onSubmit={submit} aria-labelledby={`${uid}-title`}>
+      <h2 id={`${uid}-title`}>{t("INTEGRATIONS_PAGE.ATTENTION.REKEY_TITLE")}</h2>
+      <p>{t("INTEGRATIONS_PAGE.ATTENTION.REKEY_HELP")}</p>
+      <ul>
+        {apps.map((app) => {
+          const name = app.values?.label || app.name;
+          return (
+            <li key={app.instanceId}>
+              <label htmlFor={`${uid}-${app.instanceId}`}>
+                <strong>{name}</strong>
+                <small>{displayUrl(app.values?.url)}</small>
+              </label>
+              <input
+                id={`${uid}-${app.instanceId}`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={t("INTEGRATIONS_PAGE.ATTENTION.REKEY_FIELD", { name })}
+                value={values[app.instanceId] || ""}
+                onChange={(event) => setValues((current) => ({ ...current, [app.instanceId]: event.target.value }))}
+              />
+            </li>
+          );
+        })}
+      </ul>
+      {error ? <p className="is-error" role="alert">{error}</p> : null}
+      <div className="jg-int-rekey-actions">
+        <button type="submit" className="jg-int-btn is-primary" disabled={busy || !filled}>
+          {busy ? t("INTEGRATIONS_PAGE.ATTENTION.REKEY_SAVING") : t("INTEGRATIONS_PAGE.ATTENTION.REKEY_SAVE")}
+        </button>
+        <button type="button" className="jg-int-btn" onClick={onCancel} disabled={busy}>
+          {t("INTEGRATIONS_PAGE.ATTENTION.REKEY_CANCEL")}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -1316,6 +1385,7 @@ export default function Integrations({
   clientsRef.current = clients;
   thirdPartyRef.current = thirdParty;
   const [notice, setNotice] = useState("");
+  const [rekeyOpen, setRekeyOpen] = useState(false);
   // The card just added opens straight into its form.
   const [justAddedId, setJustAddedId] = useState("");
   const [savedIntegrationsAvailable, setSavedIntegrationsAvailable] = useState(false);
@@ -1925,6 +1995,31 @@ export default function Integrations({
     [automationOnlyApps, seerrApps, viewClients, viewThirdParty],
   );
 
+  const unreadableApps = useMemo(() => [...arrApps, ...clients, ...thirdParty].filter((app) => app.secretUnreadable), [arrApps, clients, thirdParty]);
+
+  // Saves the re-entered keys in one request, reloads the lists from the server (which clears the
+  // unreadable flags) and tests every app.
+  async function saveRekeyed(values) {
+    const patch = (list) =>
+      list.map((app) => {
+        const secret = String(values[app.instanceId] || "").trim();
+        if (!secret) return app;
+        const { secretUnreadable, ...rest } = app;
+        return { ...rest, values: { ...(rest.values || {}), secret } };
+      });
+    const payload = { arrApps: patch(arrAppsRef.current), clients: patch(clientsRef.current), thirdParty: patch(thirdPartyRef.current) };
+    const response = await axios.post("/api/integrations", payload, { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
+    const saved = response.data || payload;
+    saveSavedIntegrations(saved);
+    setArrApps(normalizeAutomationApps(saved.arrApps));
+    if (Array.isArray(saved.clients)) setClients(saved.clients);
+    setThirdParty(normalizeThirdPartyApps(saved.thirdParty, saved.arrApps));
+    window.dispatchEvent(new CustomEvent("jellyglance-integrations-updated", { detail: saved }));
+    setRekeyOpen(false);
+    setNotice(t("INTEGRATIONS_PAGE.ATTENTION.REKEY_SAVED", { count: Object.values(values).filter((value) => String(value || "").trim()).length }));
+    testAllIntegrations();
+  }
+
   function jumpTo(tab, app) {
     setQuery("");
     setStatusFilter("all");
@@ -2181,7 +2276,8 @@ export default function Integrations({
         </section>
       ) : null}
 
-      {showLists ? <AttentionStrip items={attentionItems} onJump={jumpTo} /> : null}
+      {showLists ? <AttentionStrip items={attentionItems} onJump={jumpTo} onRekey={unreadableApps.length ? () => setRekeyOpen(true) : null} /> : null}
+      {showLists && rekeyOpen && unreadableApps.length ? <RekeyPanel apps={unreadableApps} onSave={saveRekeyed} onCancel={() => setRekeyOpen(false)} /> : null}
 
       {firstRun ? null : (
 

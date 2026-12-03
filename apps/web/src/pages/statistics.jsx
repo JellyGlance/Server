@@ -20,6 +20,7 @@ import LibraryHeatmap from "./components/statistics/library-heatmap";
 import HomeStatisticCards from "./components/HomeStatisticCards";
 import { Trans } from "react-i18next";
 import { readAuth } from "./components/general/PageTabs";
+import { comparePeriods, signed } from "../lib/stats-compare";
 
 function getStatValue(item = {}) {
   return Number(item.Plays ?? item.Count ?? item.unique_viewers ?? 0);
@@ -102,9 +103,11 @@ function StatsOverview({ days }) {
           axios.post("/stats/getMostActiveUsers", { days }, { headers }),
           axios.post("/stats/getMostUsedClient", { days }, { headers }),
           axios.post("/stats/getPlaybackMethodStats", { days }, { headers }),
+          // Twice the window, for "compared with the previous period" (see lib/stats-compare).
+          axios.post("/stats/getPlaybackMethodStats", { days: Number(days) * 2 }, { headers }).catch(() => ({ data: null })),
         ];
 
-        const [movies, series, libraries, users, clients, methods] = await Promise.all(requests);
+        const [movies, series, libraries, users, clients, methods, methodsDoubled] = await Promise.all(requests);
 
         if (!ignore) {
           setOverview({
@@ -114,6 +117,7 @@ function StatsOverview({ days }) {
             users: users.data || [],
             clients: clients.data || [],
             methods: methods.data || [],
+            methodsDoubled: methodsDoubled.data,
           });
           setStatus("loaded");
         }
@@ -156,6 +160,8 @@ function StatsOverview({ days }) {
     };
   }, [overview]);
 
+  const compared = Array.isArray(overview.methodsDoubled) ? comparePeriods(overview.methods, overview.methodsDoubled) : null;
+  const comparedLabel = `vs previous ${days} days`;
   const methodTotal = overview.methods.reduce((sum, item) => sum + getStatValue(item), 0);
   const topCards = [
     { label: "Top library", value: metrics.topLibrary?.Name || "No data", detail: `${formatNumber(getStatValue(metrics.topLibrary))} plays`, icon: <BarChartFillIcon /> },
@@ -176,16 +182,27 @@ function StatsOverview({ days }) {
           <FilmLineIcon />
           <span>Total plays</span>
           <strong>{status === "loading" ? "..." : formatNumber(metrics.totalPlays)}</strong>
+          {status !== "loading" && compared ? (
+            <small className={`stats-compare ${compared.totalChange > 0 ? "is-up" : compared.totalChange < 0 ? "is-down" : ""}`}>
+              {compared.totalChange == null ? `${formatNumber(compared.previousTotal)} ${comparedLabel}` : `${signed(compared.totalChange)}% ${comparedLabel}`}
+            </small>
+          ) : null}
         </article>
         <article>
           <TvLineIcon />
           <span>Direct play</span>
           <strong>{status === "loading" ? "..." : `${metrics.directPercent}%`}</strong>
+          {status !== "loading" && compared?.directChange != null ? (
+            <small className="stats-compare">{`${signed(compared.directChange)} pts ${comparedLabel}`}</small>
+          ) : null}
         </article>
         <article>
           <PulseLineIcon />
           <span>Transcode</span>
           <strong>{status === "loading" ? "..." : `${metrics.transcodePercent}%`}</strong>
+          {status !== "loading" && compared?.transcodeChange != null ? (
+            <small className="stats-compare">{`${signed(compared.transcodeChange)} pts ${comparedLabel}`}</small>
+          ) : null}
         </article>
         <article>
           <TimeLineIcon />

@@ -99,15 +99,30 @@ function BackupPage() {
   const remoteLocations = useMemo(() => locData?.locations || [], [locData]);
   const enabledLocations = remoteLocations.filter((location) => location.enabled !== false);
 
+  // The most recent version change and its pre-upgrade safety copy, from GET /backup/upgrade.
+  const [lastUpgrade, setLastUpgrade] = useState(null);
+  // What the next run would delete under the saved rules ({ next, files } from /backup/retention/preview).
+  const [retentionPreview, setRetentionPreview] = useState(null);
+
+  function loadRetentionPreview() {
+    axios
+      .get("/backup/retention/preview", { headers: getHeaders() })
+      .then((response) => setRetentionPreview(response.data || null))
+      .catch(() => setRetentionPreview(null));
+  }
+
   async function fetchData() {
     try {
-      const [tableResponse, fileResponse, locationResponse, capabilityResponse, retentionResponse] = await Promise.all([
+      const [tableResponse, fileResponse, locationResponse, capabilityResponse, retentionResponse, upgradeResponse] = await Promise.all([
         axios.get("/api/getBackupTables", { headers: getHeaders() }),
         axios.get("/backup/files", { headers: getHeaders() }),
         axios.get("/backup/locations", { headers: getHeaders() }).catch(() => ({ data: null })),
         axios.get("/backup/capabilities", { headers: getHeaders() }).catch(() => ({ data: null })),
         axios.get("/backup/retention", { headers: getHeaders() }).catch(() => ({ data: null })),
+        axios.get("/backup/upgrade", { headers: getHeaders() }).catch(() => ({ data: null })),
       ]);
+      setLastUpgrade(upgradeResponse.data?.lastUpgrade || null);
+      loadRetentionPreview();
       setCapabilities(capabilityResponse.data);
       if (retentionResponse.data) {
         setSavedRetention(retentionResponse.data);
@@ -273,6 +288,7 @@ function BackupPage() {
       setSavedRetention(response.data);
       savedRetentionRef.current = response.data;
       setRetentionResult({ ok: true, message: t("BACKUPS_PAGE.RETENTION.SAVED") });
+      loadRetentionPreview();
     } catch (error) {
       setRetentionResult({ ok: false, message: errorText(error, t("BACKUPS_PAGE.RETENTION.SAVE_FAILED")) });
     } finally {
@@ -473,6 +489,7 @@ function BackupPage() {
                 </div>
                 <div className="bk-row-meta">
                   <span>{formatWhen(file.datecreated)}</span>
+                  {file.safety ? <small>{t(file.safetyKind === "upgrade" ? "BACKUPS_PAGE.FILES.SAFETY_BEFORE_UPGRADE" : "BACKUPS_PAGE.FILES.SAFETY_BEFORE_RESTORE")}</small> : null}
                   <span title={file.type === "json" ? t(/\.gz$/i.test(file.name) ? "BACKUPS_PAGE.FILES.SIZE_JSON_GZ" : "BACKUPS_PAGE.FILES.SIZE_JSON") : undefined}>{formatFileSize(file.size)}</span>
                   {renderContents(file)}
                   {renderOrigin(file)}
@@ -551,6 +568,15 @@ function BackupPage() {
       : flags.notificationsDisabled
         ? "BACKUPS_PAGE.SCHEDULE.BANNER_NOTIFICATIONS"
         : null;
+  // Shown for two weeks after a version change.
+  const upgradeNotice = (() => {
+    if (!lastUpgrade?.at || Date.now() - new Date(lastUpgrade.at).getTime() > 14 * 86400000) return null;
+    const values = { from: lastUpgrade.from || t("BACKUPS_PAGE.FILES.UPGRADE_FROM_UNKNOWN"), to: lastUpgrade.to, when: formatWhen(lastUpgrade.at) };
+    if (lastUpgrade.error) return { error: true, text: t("BACKUPS_PAGE.FILES.UPGRADE_FAILED", { ...values, error: lastUpgrade.error }) };
+    if (lastUpgrade.skipped) return { error: false, text: t("BACKUPS_PAGE.FILES.UPGRADE_SKIPPED", values) };
+    if (lastUpgrade.backup?.name) return { error: false, text: t("BACKUPS_PAGE.FILES.UPGRADE_SAVED", { ...values, name: lastUpgrade.backup.name }) };
+    return null;
+  })();
   const lastHealth = lastRun && !lastRun.ok ? "error" : latestAge !== null && latestAge > 7 ? "warn" : "ok";
 
   return (
@@ -650,6 +676,13 @@ function BackupPage() {
         <p className="bk-env" role="status">
           <InformationLineIcon size={16} aria-hidden="true" />
           <span>{t(envBannerKey)}</span>
+        </p>
+      ) : null}
+
+      {upgradeNotice ? (
+        <p className={`bk-env${upgradeNotice.error ? " is-error" : ""}`} role="status">
+          <InformationLineIcon size={16} aria-hidden="true" />
+          <span>{upgradeNotice.text}</span>
         </p>
       ) : null}
 
@@ -808,6 +841,26 @@ function BackupPage() {
               )}
             </div>
           </div>
+          {retentionDirty ? (
+            <p className="bk-muted bk-retention-preview">{t("BACKUPS_PAGE.RETENTION.PREVIEW_UNSAVED")}</p>
+          ) : retentionPreview?.next ? (
+            <div className="bk-retention-preview" role="status">
+              <p className={retentionPreview.files.length ? "" : "bk-muted"}>
+                {retentionPreview.files.length
+                  ? t("BACKUPS_PAGE.RETENTION.PREVIEW_SOME", { count: retentionPreview.files.length, when: formatWhen(retentionPreview.next.at) })
+                  : t("BACKUPS_PAGE.RETENTION.PREVIEW_NONE", { when: formatWhen(retentionPreview.next.at) })}
+              </p>
+              {retentionPreview.files.length ? (
+                <ul>
+                  {retentionPreview.files.map((file) => (
+                    <li key={file.name}>
+                      <span title={file.name}>{file.name}</span> <small className="bk-muted">{formatWhen(file.datecreated)}</small>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
         </form>
       </section>
 

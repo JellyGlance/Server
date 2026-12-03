@@ -1665,7 +1665,17 @@
       "TITLE_one": "{{count}} connector needs attention",
       "TITLE_other": "{{count}} connectors need attention",
       "JUMP": "Go to {{name}}",
-      "KEYS_UNREADABLE": "Some saved API keys can no longer be read, usually because JWT_SECRET or INTEGRATION_SECRET_KEY changed. Edit each app marked Key needed and enter its key again."
+      "KEYS_UNREADABLE": "Some saved API keys can no longer be read, usually because JWT_SECRET or INTEGRATION_SECRET_KEY changed. Edit each app marked Key needed and enter its key again.",
+      "REKEY_OPEN": "Re-enter keys",
+      "REKEY_TITLE": "Re-enter saved keys",
+      "REKEY_HELP": "Paste the API key (or password) for each app. Leave a field empty to skip that app. Keys are saved encrypted, then every app is tested.",
+      "REKEY_FIELD": "API key or password for {{name}}",
+      "REKEY_SAVE": "Save and test",
+      "REKEY_SAVING": "Saving…",
+      "REKEY_CANCEL": "Cancel",
+      "REKEY_SAVED_one": "Saved {{count}} key. Testing the apps now.",
+      "REKEY_SAVED_other": "Saved {{count}} keys. Testing the apps now.",
+      "REKEY_FAILED": "The keys could not be saved. Nothing was changed."
     }
   },
   "BACKUPS_PAGE": {
@@ -1750,7 +1760,13 @@
       "SAFETY_TITLE": "Safety copies",
       "SAFETY_COUNT_one": "{{count}} file · {{size}}",
       "SAFETY_COUNT_other": "{{count}} files · {{size}}",
-      "SAFETY_HELP": "Saved automatically before a Database or Full restore, so you can undo it. They are not part of your backups and are not copied off-box.",
+      "SAFETY_HELP": "Saved automatically before a Database or Full restore, and when the server starts on a new version, so you can go back. They are not part of your backups and are not copied off-box.",
+      "SAFETY_BEFORE_UPGRADE": "Before upgrade",
+      "SAFETY_BEFORE_RESTORE": "Before restore",
+      "UPGRADE_SAVED": "Upgraded from {{from}} to {{to}} on {{when}}. A database safety copy was saved first ({{name}}); it is under Safety copies if you need to go back.",
+      "UPGRADE_FAILED": "Upgraded from {{from}} to {{to}} on {{when}}, but the safety copy could not be saved: {{error}}. Take a backup now.",
+      "UPGRADE_SKIPPED": "Upgraded from {{from}} to {{to}} on {{when}}. The safety copy is switched off (JG_UPGRADE_BACKUP=0).",
+      "UPGRADE_FROM_UNKNOWN": "an earlier version",
       "STORED_IN": "Stored in",
       "CHIP_LOCAL": "This server",
       "CHIP_OK": "Copied {{date}}",
@@ -1891,8 +1907,12 @@
       "SAVE": "Save retention",
       "SAVED": "Retention saved",
       "SAVE_FAILED": "Unable to save retention",
-      "NOTE": "The newest file of each type is always kept. Safety copies from restores keep the latest two.",
-      "SCHEDULE_NOTE": "A schedule with its own retention looks after its own backups; these rules cover everything else, including manual backups."
+      "NOTE": "The newest file of each type is always kept. Safety copies keep the latest two from restores and the latest two from upgrades.",
+      "SCHEDULE_NOTE": "A schedule with its own retention looks after its own backups; these rules cover everything else, including manual backups.",
+      "PREVIEW_SOME_one": "The next run ({{when}}) will remove {{count}} backup:",
+      "PREVIEW_SOME_other": "The next run ({{when}}) will remove {{count}} backups:",
+      "PREVIEW_NONE": "The next run ({{when}}) will not remove any backups.",
+      "PREVIEW_UNSAVED": "Save the rules to see what the next run will remove."
     },
     "SCHEDULE": {
       "TITLE": "Schedule",

@@ -1,4 +1,51 @@
 {
+  "1.4.4": [
+    {
+      "icon": "upload",
+      "title": "Backups, Rebuilt",
+      "body": "Backups now come in three kinds: Portable JSON, Database and Full (a zip with the database and settings). Copies can go to SMB, NFS, FTP/FTPS or SFTP as well as this server, and you can have several schedules, each with its own type, places and retention. The Retention section now lists the backups the next run will remove before it removes them."
+    },
+    {
+      "icon": "shield",
+      "title": "A Safety Copy Before Every Upgrade",
+      "body": "When JellyGlance starts on a new version it saves a database copy before changing anything. It appears under Safety copies on the Backups page and can be restored like any other backup, so going back to the previous version is one restore away. Set JG_UPGRADE_BACKUP=0 to turn it off."
+    },
+    {
+      "icon": "magic",
+      "title": "Integrations, Redesigned",
+      "body": "Integrations is a compact list with search, status filters and a health strip for each app, and you can add more than one Sonarr, Radarr or other Arr app. Apps whose last check failed now show as needing attention instead of keeping an old Connected badge."
+    },
+    {
+      "icon": "chat",
+      "title": "Know When An App Goes Down",
+      "body": "If Sonarr, qBittorrent or any other app stops answering for two checks in a row you get one alert, and another when it is back. Alerts appear in JellyGlance (App outages in Settings > Notifications) and go to webhooks set up for integration health."
+    },
+    {
+      "icon": "shield",
+      "title": "Keys That Can No Longer Be Read",
+      "body": "If JWT_SECRET changes, saved API keys can no longer be decrypted. JellyGlance now says so on the Health page and in Integrations, never overwrites those keys, and lets you enter every affected key again from one form."
+    },
+    {
+      "icon": "speed",
+      "title": "Statistics Compare Periods",
+      "body": "Total plays, direct play and transcode now show the change against the previous period of the same length. Total plays counts every play in the window, which it previously undercounted."
+    },
+    {
+      "icon": "movie",
+      "title": "Clearer When An App Is Down",
+      "body": "Active Transcodes, Requests, Downloads and Automation Health say when Tdarr, Seerr, a download client, Bazarr or Prowlarr cannot be reached, instead of showing an empty list. JellyGlance also waits longer between retries while an app is down."
+    },
+    {
+      "icon": "palette",
+      "title": "Smaller Fixes",
+      "body": "Pages fill the full width again, the right sidebar item is highlighted on every settings page, dropdown lists stay readable on every theme, durations are shorter (85 days ago), genres are counted once whatever their capitals, Timeline opens on your own history, and a Reduce motion & effects setting lowers GPU use."
+    },
+    {
+      "icon": "shield",
+      "title": "Security Fixes",
+      "body": "Live sessions are sent in full to admins only, socket connections check sign-in and role, and a missing or wrong API key gets a clear 401 reason. Dependencies are updated past the open advisories."
+    }
+  ],
   "1.4.3": [
     {
       "icon": "rocket",

@@ -311,6 +311,20 @@ async function buildHealthStatus() {
     message: `${allIntegrations.length} configured${latestFailures.length ? `, ${latestFailures.length} failing` : ""}`,
   });
 
+  // Keys saved under a different JWT_SECRET / INTEGRATION_SECRET_KEY cannot be decrypted, so those apps
+  // stop working even though they still look set up.
+  const unreadableKeys = [...(integrations.arrApps || []), ...(integrations.clients || []), ...(integrations.thirdParty || [])].filter(
+    (integration) => integration.secretUnreadable
+  );
+  checks.push({
+    key: "secrets",
+    label: "Saved API keys",
+    ok: unreadableKeys.length === 0,
+    message: unreadableKeys.length
+      ? `${unreadableKeys.length} can't be read (${unreadableKeys.map((item) => item.values?.label || item.name).join(", ")}). JWT_SECRET or INTEGRATION_SECRET_KEY probably changed; enter them again in Integrations.`
+      : "All readable",
+  });
+
   const webhookDeliveries = await getWebhookDeliveryHistory().catch(() => []);
   const recentWebhookFailures = webhookDeliveries.slice(0, 20).filter((entry) => !entry.ok);
   checks.push({
@@ -2356,6 +2370,14 @@ function toStatusText(value) {
   return value.message || value.errorMessage || value.error || JSON.stringify(value);
 }
 
+// The status call answers whenever the app is up and the key works. When it does not, the other
+// optional calls come back empty too, which would read as "healthy, nothing missing".
+function assertAnswered(status, integration, url) {
+  if (status != null) return;
+  const name = integration.name || "The app";
+  throw new Error(`${name} can't be reached at ${url}, or its API key was refused.`);
+}
+
 async function fetchOptionalJson(url, options) {
   try {
     const response = await axios.get(url, options);
@@ -2389,6 +2411,7 @@ async function fetchBazarrHealth(integration) {
     fetchOptionalJson(`${url}/api/movies/wanted`, options),
     fetchOptionalJson(`${url}/api/history`, options),
   ]);
+  assertAnswered(status, integration, url);
   const episodeItems = Array.isArray(episodesWanted) ? episodesWanted : episodesWanted?.data || episodesWanted?.results || [];
   const movieItems = Array.isArray(moviesWanted) ? moviesWanted : moviesWanted?.data || moviesWanted?.results || [];
   const issues = Array.isArray(health) ? health : health?.issues || health?.data || [];
@@ -2432,6 +2455,7 @@ async function fetchProwlarrHealth(integration) {
     fetchOptionalJson(`${url}/api/v1/indexerstatus`, options),
     fetchOptionalJson(`${url}/api/v1/applications`, options),
   ]);
+  assertAnswered(status, integration, url);
   const indexerRows = Array.isArray(indexers) ? indexers : [];
   const statusRows = Array.isArray(indexerStatus) ? indexerStatus : [];
   const issueRows = Array.isArray(health) ? health : [];
@@ -2494,7 +2518,14 @@ async function fetchAutomationHealth() {
   const integrations = await getIntegrations();
   const apps = (integrations.arrApps || []).filter((integration) => integration.connected && (isBazarrIntegration(integration) || isProwlarrIntegration(integration)));
   const results = await Promise.allSettled(
-    apps.map((integration) => (isBazarrIntegration(integration) ? fetchBazarrHealth(integration) : fetchProwlarrHealth(integration)))
+    apps.map((integration) => {
+      if (!integration.values?.secret) {
+        return Promise.reject(
+          new Error(integration.secretUnreadable ? "The saved API key can't be read. Enter it again in Settings > Integrations." : "No API key is saved.")
+        );
+      }
+      return isBazarrIntegration(integration) ? fetchBazarrHealth(integration) : fetchProwlarrHealth(integration);
+    })
   );
 
   const services = results.map((result, index) => {
@@ -2506,7 +2537,7 @@ async function fetchAutomationHealth() {
       type: isBazarrIntegration(integration) ? "bazarr" : "prowlarr",
       ok: false,
       stats: {},
-      issues: [{ id: "load-error", source: integration.name, message: getAxiosErrorMessage(result.reason), level: "error" }],
+      issues: [{ id: "load-error", source: integration.name, message: getAxiosErrorMessage(result.reason) || result.reason?.message, level: "error" }],
     };
   });
 

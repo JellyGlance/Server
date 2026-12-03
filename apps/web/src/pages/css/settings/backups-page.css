@@ -1515,6 +1515,10 @@
   line-height: 1.45;
 }
 
+.bk-env.is-error {
+  color: var(--bk-danger);
+}
+
 .bk-env svg {
   flex: none;
   margin-top: 1px;
@@ -2389,4 +2393,28 @@
   .bk-sched-editor { padding: 14px; }
   .bk-sched-keep-grid { grid-template-columns: minmax(0, 1fr); }
   .bk-upcoming time { min-width: 0; flex-basis: 100%; }
+}
+
+/* Which backups the next run would remove under the saved retention rules. */
+.bk-retention-preview {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+}
+
+.bk-retention-preview p {
+  margin: 0 0 4px;
+  color: var(--bk-warn);
+}
+
+.bk-retention-preview p.bk-muted {
+  color: var(--bk-muted);
+}
+
+.bk-retention-preview ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.bk-retention-preview li span {
+  overflow-wrap: anywhere;
 }

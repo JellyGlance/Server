@@ -244,7 +244,8 @@ select optgroup {
 select option:checked,
 select option:hover {
   background-color: var(--primary-color) !important;
-  color: #ffffff !important;
+  /* Set by lib/theme from the primary colour: dark text on light primaries. */
+  color: var(--on-primary-color, #ffffff) !important;
 }
 
 .dropdown-menu {
@@ -254,7 +255,7 @@ select option:hover {
   --bs-dropdown-link-color: var(--text-color);
   --bs-dropdown-link-hover-color: #ffffff;
   --bs-dropdown-link-hover-bg: rgba(var(--primary-rgb), 0.42);
-  --bs-dropdown-link-active-color: #ffffff;
+  --bs-dropdown-link-active-color: var(--on-primary-color, #ffffff);
   --bs-dropdown-link-active-bg: var(--primary-color);
   --bs-dropdown-header-color: var(--muted-text-color);
   --bs-dropdown-divider-bg: var(--surface-border-color);

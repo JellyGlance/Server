@@ -325,7 +325,10 @@ export default function MyGlance() {
         const extras = await Promise.all([
           axios.get("/api/integrations/calendar", { headers: authHeaders() }).catch(() => null),
           axios.get("/api/integrations/downloads", { headers: authHeaders() }).catch(() => null),
-          axios.get("/api/maintainerr", { headers: authHeaders() }).catch(() => null),
+          // Only when Maintainerr is set up (the same flag the sidebar uses); otherwise it is a guaranteed 404.
+          localStorage.getItem("jellyglance_maintainerr_nav_available") === "true"
+            ? axios.get("/api/maintainerr", { headers: authHeaders() }).catch(() => null)
+            : null,
         ]);
         if (!active) return;
         const [calendarData, downloadData, maintainerrData] = extras;

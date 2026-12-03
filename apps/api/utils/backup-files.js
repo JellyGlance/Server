@@ -17,9 +17,15 @@ function classifyBackupFile(name) {
   return null;
 }
 
-// Safety copies made right before a Full restore are kept apart from the normal retention.
+// Safety copies are kept apart from the normal retention: "pre-restore" is made right before a Full
+// restore, "pre-upgrade" when the server starts on a new version, before its migrations run.
 function isSafetyCopy(name) {
-  return /^pre-restore_.*\.dump$/i.test(name);
+  return /^pre-(restore|upgrade)_.*\.dump$/i.test(name);
+}
+
+function safetyKind(name) {
+  const match = /^pre-(restore|upgrade)_/i.exec(String(name || ""));
+  return match ? match[1].toLowerCase() : null;
 }
 
 const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
@@ -62,11 +68,14 @@ function selectFilesToPrune(files, retention, now = Date.now(), exempt = new Set
       if (tooMany || tooOld) doomed.push(file);
     });
   }
-  files
-    .filter((file) => file.type === "database" && isSafetyCopy(file.name))
-    .sort(byTime)
-    .slice(SAFETY_COPIES_KEPT)
-    .forEach((file) => doomed.push(file));
+  // The newest two of each kind, so a couple of restores never push out the copy taken before an upgrade.
+  for (const kind of ["restore", "upgrade"]) {
+    files
+      .filter((file) => file.type === "database" && safetyKind(file.name) === kind)
+      .sort(byTime)
+      .slice(SAFETY_COPIES_KEPT)
+      .forEach((file) => doomed.push(file));
+  }
   return doomed;
 }
 
@@ -200,6 +209,7 @@ function listBackupFiles(directoryPath, { offbox = {}, inspect = null } = {}) {
         tables: counts.tables,
         rows: counts.rows,
         safety: type === "database" && isSafetyCopy(name),
+        safetyKind: type === "database" ? safetyKind(name) : null,
         // What "tables" counts differs by type: JSON counts the selected datasets, database and full count PostgreSQL tables.
         tablesKind: type === "json" ? "datasets" : "tables",
         includesConfig: type === "full",
@@ -217,4 +227,4 @@ function settleScans(maxMs = 5000) {
   return Promise.race([Promise.allSettled([...inFlightScans.values()]), new Promise((resolve) => setTimeout(resolve, maxMs).unref())]);
 }
 
-module.exports = { settleScans, isSafetyCopy, normalizeRetention, selectFilesToPrune, DEFAULT_RETENTION, classifyBackupFile, getBirthtimeFallback, countJsonBackup, scanJsonBackup, listBackupFiles };
+module.exports = { settleScans, isSafetyCopy, safetyKind, normalizeRetention, selectFilesToPrune, DEFAULT_RETENTION, classifyBackupFile, getBirthtimeFallback, countJsonBackup, scanJsonBackup, listBackupFiles };

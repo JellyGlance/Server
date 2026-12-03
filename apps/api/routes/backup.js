@@ -499,6 +499,11 @@ router.get("/files", async (req, res) => {
   }
 });
 
+// The most recent version change and its pre-upgrade safety copy (null before the first upgrade).
+router.get("/upgrade", (req, res) => {
+  res.json({ lastUpgrade: require("../classes/upgrade-backup").lastUpgrade() });
+});
+
 router.get("/summary", async (req, res) => {
   try {
     const backupFiles = (await listWithDetails()).sort((a, b) => new Date(b.datecreated) - new Date(a.datecreated));
@@ -525,6 +530,25 @@ router.get("/capabilities", async (req, res) => {
 router.get("/retention", async (req, res) => {
   const settings = await getSettings().catch(() => ({}));
   res.json(normalizeRetention(settings.BackupRetention));
+});
+
+// The files the next backup run would delete, with the run's own new backup counted in.
+router.get("/retention/preview", async (req, res) => {
+  try {
+    const settings = await getSettings().catch(() => ({}));
+    const overview = await backupRun.overview().catch(() => null);
+    const nextRun = overview?.upcoming?.[0] || null;
+    const next = nextRun ? { type: nextRun.type, scheduleId: nextRun.id, at: nextRun.at } : null;
+    const files = require("../classes/backup").previewPrune(getBackupDir(), settings.BackupRetention, {
+      origins: settings[scheduleList.ORIGINS_KEY] || {},
+      schedules: Array.isArray(settings.BackupSchedules) ? settings.BackupSchedules : [],
+      next,
+    });
+    res.json({ next, files });
+  } catch (error) {
+    console.error("Retention preview failed:", error);
+    res.status(500).send({ error: "Unable to work out which backups would be removed" });
+  }
 });
 
 router.post("/retention", async (req, res) => {

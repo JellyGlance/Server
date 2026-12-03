@@ -922,7 +922,15 @@ function installShutdownHandlers(server) {
     const created = await createdb.createDatabase();
     console.log(created ? "[JellyGlance] Database created" : "[JellyGlance] Database exists. Skipping creation");
 
+    // On a new version: a database safety copy before the migrations change anything. Never blocks startup.
+    const upgradeBackup = require("./classes/upgrade-backup");
+    const upgrade = await upgradeBackup.beforeMigrations().catch((error) => {
+      console.error("[UPGRADE] Safety copy step failed:", error.message);
+      return null;
+    });
+
     await runLatestMigrations();
+    upgradeBackup.afterMigrations(upgrade);
 
     try {
       await bootstrapFromEnv({ afterTaskManager: false });
@@ -943,6 +951,16 @@ function installShutdownHandlers(server) {
       thresholdAlerts.start();
       require("./classes/status-page").startStatusChecks();
       require("./classes/background-jobs").start();
+      // Saved API keys that the current JWT_SECRET / INTEGRATION_SECRET_KEY cannot decrypt.
+      require("./classes/integration-store")
+        .getIntegrations()
+        .then((integrations) => {
+          const unreadable = [...(integrations.arrApps || []), ...(integrations.clients || []), ...(integrations.thirdParty || [])].filter((item) => item.secretUnreadable);
+          if (unreadable.length) {
+            console.warn(`[STARTUP] ${unreadable.length} saved API key(s) can't be read: ${unreadable.map((item) => item.name).join(", ")}. Has JWT_SECRET or INTEGRATION_SECRET_KEY changed? Re-enter them in Settings > Integrations.`);
+          }
+        })
+        .catch(() => {});
       try {
         await bootstrapFromEnv({ afterTaskManager: true });
       } catch (error) {

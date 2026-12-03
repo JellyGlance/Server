@@ -51,14 +51,30 @@ function failRun(refLog, message) {
 
 // Deletes files beyond the retention rules and returns how many were removed. Backups made by a schedule that has its
 // own retention follow that schedule's rule; everything else follows the per-type rules.
-function pruneBackups(directoryPath, retention, refLog, { origins = {}, schedules = [] } = {}) {
-  const files = listBackupFiles(directoryPath);
+function selectPruneVictims(files, retention, { origins = {}, schedules = [], now = Date.now() } = {}) {
   const governed = scheduleList.governedNames(files, origins, schedules);
   const byName = new Map();
-  for (const file of [...scheduleList.selectScheduleVictims(files, origins, schedules), ...selectFilesToPrune(files, retention, Date.now(), governed)]) {
+  for (const file of [...scheduleList.selectScheduleVictims(files, origins, schedules), ...selectFilesToPrune(files, retention, now, governed)]) {
     byName.set(file.name, file);
   }
-  const doomed = [...byName.values()];
+  return [...byName.values()];
+}
+
+// What the next run would delete: the same rules, with the run's own new backup counted in (it is what
+// pushes the oldest file of its type out). next: { type, scheduleId } of the next scheduled run, if any.
+function previewPrune(directoryPath, retention, { origins = {}, schedules = [], next = null, now = Date.now() } = {}) {
+  const files = listBackupFiles(directoryPath);
+  const placeholder = "\u0000next-run";
+  const withNext = next?.type ? [...files, { name: placeholder, type: next.type, datecreated: new Date(now).toISOString() }] : files;
+  const withOrigin = next?.scheduleId ? { ...origins, [placeholder]: { scheduleId: next.scheduleId } } : origins;
+  return selectPruneVictims(withNext, retention, { origins: withOrigin, schedules, now })
+    .filter((file) => file.name !== placeholder)
+    .map((file) => ({ name: file.name, type: file.type, size: file.size, datecreated: file.datecreated }));
+}
+
+function pruneBackups(directoryPath, retention, refLog, { origins = {}, schedules = [] } = {}) {
+  const files = listBackupFiles(directoryPath);
+  const doomed = selectPruneVictims(files, retention, { origins, schedules });
   for (const file of doomed) {
     const target = path.join(directoryPath, file.name);
     fs.unlinkSync(target);
@@ -310,3 +326,4 @@ async function backup(refLog, options = {}) {
 module.exports = backup;
 module.exports.normalizeBackupType = normalizeBackupType;
 module.exports.pruneBackups = pruneBackups;
+module.exports.previewPrune = previewPrune;

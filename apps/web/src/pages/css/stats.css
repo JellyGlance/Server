@@ -1025,3 +1025,18 @@ a.stats-rank-row:hover {
   max-width: none;
   margin: 0;
 }
+
+/* "+12% vs previous 30 days" under the summary numbers. */
+.stats-overview-kpis .stats-compare {
+  grid-column: 2;
+  color: var(--muted-text-color);
+  font-size: 0.74rem;
+}
+
+.stats-overview-kpis .stats-compare.is-up {
+  color: #4ade80;
+}
+
+.stats-overview-kpis .stats-compare.is-down {
+  color: #f87171;
+}

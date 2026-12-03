@@ -47,3 +47,4 @@ __pycache__/
 
 # Local packaging build output
 packaging/dist/
+page-check-out/

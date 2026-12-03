@@ -154,7 +154,8 @@ async function configuredServices() {
     for (const item of integrations?.[group] || []) {
       const url = safeUrl(item?.values?.url || item?.values?.host);
       if (!url || !item.instanceId) continue;
-      out.push({ id: `svc:${item.instanceId}`, name: item.name || item.slug || "Service", url });
+      // label: the name the admin gave this instance, for outage alerts only (never on the public page).
+      out.push({ id: `svc:${item.instanceId}`, name: item.name || item.slug || "Service", label: item.values?.label || item.name || "Service", url });
     }
   }
   return out;
@@ -193,7 +194,57 @@ async function runStatusChecks() {
     await db.query("INSERT INTO jg_status_checks (target, online, latency_ms) VALUES ($1, $2, $3)", [target, online, latency]);
   }
   await db.query(`DELETE FROM jg_status_checks WHERE checked_at < NOW() - INTERVAL '${KEEP_DAYS} days'`);
+  const names = { jellyfin: "Jellyfin", ...Object.fromEntries(services.map((service) => [service.id, service.label])) };
+  await alertTransitions(rows.map(([target]) => target), names).catch((error) => console.error("[STATUS] Outage alert failed:", error.message));
   return rows.length;
+}
+
+// Outage alerts from the last three checks of each target, newest first. "down" once an app has failed
+// two checks in a row after being up (one missed check is not an outage); "up" on the first good check
+// after that. Read from the stored checks, so a restart neither repeats nor loses an alert.
+function statusTransitions(historyByTarget = {}) {
+  const out = [];
+  for (const [target, states] of Object.entries(historyByTarget)) {
+    const [now, previous, before] = states;
+    if (now === false && previous === false && before === true) out.push({ target, kind: "down" });
+    if (now === true && previous === false && before === false) out.push({ target, kind: "up" });
+  }
+  return out;
+}
+
+async function alertTransitions(targets, names) {
+  if (!targets.length) return;
+  const { rows } = await db.query(
+    `SELECT target, online FROM (
+       SELECT target, online, ROW_NUMBER() OVER (PARTITION BY target ORDER BY checked_at DESC) AS n
+         FROM jg_status_checks WHERE target = ANY($1::text[])
+     ) recent WHERE n <= 3 ORDER BY target, n`,
+    [targets]
+  );
+  const history = {};
+  for (const row of rows) (history[row.target] ||= []).push(row.online);
+  const changes = statusTransitions(history);
+  if (!changes.length) return;
+
+  const { sendUpdate } = require("../ws");
+  const WebhookManager = require("./webhook-manager");
+  const webhooks = new WebhookManager();
+  for (const change of changes) {
+    const name = names[change.target] || "An app";
+    const message = change.kind === "down" ? `${name} is unreachable.` : `${name} is back.`;
+    console.log(`[STATUS] ${message}`);
+    // category "apps": the App outages switch in Settings > Notifications.
+    sendUpdate("GeneralAlert", { type: change.kind === "down" ? "Error" : "Success", message, category: "apps" });
+    // Sent as the existing integration health event, so webhooks already set up for it receive these.
+    await webhooks
+      .triggerEventWebhooks("integration_health_warning", {
+        integrationEvent: change.kind === "down" ? "App unreachable" : "App back",
+        source: name,
+        status: change.kind,
+        message,
+      })
+      .catch(() => {});
+  }
 }
 
 let timer = null;
@@ -346,6 +397,7 @@ async function buildStatusPayload(config) {
 }
 
 module.exports = {
+  statusTransitions,
   stopStatusChecks,
   BLOCK_TYPES,
   METRIC_ITEMS,

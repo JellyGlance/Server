@@ -1821,3 +1821,82 @@
   font-size: 0.8rem;
   font-weight: 400;
 }
+
+/* Re-enter every unreadable key in one form (opened from the attention strip). */
+.jg-int-rekey-open {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.jg-int-rekey {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: var(--jg-int-card-radius);
+  background: var(--jg-int-surface);
+  color: var(--jg-int-text);
+}
+
+.jg-int-rekey h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.jg-int-rekey p {
+  margin: 0;
+  color: var(--jg-int-muted);
+  font-size: 0.84rem;
+}
+
+.jg-int-rekey p.is-error {
+  color: var(--jg-int-danger-text);
+}
+
+.jg-int-rekey ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-rekey li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.jg-int-rekey label {
+  display: grid;
+  min-width: 0;
+}
+
+.jg-int-rekey label small {
+  overflow: hidden;
+  color: var(--jg-int-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jg-int-rekey input {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: var(--jg-int-control-radius);
+  background: var(--jg-int-input-bg);
+  color: var(--jg-int-text);
+}
+
+.jg-int-rekey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .jg-int-rekey li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

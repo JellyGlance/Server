@@ -301,7 +301,9 @@ function getBundledReleaseNotes(currentVersion, channel) {
 
   const releases = Object.entries(bundledNotes)
     .map(([version, notes]) => bundledNotesToRelease(version, notes))
-    .filter((release) => releaseMatchesChannel(release, channel))
+    // The bundled notes are mostly written per release (1.4.3), and each beta leads up to one, so the
+    // beta channel lists both. Stable installs still only see stable notes.
+    .filter((release) => channel === "beta" || releaseMatchesChannel(release, channel))
     .sort((a, b) => compareVersions(b.version, a.version));
 
   if (!releases.length) {
@@ -387,12 +389,16 @@ function getFallbackReleaseNotes(currentVersion, channel) {
   const version = normalizeVersion(currentVersion);
   const bundled = getBundledReleaseNotes(currentVersion, channel);
   if (bundled) {
-    // Bundled notes can lag behind the running build; list the running version first rather than
-    // opening on an older release's notes.
-    if (version && !bundled.releases.some((release) => normalizeVersion(release.version) === version)) {
-      return { ...bundled, releases: [placeholderRelease(version, channel), ...bundled.releases] };
+    // Open on the running version's notes. A beta (1.4.3-beta.4) uses the notes of the release it leads
+    // up to (1.4.3); with neither, a placeholder goes first rather than an older release's notes.
+    if (!version || bundled.releases.some((release) => normalizeVersion(release.version) === version)) return bundled;
+    const base = version.replace(/-.*$/, "");
+    const baseRelease = bundled.releases.find((release) => normalizeVersion(release.version) === base);
+    if (baseRelease) {
+      const current = { ...baseRelease, id: `bundled-${version}`, version, name: `JellyGlance v${version}`, prerelease: isPrereleaseVersion(version) };
+      return { ...bundled, releases: [current, ...bundled.releases] };
     }
-    return bundled;
+    return { ...bundled, releases: [placeholderRelease(version, channel), ...bundled.releases] };
   }
 
   return {
