@@ -13,7 +13,9 @@ function fail(res, error, fallback) {
 
 router.get("/letterboxd/me", async (req, res) => {
   try {
-    res.json({ account: await letterboxd.getAccount(req.user), watchlist: await letterboxd.watchlistLog(req.user) });
+    // Export needs this person's Jellyfin history; local JellyGlance accounts have none.
+    const canExport = Boolean(req.user?.jellyfinUser?.id || (req.user?.authMode === "quick-connect" && req.user?.id));
+    res.json({ account: await letterboxd.getAccount(req.user), watchlist: await letterboxd.watchlistLog(req.user), canExport });
   } catch (error) {
     fail(res, error, "Unable to load your Letterboxd link");
   }

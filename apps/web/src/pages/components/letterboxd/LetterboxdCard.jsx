@@ -9,7 +9,8 @@ const errorOf = (error, fallback) => error?.response?.data?.error || fallback;
 
 // My Glance: link a Letterboxd profile, then see your diary, your friends' reviews and what was
 // requested from your watchlist; export your Jellyfin film history in Letterboxd's import format.
-export default function LetterboxdCard() {
+// compact: fewer entries and two-line reviews, for the bottom of My Glance.
+export default function LetterboxdCard({ compact = false }) {
   const { t } = useTranslation();
   const uid = useId();
   const [state, setState] = useState({ loaded: false, account: null, watchlist: [] });
@@ -26,12 +27,12 @@ export default function LetterboxdCard() {
     try {
       const response = await axios.get("/api/letterboxd/me", { headers: headers() });
       const account = response.data?.account || null;
-      setState({ loaded: true, account, watchlist: response.data?.watchlist || [] });
+      setState({ loaded: true, account, watchlist: response.data?.watchlist || [], canExport: response.data?.canExport !== false });
       if (account) {
         setForm({ username: account.username, friends: account.friends !== false, autoRequest: Boolean(account.autoRequest) });
         const [mine, theirs] = await Promise.all([
-          axios.get("/api/letterboxd/me/diary", { headers: headers(), params: { limit: 6 } }).catch(() => ({ data: { entries: [] } })),
-          account.friends !== false ? axios.get("/api/letterboxd/me/friends", { headers: headers(), params: { limit: 8 } }).catch(() => ({ data: { entries: [] } })) : { data: { entries: [] } },
+          axios.get("/api/letterboxd/me/diary", { headers: headers(), params: { limit: compact ? 4 : 6 } }).catch(() => ({ data: { entries: [] } })),
+          account.friends !== false ? axios.get("/api/letterboxd/me/friends", { headers: headers(), params: { limit: compact ? 6 : 8 } }).catch(() => ({ data: { entries: [] } })) : { data: { entries: [] } },
         ]);
         setDiary(mine.data?.entries || []);
         setFriends(theirs.data?.entries || []);
@@ -118,7 +119,7 @@ export default function LetterboxdCard() {
   const showForm = !account || editing;
 
   return (
-    <section className="lbx-card" aria-labelledby={`${uid}-title`}>
+    <section className={`lbx-card${compact ? " is-compact" : ""}`} aria-labelledby={`${uid}-title`}>
       <header className="lbx-card-head">
         <h2 id={`${uid}-title`}>
           <span className="lbx-dots" aria-hidden="true">
@@ -229,12 +230,14 @@ export default function LetterboxdCard() {
         </div>
       ) : null}
 
-      <footer className="lbx-card-foot">
-        <button type="button" onClick={exportCsv} disabled={Boolean(busy)}>
-          {t("LETTERBOXD.EXPORT")}
-        </button>
-        <small>{t("LETTERBOXD.EXPORT_HELP")}</small>
-      </footer>
+      {state.canExport ? (
+        <footer className="lbx-card-foot">
+          <button type="button" onClick={exportCsv} disabled={Boolean(busy)}>
+            {t("LETTERBOXD.EXPORT")}
+          </button>
+          <small>{t("LETTERBOXD.EXPORT_HELP")}</small>
+        </footer>
+      ) : null}
     </section>
   );
 }

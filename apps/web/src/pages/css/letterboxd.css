@@ -264,3 +264,7 @@ a.lbx-film {
   padding-top: 10px;
   border-top: 1px solid var(--surface-border-color);
 }
+
+.lbx-card.is-compact .lbx-review {
+  -webkit-line-clamp: 2;
+}

@@ -117,7 +117,7 @@ function matchesUserLibrary(name, itemIds, { titles, ids }) {
 // opens the full grid when you want to see everything at once.
 const RAIL_ROW_LIMIT = 40;
 
-function Rail({ title, subtitle, items = [], empty, actions = [], onAction }) {
+function Rail({ id, title, subtitle, items = [], empty, actions = [], onAction, controls = null }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const rowRef = useRef(null);
@@ -128,7 +128,7 @@ function Rail({ title, subtitle, items = [], empty, actions = [], onAction }) {
     if (row) row.scrollBy({ left: direction * row.clientWidth * 0.9, behavior: "smooth" });
   };
   return (
-    <section className={`user-media-rail${items.length ? "" : " is-empty"}`}>
+    <section id={id} className={`user-media-rail${items.length ? "" : " is-empty"}`}>
       <div className="user-media-rail-heading">
         <div>
           <h2>{title}</h2>
@@ -153,6 +153,7 @@ function Rail({ title, subtitle, items = [], empty, actions = [], onAction }) {
           <strong>{items.length}</strong>
         </div>
       </div>
+      {controls}
       <div ref={rowRef} className={`user-media-grid${canExpand && !expanded ? " is-row" : ""}`}>
         {preview.length ? (
           preview.map((item) => {
@@ -201,17 +202,9 @@ function Rail({ title, subtitle, items = [], empty, actions = [], onAction }) {
 }
 
 function LiveNow({ sessions }) {
-  const { t } = useTranslation();
   const playing = (sessions || []).filter((session) => session?.NowPlayingItem);
-  if (!playing.length) {
-    return (
-      <section className="my-glance-live is-idle">
-        <p>{t("FEATURES.MY_GLANCE.NOW_PLAYING")}</p>
-        <strong>{t("FEATURES.MY_GLANCE.NOTHING_PLAYING")}</strong>
-        <span>{t("FEATURES.MY_GLANCE.NOTHING_PLAYING_HINT")}</span>
-      </section>
-    );
-  }
+  // Nothing playing: no box at all; the page starts with what you can pick up.
+  if (!playing.length) return null;
 
   if (playing.length === 1) return <LiveSession session={playing[0]} />;
 
@@ -547,12 +540,51 @@ export default function MyGlance() {
   if (!config || !lists) return <Loading />;
 
   const stats = [
-    { label: t("FEATURES.MY_GLANCE.CONTINUE"), value: (lists.continueWatching || lists.resumable || []).length },
-    { label: t("FEATURES.MY_GLANCE.WATCHLIST"), value: (lists.watchlist || []).length },
-    { label: t("FEATURES.MY_GLANCE.FAVOURITES"), value: (lists.favourites || []).length },
-    { label: t("FEATURES.MY_GLANCE.MY_REQUESTS"), value: requests.length },
+    { label: t("FEATURES.MY_GLANCE.CONTINUE"), value: (lists.continueWatching || lists.resumable || []).length, target: "mg-continue" },
+    { label: t("FEATURES.MY_GLANCE.WATCHLIST"), value: (lists.watchlist || []).length, target: "mg-watchlist" },
+    { label: t("FEATURES.MY_GLANCE.FAVOURITES"), value: (lists.favourites || []).length, target: "mg-favourites" },
+    { label: t("FEATURES.MY_GLANCE.MY_REQUESTS"), value: requests.length, target: "mg-requests" },
   ];
   const taste = [...(lists.taste?.genres || []).slice(0, 8), ...(lists.taste?.actors || []).slice(0, 4), ...(lists.taste?.studios || []).slice(0, 4)];
+  const searching = Boolean(query.trim());
+  const watchedActions = [{ label: t("FEATURES.MY_GLANCE.WATCHED"), action: "markWatched" }];
+  const watchlistActions = [
+    { label: t("FEATURES.MY_GLANCE.REMOVE"), action: "removeWatchlist" },
+    { label: t("FEATURES.MY_GLANCE.FAVOURITE"), action: "favourite" },
+  ];
+
+  // Rails in reading order: what you can watch now, what is on its way, what you saved, then
+  // housekeeping. Rails with nothing in them are left out and named once at the end.
+  const rails = [
+    { id: "mg-continue", title: t("FEATURES.MY_GLANCE.CONTINUE_WATCHING"), subtitle: t("FEATURES.MY_GLANCE.CONTINUE_SUB"), items: filtered.continueWatching, actions: watchedActions },
+    { id: "mg-up-next", title: t("FEATURES.MY_GLANCE.UP_NEXT"), subtitle: t("FEATURES.MY_GLANCE.UP_NEXT_SUB"), items: filtered.nextEpisodes, actions: watchedActions },
+    downloads ? { id: "mg-arriving", title: t("FEATURES.MY_GLANCE.ARRIVING"), subtitle: t("FEATURES.MY_GLANCE.ARRIVING_SUB"), items: filtered.arriving } : null,
+    calendarReleases ? { id: "mg-coming", title: t("FEATURES.MY_GLANCE.COMING_UP"), subtitle: t("FEATURES.MY_GLANCE.COMING_UP_SUB"), items: filtered.comingUp } : null,
+    forYou?.picks?.length ? { id: "mg-picks", title: "Picked for you", subtitle: "Unwatched titles from your library that match what you watch most", items: forYou.picks } : null,
+    ...(forYou?.because || []).map((row) => ({ id: `mg-because-${row.seed.id}`, title: `Because you watched ${row.seed.name}`, subtitle: "Similar genres you haven't played yet", items: row.items })),
+    { id: "mg-watchlist", title: t("FEATURES.MY_GLANCE.WATCHLIST_MOVIES"), subtitle: t("FEATURES.MY_GLANCE.SAVED_JELLYFIN"), items: filtered.watchlistMovies, actions: watchlistActions },
+    { id: "mg-watchlist-shows", title: t("FEATURES.MY_GLANCE.WATCHLIST_SHOWS"), subtitle: t("FEATURES.MY_GLANCE.SAVED_JELLYFIN"), items: filtered.watchlistShows, actions: watchlistActions },
+    { id: "mg-favourites", title: t("FEATURES.MY_GLANCE.FAVOURITES"), subtitle: t("FEATURES.MY_GLANCE.FAVOURITES_SUB"), items: filtered.favourites, actions: [{ label: t("FEATURES.MY_GLANCE.UNFAVOURITE"), action: "unfavourite" }] },
+    { id: "mg-recent", title: t("FEATURES.MY_GLANCE.RECENT"), subtitle: t("FEATURES.MY_GLANCE.RECENT_SUB"), items: filtered.recentlyWatched },
+    { id: "mg-stale", title: t("FEATURES.MY_GLANCE.STALE"), subtitle: t("FEATURES.MY_GLANCE.STALE_SUB"), items: filtered.staleWatchlist, actions: [{ label: t("FEATURES.MY_GLANCE.REMOVE"), action: "removeWatchlist" }] },
+    { id: "mg-gaps", title: t("FEATURES.MY_GLANCE.GAPS"), subtitle: t("FEATURES.MY_GLANCE.GAPS_SUB"), items: filtered.libraryGaps },
+    maintainerrItems ? { id: "mg-at-risk", title: t("FEATURES.MY_GLANCE.AT_RISK"), subtitle: t("FEATURES.MY_GLANCE.AT_RISK_SUB"), items: filtered.atRisk } : null,
+  ].filter(Boolean);
+  const shownRails = rails.filter((rail) => rail.items.length);
+  const emptyRails = rails.filter((rail) => !rail.items.length);
+  // The request stages filter only this rail, so they sit inside it.
+  const requestStages = (
+    <nav className="my-glance-pipeline" aria-label={t("FEATURES.MY_GLANCE.PIPELINE")}>
+      {PIPELINE_FILTERS.map((stage) => (
+        <button key={stage.id} type="button" className={pipelineFilter === stage.id ? "is-active" : ""} onClick={() => setPipelineFilter(stage.id)}>
+          {t(`FEATURES.REQUESTS.PIPELINE_${stage.id}`)}
+          <strong>{pipelineCounts[stage.id] || 0}</strong>
+        </button>
+      ))}
+    </nav>
+  );
+  const jumpTo = (target) => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const emptyNames = [...emptyRails.map((rail) => rail.title), ...(requests.length ? [] : [t("FEATURES.MY_GLANCE.MY_REQUESTS")])];
 
   return (
     <div className="my-glance-page">
@@ -574,30 +606,68 @@ export default function MyGlance() {
             <p>{t("FEATURES.MY_GLANCE.TITLE")}</p>
             <h1>{displayName}</h1>
             <span>{t("FEATURES.MY_GLANCE.INTRO", { role })}</span>
+            {taste.length ? (
+              <div className="my-glance-taste" aria-label={t("FEATURES.MY_GLANCE.TASTE")}>
+                {taste.map((item) => (
+                  <span key={`${item.name}-${item.count}`}>{item.name}</span>
+                ))}
+              </div>
+            ) : null}
           </div>
         </div>
-        <div className="my-glance-hero-actions">
-          <Link to="/requests">{t("FEATURES.MY_GLANCE.OPEN_REQUESTS")}</Link>
-          <Link to={profilePath} className="is-ghost">
-            {t("FEATURES.MY_GLANCE.FULL_PROFILE")}
-          </Link>
+        <div className="my-glance-hero-side">
+          <div className="my-glance-hero-actions">
+            <Link to="/requests">{t("FEATURES.MY_GLANCE.OPEN_REQUESTS")}</Link>
+            <Link to={profilePath} className="is-ghost">
+              {t("FEATURES.MY_GLANCE.FULL_PROFILE")}
+            </Link>
+          </div>
+          <div className="my-glance-stats">
+            {stats.map((stat) => (
+              <button key={stat.label} type="button" onClick={() => jumpTo(stat.target)} disabled={!stat.value}>
+                <strong>{stat.value}</strong>
+                <span>{stat.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
       <LiveNow sessions={myLiveSessions} />
 
-      <div className="my-glance-stats">
-        {stats.map((stat) => (
-          <div key={stat.label}>
-            <strong>{stat.value}</strong>
-            <span>{stat.label}</span>
-          </div>
-        ))}
-      </div>
+      {!jellyfinUserId ? <div className="user-media-empty">{t("FEATURES.MY_GLANCE.SIGN_IN")}</div> : null}
+
+      {jellyfinUserId ? (
+        <div className="my-glance-toolbar">
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("FEATURES.MY_GLANCE.SEARCH_LISTS")} aria-label={t("FEATURES.MY_GLANCE.SEARCH_LISTS")} />
+          {message ? <em>{busyId ? t("FEATURES.MY_GLANCE.UPDATING") : message}</em> : <em>{t("FEATURES.MY_GLANCE.ACTIONS_HINT")}</em>}
+        </div>
+      ) : null}
+
+      {shownRails.map((rail) => (
+        <Rail key={rail.id} id={rail.id} title={rail.title} subtitle={rail.subtitle} items={rail.items} empty="" onAction={runAction} actions={rail.actions || []} />
+      ))}
+
+      {requests.length ? (
+        <Rail
+          id="mg-requests"
+          title={t("FEATURES.MY_GLANCE.MY_REQUESTS")}
+          subtitle={t("FEATURES.MY_GLANCE.REQUESTS_SUB")}
+          items={filtered.requests}
+          empty={t("FEATURES.MY_GLANCE.EMPTY_REQUESTS")}
+          controls={requestStages}
+        />
+      ) : null}
+
+      {jellyfinUserId && emptyNames.length ? (
+        <p className="my-glance-empty-note">{t(searching ? "FEATURES.MY_GLANCE.NO_MATCHES_IN" : "FEATURES.MY_GLANCE.NOTHING_YET", { names: emptyNames.join(", ") })}</p>
+      ) : null}
+
+      <h2 className="my-glance-section-title">{t("FEATURES.MY_GLANCE.ABOUT_YOU")}</h2>
 
       {jellyfinUserId ? <AchievementsPanel userId={jellyfinUserId} /> : null}
 
-      <LetterboxdCard />
+      <LetterboxdCard compact />
 
       {digests.length ? (
         <section className="my-glance-digest">
@@ -606,121 +676,13 @@ export default function MyGlance() {
           {digests.map((campaign) => (
             <div key={campaign.id}>
               <strong>{campaign.name}</strong>
-              <button
-                type="button"
-                disabled={digestBusyId === campaign.id}
-                onClick={() => toggleDigest(campaign, !campaign.optedIn)}
-              >
+              <button type="button" disabled={digestBusyId === campaign.id} onClick={() => toggleDigest(campaign, !campaign.optedIn)}>
                 {campaign.optedIn ? t("FEATURES.NEWSLETTER.OPT_OUT") : t("FEATURES.NEWSLETTER.OPT_IN")}
               </button>
             </div>
           ))}
         </section>
       ) : null}
-
-      {taste.length ? (
-        <section className="my-glance-taste">
-          <p>{t("FEATURES.MY_GLANCE.TASTE")}</p>
-          <div>
-            {taste.map((item) => (
-              <span key={`${item.name}-${item.count}`}>{item.name}</span>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      <nav className="my-glance-pipeline" aria-label={t("FEATURES.MY_GLANCE.PIPELINE")}>
-        {PIPELINE_FILTERS.map((stage) => (
-          <button
-            key={stage.id}
-            type="button"
-            className={pipelineFilter === stage.id ? "is-active" : ""}
-            onClick={() => setPipelineFilter(stage.id)}
-          >
-            {t(`FEATURES.REQUESTS.PIPELINE_${stage.id}`)}
-            <strong>{pipelineCounts[stage.id] || 0}</strong>
-          </button>
-        ))}
-      </nav>
-
-      <div className="my-glance-toolbar">
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("FEATURES.MY_GLANCE.SEARCH")} />
-        {message ? <em>{busyId ? t("FEATURES.MY_GLANCE.UPDATING") : message}</em> : <em>{t("FEATURES.MY_GLANCE.ACTIONS_HINT")}</em>}
-      </div>
-
-      {!jellyfinUserId ? (
-        <div className="user-media-empty">{t("FEATURES.MY_GLANCE.SIGN_IN")}</div>
-      ) : null}
-
-      <Rail
-        title={t("FEATURES.MY_GLANCE.CONTINUE_WATCHING")}
-        subtitle={t("FEATURES.MY_GLANCE.CONTINUE_SUB")}
-        items={filtered.continueWatching}
-        empty={t("FEATURES.MY_GLANCE.EMPTY_CONTINUE")}
-        onAction={runAction}
-        actions={[{ label: t("FEATURES.MY_GLANCE.WATCHED"), action: "markWatched" }]}
-      />
-      <Rail
-        title={t("FEATURES.MY_GLANCE.UP_NEXT")}
-        subtitle={t("FEATURES.MY_GLANCE.UP_NEXT_SUB")}
-        items={filtered.nextEpisodes}
-        empty={t("FEATURES.MY_GLANCE.EMPTY_UP_NEXT")}
-        onAction={runAction}
-        actions={[{ label: t("FEATURES.MY_GLANCE.WATCHED"), action: "markWatched" }]}
-      />
-      {forYou?.picks?.length ? (
-        <Rail title="Picked for you" subtitle="Unwatched titles from your library that match what you watch most" items={forYou.picks} empty="" />
-      ) : null}
-      {(forYou?.because || []).map((row) => (
-        <Rail key={row.seed.id} title={`Because you watched ${row.seed.name}`} subtitle="Similar genres you haven't played yet" items={row.items} empty="" />
-      ))}
-      {calendarReleases ? (
-        <Rail title={t("FEATURES.MY_GLANCE.COMING_UP")} subtitle={t("FEATURES.MY_GLANCE.COMING_UP_SUB")} items={filtered.comingUp} empty={t("FEATURES.MY_GLANCE.EMPTY_COMING")} />
-      ) : null}
-      {downloads ? (
-        <Rail title={t("FEATURES.MY_GLANCE.ARRIVING")} subtitle={t("FEATURES.MY_GLANCE.ARRIVING_SUB")} items={filtered.arriving} empty={t("FEATURES.MY_GLANCE.EMPTY_ARRIVING")} />
-      ) : null}
-      {maintainerrItems ? (
-        <Rail title={t("FEATURES.MY_GLANCE.AT_RISK")} subtitle={t("FEATURES.MY_GLANCE.AT_RISK_SUB")} items={filtered.atRisk} empty={t("FEATURES.MY_GLANCE.EMPTY_AT_RISK")} />
-      ) : null}
-      <Rail
-        title={t("FEATURES.MY_GLANCE.WATCHLIST_MOVIES")}
-        subtitle={t("FEATURES.MY_GLANCE.SAVED_JELLYFIN")}
-        items={filtered.watchlistMovies}
-        empty={t("FEATURES.MY_GLANCE.EMPTY_WATCHLIST_MOVIES")}
-        onAction={runAction}
-        actions={[
-          { label: t("FEATURES.MY_GLANCE.REMOVE"), action: "removeWatchlist" },
-          { label: t("FEATURES.MY_GLANCE.FAVOURITE"), action: "favourite" },
-        ]}
-      />
-      <Rail
-        title={t("FEATURES.MY_GLANCE.WATCHLIST_SHOWS")}
-        subtitle={t("FEATURES.MY_GLANCE.SAVED_JELLYFIN")}
-        items={filtered.watchlistShows}
-        empty={t("FEATURES.MY_GLANCE.EMPTY_WATCHLIST_SHOWS")}
-        onAction={runAction}
-        actions={[{ label: t("FEATURES.MY_GLANCE.REMOVE"), action: "removeWatchlist" }, { label: t("FEATURES.MY_GLANCE.FAVOURITE"), action: "favourite" }]}
-      />
-      <Rail
-        title={t("FEATURES.MY_GLANCE.STALE")}
-        subtitle={t("FEATURES.MY_GLANCE.STALE_SUB")}
-        items={filtered.staleWatchlist}
-        empty={t("FEATURES.MY_GLANCE.EMPTY_STALE")}
-        onAction={runAction}
-        actions={[{ label: t("FEATURES.MY_GLANCE.REMOVE"), action: "removeWatchlist" }]}
-      />
-      <Rail title={t("FEATURES.MY_GLANCE.GAPS")} subtitle={t("FEATURES.MY_GLANCE.GAPS_SUB")} items={filtered.libraryGaps} empty={t("FEATURES.MY_GLANCE.EMPTY_GAPS")} />
-      <Rail
-        title={t("FEATURES.MY_GLANCE.FAVOURITES")}
-        subtitle={t("FEATURES.MY_GLANCE.FAVOURITES_SUB")}
-        items={filtered.favourites}
-        empty={t("FEATURES.MY_GLANCE.EMPTY_FAVOURITES")}
-        onAction={runAction}
-        actions={[{ label: t("FEATURES.MY_GLANCE.UNFAVOURITE"), action: "unfavourite" }]}
-      />
-      <Rail title={t("FEATURES.MY_GLANCE.RECENT")} subtitle={t("FEATURES.MY_GLANCE.RECENT_SUB")} items={filtered.recentlyWatched} empty={t("FEATURES.MY_GLANCE.EMPTY_RECENT")} />
-      <Rail title={t("FEATURES.MY_GLANCE.MY_REQUESTS")} subtitle={t("FEATURES.MY_GLANCE.REQUESTS_SUB")} items={filtered.requests} empty={t("FEATURES.MY_GLANCE.EMPTY_REQUESTS")} />
     </div>
   );
 }

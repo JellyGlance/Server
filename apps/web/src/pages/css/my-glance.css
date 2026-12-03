@@ -110,20 +110,44 @@
   color: #fff;
 }
 
-.my-glance-stats {
+/* The header's right side: actions, then the four counts as links to their rails. */
+.my-glance-hero-side {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.55rem;
+  justify-items: end;
+  gap: 10px;
+  flex: 0 0 auto;
 }
 
-.my-glance-stats div {
+.my-glance-stats {
   display: grid;
-  gap: 0.2rem;
+  grid-template-columns: repeat(4, minmax(4.6rem, auto));
+  gap: 0.45rem;
+}
+
+.my-glance-stats button {
+  display: grid;
+  gap: 0.15rem;
   min-width: 0;
-  padding: 0.6rem 0.75rem;
+  padding: 0.45rem 0.7rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  background: rgba(8, 11, 17, 0.88);
+  border-radius: 12px;
+  background: rgba(8, 11, 17, 0.6);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.my-glance-stats button:hover:not(:disabled) {
+  border-color: rgba(var(--primary-light-rgb), 0.45);
+}
+
+.my-glance-stats button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.my-glance-hero .my-glance-stats span {
+  margin: 0;
 }
 
 .my-glance-stats strong {
@@ -367,11 +391,17 @@
     align-items: flex-start;
   }
 
+  .my-glance-hero-side {
+    justify-items: start;
+    width: 100%;
+  }
+
   .my-glance-stats,
   .my-glance-toolbar {
     grid-template-columns: 1fr 1fr;
   }
 
+  .my-glance-toolbar input,
   .my-glance-toolbar em {
     grid-column: 1 / -1;
   }
@@ -512,4 +542,53 @@ button.user-media-more {
 
 .my-glance-page > * {
   min-width: 0;
+}
+
+/* Taste chips under the name in the header (smaller than the old standalone row). */
+.my-glance-hero .my-glance-taste {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.my-glance-hero .my-glance-taste span {
+  display: inline-flex;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+/* Request stages inside the My requests rail, above its posters. */
+.user-media-rail .my-glance-pipeline {
+  margin: 0 0 10px;
+}
+
+/* Rails with nothing in them, named once instead of a card each. */
+.my-glance-empty-note {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.my-glance-section-title {
+  margin: 18px 0 0;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.my-glance-page .achievements {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .my-glance-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
 }
