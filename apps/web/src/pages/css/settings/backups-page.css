@@ -1,19 +1,31 @@
-/* Backups page. Flat #1e1e1e surfaces, #c90000 for the primary action and focus,
-   status colours only where a status is shown. Same palette as the Integrations page. */
+/* Backups page. Colours, radii and focus come from the app theme tokens, so the page
+   follows the chosen theme and accent like other Settings pages. Status colours
+   (ok, warning, danger) stay semantic and are not the accent. */
 
 .bk-page {
-  --bk-red: #c90000;
-  --bk-red-hover: #e00000;
-  --bk-red-text: #ff7b7b;
-  --bk-surface: #1e1e1e;
-  --bk-surface-2: #262626;
-  --bk-line: rgba(255, 255, 255, 0.09);
-  --bk-line-strong: rgba(255, 255, 255, 0.18);
-  --bk-text: #f3f3f3;
-  --bk-muted: #a3a3a3;
+  --bk-accent: var(--primary-color);
+  --bk-accent-hover: var(--primary-dark-color);
+  --bk-accent-text: var(--primary-light-color);
+  --bk-on-accent: #080a0f;
+  --bk-danger: #c62828;
+  --bk-danger-hover: #e53935;
+  --bk-danger-text: #ff8a80;
+  --bk-red: var(--bk-accent);
+  --bk-red-hover: var(--bk-accent-hover);
+  --bk-red-text: var(--bk-accent-text);
+  --bk-surface: var(--secondary-background-color);
+  --bk-surface-2: var(--tertiary-background-color);
+  --bk-line: var(--surface-border-color);
+  --bk-line-strong: color-mix(in srgb, var(--text-color) 18%, transparent);
+  --bk-text: var(--text-color);
+  --bk-muted: var(--muted-text-color);
   --bk-ok: #4cc27a;
   --bk-warn: #e5a93d;
-  --bk-error: #ff7b7b;
+  --bk-error: var(--bk-danger-text);
+  --bk-control-radius: var(--jg-control-radius, 12px);
+  --bk-card-radius: var(--jg-card-radius, 14px);
+  --bk-input-bg: color-mix(in srgb, var(--background-color) 78%, transparent);
+  --bk-focus: 0 0 0 3px rgba(var(--primary-rgb), 0.18);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -82,53 +94,55 @@
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid var(--bk-line-strong);
-  border-radius: 6px;
-  background: var(--bk-surface-2);
+  border-radius: var(--bk-control-radius);
+  background: color-mix(in srgb, var(--bk-surface-2) 88%, transparent);
   box-shadow: none;
   color: var(--bk-text);
   font: inherit;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, filter 0.12s ease;
 }
 
 .bk-page .bk-btn:hover:not(:disabled):not(.is-disabled) {
-  background: #303030;
-  border-color: rgba(255, 255, 255, 0.3);
+  background: color-mix(in srgb, var(--text-color) 8%, var(--bk-surface-2));
+  border-color: color-mix(in srgb, var(--text-color) 30%, transparent);
 }
 
 .bk-page .bk-btn.is-primary {
-  border-color: var(--bk-red);
-  background: var(--bk-red);
-  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--bk-on-accent);
+  font-weight: 800;
 }
 
 .bk-page .bk-btn.is-primary:hover:not(:disabled):not(.is-disabled) {
-  border-color: var(--bk-red-hover);
-  background: var(--bk-red-hover);
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  filter: brightness(1.07);
 }
 
 .bk-page .bk-btn.is-danger {
-  color: var(--bk-red-text);
+  color: var(--bk-danger-text);
 }
 
 .bk-page .bk-btn.is-danger:hover:not(:disabled) {
-  border-color: var(--bk-red);
-  background: rgba(201, 0, 0, 0.16);
+  border-color: var(--bk-danger);
+  background: color-mix(in srgb, var(--bk-danger) 16%, transparent);
 }
 
 .bk-page .bk-btn.is-danger-solid {
-  border-color: var(--bk-red);
-  background: var(--bk-red);
+  border-color: var(--bk-danger);
+  background: var(--bk-danger);
   color: #fff;
 }
 
 .bk-page .bk-btn.is-danger-solid:hover {
-  background: var(--bk-red-hover);
-  border-color: var(--bk-red-hover);
+  background: var(--bk-danger-hover);
+  border-color: var(--bk-danger-hover);
 }
 
 .bk-page .bk-btn.is-small {
@@ -158,7 +172,7 @@
 
 .bk-page :is(.bk-btn, .bk-secret button, .bk-notice button, .bk-switch, .bk-kinds button, input):focus-visible,
 .bk-btn:has(input:focus-visible) {
-  outline: 2px solid var(--bk-red-text);
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
   outline-offset: 2px;
 }
 
@@ -166,7 +180,7 @@
   width: 13px;
   height: 13px;
   border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: #fff;
+  border-top-color: currentColor;
   border-radius: 50%;
   animation: bk-spin 0.7s linear infinite;
 }
@@ -196,7 +210,7 @@
 }
 
 .bk-notice.is-danger {
-  border-left-color: var(--bk-red);
+  border-left-color: var(--bk-danger);
 }
 
 .bk-notice button {
@@ -343,11 +357,11 @@
 }
 
 .bk-table tbody tr:not(.bk-confirm-row):hover td {
-  background: rgba(255, 255, 255, 0.025);
+  background: color-mix(in srgb, var(--text-color) 4%, transparent);
 }
 
 .bk-table tr.is-pending td {
-  background: rgba(201, 0, 0, 0.08);
+  background: color-mix(in srgb, var(--bk-accent) 8%, transparent);
 }
 
 .bk-name {
@@ -421,7 +435,7 @@
 /* Inline confirm */
 .bk-confirm-row td {
   padding: 0;
-  background: rgba(201, 0, 0, 0.08);
+  background: color-mix(in srgb, var(--bk-danger) 10%, transparent);
 }
 
 .bk-confirm {
@@ -431,7 +445,7 @@
   justify-content: space-between;
   gap: 8px 16px;
   padding: 10px 12px;
-  border-left: 3px solid var(--bk-red);
+  border-left: 3px solid var(--bk-danger);
 }
 
 .bk-confirm > div:first-child {
@@ -495,9 +509,10 @@
   display: inline-flex;
   justify-self: start;
   max-width: 100%;
-  border: 1px solid var(--bk-line-strong);
-  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--primary-light-color) 28%, transparent);
+  border-radius: var(--bk-control-radius);
   overflow: hidden;
+  background: color-mix(in srgb, var(--background-color) 72%, transparent);
 }
 
 .bk-kinds button {
@@ -522,8 +537,9 @@
 }
 
 .bk-kinds button.is-active {
-  background: var(--bk-red);
-  color: #fff;
+  background: rgba(var(--primary-rgb), 0.28);
+  color: var(--bk-text);
+  box-shadow: inset 0 0 0 1px rgba(var(--primary-light-rgb), 0.35);
 }
 
 .bk-local-note {
@@ -567,11 +583,11 @@
 .bk-page .bk-field input,
 .bk-secret input {
   width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--bk-line-strong);
-  border-radius: 6px;
-  background: #151515;
+  border-radius: var(--bk-control-radius);
+  background: var(--bk-input-bg);
   box-shadow: none;
   color: var(--bk-text);
   font: inherit;
@@ -579,17 +595,17 @@
 }
 
 .bk-page .bk-field input::placeholder {
-  color: #6f6f6f;
+  color: var(--subtle-text-color);
 }
 
 .bk-page .bk-field input:focus {
-  border-color: var(--bk-red-text);
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
   outline: none;
-  box-shadow: none;
+  box-shadow: var(--bk-focus);
 }
 
 .bk-page .bk-field input[aria-invalid="true"] {
-  border-color: var(--bk-red);
+  border-color: var(--bk-danger);
 }
 
 .bk-secret {
@@ -658,7 +674,7 @@
   height: 20px;
   padding: 0;
   border: 1px solid var(--bk-line-strong);
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--bk-surface-2);
   cursor: pointer;
 }
@@ -675,12 +691,12 @@
 }
 
 .bk-switch.is-on {
-  border-color: var(--bk-red);
-  background: var(--bk-red);
+  border-color: var(--bk-accent);
+  background: var(--bk-accent);
 }
 
 .bk-switch.is-on i {
-  background: #fff;
+  background: var(--bk-on-accent);
   transform: translateX(14px);
 }
 
@@ -704,9 +720,9 @@
   width: min(340px, 90vw);
   padding: 4px;
   border: 1px solid var(--bk-line-strong);
-  border-radius: 8px;
+  border-radius: var(--bk-card-radius);
   background: var(--bk-surface);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--background-color) 70%, transparent);
 }
 
 .bk-menu button {
@@ -759,8 +775,8 @@
 }
 
 .bk-type.is-full {
-  border-color: rgba(201, 0, 0, 0.6);
-  color: var(--bk-red-text);
+  border-color: color-mix(in srgb, var(--bk-danger-text) 55%, transparent);
+  color: var(--bk-danger-text);
 }
 
 .bk-dash {
@@ -829,7 +845,7 @@
 }
 
 .bk-safety summary:focus-visible {
-  outline: 2px solid var(--bk-red);
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
   outline-offset: -2px;
 }
 
@@ -926,7 +942,7 @@
   padding: 0 10px;
   border: 1px solid var(--bk-line-strong);
   border-radius: 6px;
-  background: #151515;
+  background: var(--bk-input-bg);
   color: var(--bk-text);
   font: inherit;
   font-size: 0.88rem;
@@ -934,7 +950,7 @@
 }
 
 .bk-page .bk-typed input:focus {
-  border-color: var(--bk-red-text);
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
   outline: none;
 }
 
@@ -1068,22 +1084,23 @@
 .bk-page .bk-field select,
 .bk-page .bk-field input[type="time"] {
   width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--bk-line-strong);
-  border-radius: 6px;
-  background: #151515;
+  border-radius: var(--bk-control-radius);
+  background: var(--bk-input-bg);
   box-shadow: none;
   color: var(--bk-text);
   font: inherit;
   font-size: 0.88rem;
-  color-scheme: dark;
+  color-scheme: inherit;
 }
 
 .bk-page .bk-field select:focus,
 .bk-page .bk-field input[type="time"]:focus {
-  border-color: var(--bk-red-text);
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
   outline: none;
+  box-shadow: var(--bk-focus);
 }
 
 .bk-page .bk-field input[type="time"] {
@@ -1505,14 +1522,16 @@
 
 .bk-tabs {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 5px;
+  width: fit-content;
+  max-width: 100%;
   overflow-x: auto;
-  border: 0;
-  border-bottom: 1px solid var(--bk-line);
-  background: none;
+  border: 1px solid color-mix(in srgb, var(--primary-light-color) 18%, transparent);
+  border-radius: var(--bk-card-radius);
+  background: color-mix(in srgb, var(--background-color) 60%, transparent);
   scrollbar-width: none;
 }
 
@@ -1523,12 +1542,10 @@
   flex: 0 0 auto;
   align-items: center;
   min-height: 38px;
-  padding: 0 14px;
+  padding: 8px 14px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  margin-bottom: -1px;
-  background: none;
+  border-radius: 10px;
+  background: transparent;
   color: var(--bk-muted);
   font-size: 0.86rem;
   font-weight: 600;
@@ -1536,12 +1553,12 @@
   cursor: pointer;
 }
 
-.bk-tabs button:hover { color: var(--bk-text); }
+.bk-tabs button:hover { color: var(--bk-text); background: color-mix(in srgb, var(--text-color) 6%, transparent); }
 
 .bk-tabs button.is-active {
-  border-bottom-color: var(--bk-red);
   color: var(--bk-text);
-  background: none;
+  background: rgba(var(--primary-rgb), 0.28);
+  box-shadow: inset 0 0 0 1px rgba(var(--primary-light-rgb), 0.35);
 }
 
 .bk-pane {
@@ -1638,7 +1655,7 @@
 }
 
 .bk-type.is-database { background: rgba(76, 194, 122, 0.14); color: #8ee0ad; }
-.bk-type.is-full { background: rgba(201, 0, 0, 0.16); color: #ff9b9b; }
+.bk-type.is-full { background: color-mix(in srgb, var(--bk-danger) 16%, transparent); color: var(--bk-danger-text); }
 
 .bk-row-actions {
   display: flex;
@@ -1751,7 +1768,7 @@
 }
 
 .bk-pill.is-ok { background: rgba(76, 194, 122, 0.14); color: var(--bk-ok); }
-.bk-pill.is-error { background: rgba(201, 0, 0, 0.16); color: var(--bk-error); }
+.bk-pill.is-error { background: color-mix(in srgb, var(--bk-danger) 16%, transparent); color: var(--bk-error); }
 
 .bk-notify-list {
   display: grid;
@@ -1826,6 +1843,7 @@
     flex: 1 1 0;
   }
 
+  .bk-tabs { width: 100%; flex-wrap: nowrap; }
   .bk-tabs button {
     min-height: 44px;
   }
@@ -2288,8 +2306,8 @@
   margin-top: 16px;
   padding: 18px;
   border: 1px solid var(--bk-line);
-  border-radius: 14px;
-  background: var(--bk-surface);
+  border-radius: var(--bk-card-radius);
+  background: color-mix(in srgb, var(--bk-surface) 88%, transparent);
   min-width: 0;
 }
 .bk-sched-editor h3 {

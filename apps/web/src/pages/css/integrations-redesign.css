@@ -1,19 +1,30 @@
 /* Integrations page, list layout. Scoped to the settings (non first-run) page so the first-run
-   wizard keeps its own layout. Flat #1e1e1e surfaces, #c90000 for primary actions and focus,
-   status colours only where status is shown. */
+   wizard keeps its own layout. Colours, radii and focus come from the app theme tokens, so the
+   page follows the chosen theme and accent like other Settings pages. Status colours stay semantic. */
 
 .integrations-page:not(.is-first-run) {
-  --jg-int-red: #c90000;
-  --jg-int-red-hover: #e00000;
-  --jg-int-red-text: #ff7b7b;
-  --jg-int-surface: #1e1e1e;
-  --jg-int-surface-2: #262626;
-  --jg-int-line: rgba(255, 255, 255, 0.09);
-  --jg-int-line-strong: rgba(255, 255, 255, 0.18);
-  --jg-int-text: #f3f3f3;
-  --jg-int-muted: #a3a3a3;
+  --jg-int-accent: var(--primary-color);
+  --jg-int-accent-hover: var(--primary-dark-color);
+  --jg-int-accent-text: var(--primary-light-color);
+  --jg-int-on-accent: #080a0f;
+  --jg-int-danger: #c62828;
+  --jg-int-danger-hover: #e53935;
+  --jg-int-danger-text: #ff8a80;
+  --jg-int-red: var(--jg-int-accent);
+  --jg-int-red-hover: var(--jg-int-accent-hover);
+  --jg-int-red-text: var(--jg-int-accent-text);
+  --jg-int-surface: var(--secondary-background-color);
+  --jg-int-surface-2: var(--tertiary-background-color);
+  --jg-int-line: var(--surface-border-color);
+  --jg-int-line-strong: color-mix(in srgb, var(--text-color) 18%, transparent);
+  --jg-int-text: var(--text-color);
+  --jg-int-muted: var(--muted-text-color);
   --jg-int-ok: #4cc27a;
   --jg-int-warn: #e5a93d;
+  --jg-int-control-radius: var(--jg-control-radius, 12px);
+  --jg-int-card-radius: var(--jg-card-radius, 14px);
+  --jg-int-input-bg: color-mix(in srgb, var(--background-color) 78%, transparent);
+  --jg-int-focus: 0 0 0 3px rgba(var(--primary-rgb), 0.18);
   --jg-int-cols: 36px minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 196px;
   gap: 12px;
   background: none;
@@ -94,7 +105,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #6b6b6b;
+  background: color-mix(in srgb, var(--text-color) 35%, transparent);
 }
 
 .jg-int-stats .is-connected i {
@@ -113,15 +124,16 @@
 /* Tabs: flat underline, single scrolling row */
 .integrations-page:not(.is-first-run) .jg-int-tabs {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 5px;
+  width: fit-content;
+  max-width: 100%;
   overflow-x: auto;
-  border: 0;
-  border-bottom: 1px solid var(--jg-int-line);
-  border-radius: 0;
-  background: none;
+  border: 1px solid color-mix(in srgb, var(--primary-light-color) 18%, transparent);
+  border-radius: var(--jg-int-card-radius);
+  background: color-mix(in srgb, var(--background-color) 60%, transparent);
   scrollbar-width: none;
 }
 
@@ -135,12 +147,10 @@
   align-items: center;
   gap: 7px;
   min-height: 38px;
-  padding: 0 12px;
+  padding: 8px 14px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  margin-bottom: -1px;
-  background: none;
+  border-radius: 10px;
+  background: transparent;
   color: var(--jg-int-muted);
   font-size: 0.86rem;
   font-weight: 600;
@@ -150,11 +160,12 @@
 
 .integrations-page:not(.is-first-run) .jg-int-tabs button:hover {
   color: var(--jg-int-text);
+  background: color-mix(in srgb, var(--text-color) 6%, transparent);
 }
 
 .integrations-page:not(.is-first-run) .jg-int-tabs button.is-active {
-  border-bottom-color: var(--jg-int-red);
-  background: none;
+  background: rgba(var(--primary-rgb), 0.28);
+  box-shadow: inset 0 0 0 1px rgba(var(--primary-light-rgb), 0.35);
   color: var(--jg-int-text);
 }
 
@@ -163,7 +174,7 @@
 .jg-int-btn:focus-visible,
 .jg-int-field input:focus-visible,
 .jg-int-secret button:focus-visible {
-  outline: 2px solid var(--jg-int-red-text);
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
   outline-offset: 2px;
 }
 
@@ -171,7 +182,7 @@
   min-width: 18px;
   padding: 1px 6px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.09);
+  background: color-mix(in srgb, var(--text-color) 9%, transparent);
   color: var(--jg-int-muted);
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
@@ -180,8 +191,8 @@
 }
 
 .jg-int-tab-count.has-attention {
-  background: var(--jg-int-red);
-  color: #fff;
+  background: var(--jg-int-accent);
+  color: var(--jg-int-on-accent);
 }
 
 /* Section header with the action bar on the right */
@@ -237,14 +248,19 @@
 }
 
 .jg-int-adder select {
-  min-height: 34px;
+  min-height: 38px;
   max-width: 190px;
-  padding: 0 28px 0 10px;
+  padding: 0 28px 0 12px;
   border: 1px solid var(--jg-int-line-strong);
-  border-radius: 8px;
-  background-color: var(--jg-int-surface);
+  border-radius: var(--jg-int-control-radius);
+  background-color: var(--jg-int-input-bg);
   color: var(--jg-int-text);
   font-size: 0.82rem;
+}
+.jg-int-adder select:focus {
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
+  outline: none;
+  box-shadow: var(--jg-int-focus);
 }
 
 /* Buttons */
@@ -256,7 +272,7 @@
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid var(--jg-int-line-strong);
-  border-radius: 8px;
+  border-radius: var(--jg-int-control-radius);
   background: transparent;
   color: var(--jg-int-text);
   font-size: 0.8rem;
@@ -268,8 +284,8 @@
 }
 
 .integrations-page .jg-int-btn:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.34);
-  background: rgba(255, 255, 255, 0.06);
+  border-color: color-mix(in srgb, var(--text-color) 34%, transparent);
+  background: color-mix(in srgb, var(--text-color) 6%, transparent);
 }
 
 .integrations-page .jg-int-btn:disabled {
@@ -278,14 +294,16 @@
 }
 
 .integrations-page .jg-int-btn.is-primary {
-  border-color: var(--jg-int-red);
-  background: var(--jg-int-red);
-  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--jg-int-on-accent);
+  font-weight: 800;
 }
 
 .integrations-page .jg-int-btn.is-primary:hover:not(:disabled) {
-  border-color: var(--jg-int-red-hover);
-  background: var(--jg-int-red-hover);
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  filter: brightness(1.07);
 }
 
 .integrations-page .jg-int-btn.is-quiet {
@@ -298,17 +316,17 @@
 }
 
 .integrations-page .jg-int-btn.is-danger {
-  color: var(--jg-int-red-text);
+  color: var(--jg-int-danger-text);
 }
 
 .integrations-page .jg-int-btn.is-danger:hover:not(:disabled) {
-  border-color: rgba(255, 123, 123, 0.5);
-  background: rgba(201, 0, 0, 0.14);
+  border-color: color-mix(in srgb, var(--jg-int-danger-text) 50%, transparent);
+  background: color-mix(in srgb, var(--jg-int-danger) 14%, transparent);
 }
 
 .integrations-page .jg-int-btn.is-danger-solid {
-  border-color: var(--jg-int-red);
-  background: var(--jg-int-red);
+  border-color: var(--jg-int-danger);
+  background: var(--jg-int-danger);
   color: #fff;
 }
 
@@ -410,7 +428,7 @@
 }
 
 .jg-int-row.is-attention {
-  box-shadow: inset 3px 0 0 var(--jg-int-red);
+  box-shadow: inset 3px 0 0 var(--jg-int-danger);
 }
 
 .jg-int-row.is-unset .jg-int-row-main {
@@ -514,7 +532,7 @@
 }
 
 .is-error {
-  color: var(--jg-int-red-text) !important;
+  color: var(--jg-int-danger-text) !important;
 }
 
 /* Status pill */
@@ -539,9 +557,9 @@
 
 .jg-int-pill.is-attention,
 .jg-int-pill.is-error {
-  border-color: rgba(255, 123, 123, 0.4);
-  background: rgba(201, 0, 0, 0.16);
-  color: var(--jg-int-red-text);
+  border-color: color-mix(in srgb, var(--jg-int-danger-text) 40%, transparent);
+  background: color-mix(in srgb, var(--jg-int-danger) 16%, transparent);
+  color: var(--jg-int-danger-text);
 }
 
 .jg-int-pill.is-unset {
@@ -624,21 +642,26 @@
 .integrations-page .jg-int-field input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--jg-int-line-strong);
-  border-radius: 8px;
-  background: #151515;
+  border-radius: var(--jg-int-control-radius);
+  background: var(--jg-int-input-bg);
   color: var(--jg-int-text);
   font-size: 0.86rem;
 }
+.integrations-page .jg-int-field input:focus {
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
+  outline: none;
+  box-shadow: var(--jg-int-focus);
+}
 
 .integrations-page .jg-int-field input::placeholder {
-  color: #6f6f6f;
+  color: var(--subtle-text-color);
 }
 
 .integrations-page .jg-int-field input[aria-invalid="true"] {
-  border-color: var(--jg-int-red);
+  border-color: var(--jg-int-danger);
 }
 
 .integrations-page .jg-int-field small,
@@ -699,8 +722,8 @@
   justify-content: space-between;
   gap: 8px 14px;
   padding: 10px 14px 10px 64px;
-  border-top: 1px solid rgba(255, 123, 123, 0.35);
-  background: rgba(201, 0, 0, 0.12);
+  border-top: 1px solid color-mix(in srgb, var(--jg-int-danger-text) 35%, transparent);
+  background: color-mix(in srgb, var(--jg-int-danger) 12%, transparent);
 }
 
 .jg-int-confirm strong {
@@ -922,11 +945,11 @@
   align-items: center;
   gap: 8px 12px;
   padding: 9px 14px;
-  border: 1px solid rgba(255, 123, 123, 0.35);
-  border-left: 3px solid var(--jg-int-red);
-  border-radius: 8px;
-  background: rgba(201, 0, 0, 0.1);
-  color: var(--jg-int-red-text);
+  border: 1px solid color-mix(in srgb, var(--jg-int-danger-text) 35%, transparent);
+  border-left: 3px solid var(--jg-int-danger);
+  border-radius: var(--jg-int-control-radius);
+  background: color-mix(in srgb, var(--jg-int-danger) 10%, transparent);
+  color: var(--jg-int-danger-text);
 }
 
 .jg-int-attention strong {
@@ -946,7 +969,7 @@
 .jg-int-attention button {
   min-height: 26px;
   padding: 0 10px;
-  border: 1px solid rgba(255, 123, 123, 0.4);
+  border: 1px solid color-mix(in srgb, var(--jg-int-danger-text) 40%, transparent);
   border-radius: 999px;
   background: transparent;
   color: var(--jg-int-text);
@@ -956,11 +979,11 @@
 }
 
 .jg-int-attention button:hover {
-  background: rgba(201, 0, 0, 0.25);
+  background: color-mix(in srgb, var(--jg-int-danger) 25%, transparent);
 }
 
 .jg-int-attention button:focus-visible {
-  outline: 2px solid var(--jg-int-red-text);
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
   outline-offset: 2px;
 }
 
@@ -1007,7 +1030,7 @@
 }
 
 .jg-int-search input:focus-visible {
-  outline: 2px solid var(--jg-int-red-text);
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
   outline-offset: 1px;
 }
 
@@ -1062,17 +1085,17 @@
 
 .jg-int-chipbtn:hover {
   color: var(--jg-int-text);
-  border-color: rgba(255, 255, 255, 0.34);
+  border-color: color-mix(in srgb, var(--text-color) 34%, transparent);
 }
 
 .jg-int-chipbtn.is-active {
-  border-color: var(--jg-int-red);
-  background: var(--jg-int-red);
-  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--jg-int-on-accent);
 }
 
 .jg-int-chipbtn:focus-visible {
-  outline: 2px solid var(--jg-int-red-text);
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
   outline-offset: 2px;
 }
 
@@ -1122,7 +1145,7 @@
 }
 
 .jg-int-menu-list button:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--jg-int-red-text);
+  box-shadow: inset 0 0 0 2px rgba(var(--primary-light-rgb), 0.8);
 }
 
 .jg-int-menu-copy {
@@ -1170,11 +1193,11 @@
 
 .jg-int-health-btn:hover {
   border-color: var(--jg-int-line-strong);
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--text-color) 4%, transparent);
 }
 
 .jg-int-health-btn:focus-visible {
-  outline: 2px solid var(--jg-int-red-text);
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
   outline-offset: 1px;
 }
 
@@ -1201,7 +1224,7 @@
   gap: 6px;
   padding: 10px 14px 12px 64px;
   border-top: 1px solid var(--jg-int-line);
-  background: #191919;
+  background: var(--jg-int-input-bg);
 }
 
 .jg-int-detail-head {
@@ -1252,7 +1275,7 @@
 }
 
 .jg-int-detail li.is-error svg {
-  color: var(--jg-int-red-text);
+  color: var(--jg-int-danger-text);
 }
 
 .jg-int-detail time {
@@ -1278,8 +1301,8 @@
 
 /* Row highlighted after jumping to it */
 .jg-int-row.is-highlight {
-  background: rgba(201, 0, 0, 0.14);
-  box-shadow: inset 3px 0 0 var(--jg-int-red);
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--jg-int-accent);
 }
 
 /* Loading */
@@ -1501,7 +1524,7 @@
   min-height: 36px;
   border: 1px solid var(--jg-int-line-strong);
   border-radius: 8px;
-  background-color: #151515;
+  background-color: var(--jg-int-input-bg);
   color: var(--jg-int-text);
   font-size: 0.86rem;
   box-shadow: none;
@@ -1510,8 +1533,8 @@
 .integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-control:focus,
 .integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-select:focus,
 .integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card input:focus {
-  border-color: var(--jg-int-red-text);
-  box-shadow: 0 0 0 1px var(--jg-int-red-text);
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
+  box-shadow: var(--jg-int-focus);
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-text,
@@ -1537,23 +1560,25 @@
 
 .integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn:hover:not(:disabled),
 .integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.34);
+  border-color: color-mix(in srgb, var(--text-color) 34%, transparent);
   background: rgba(255, 255, 255, 0.06);
   color: var(--jg-int-text);
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn-primary,
 .integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:first-child:not(.is-danger) {
-  border-color: var(--jg-int-red);
-  background: var(--jg-int-red);
-  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--jg-int-on-accent);
+  font-weight: 800;
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn-primary:hover:not(:disabled),
 .integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:first-child:not(.is-danger):hover:not(:disabled) {
-  border-color: var(--jg-int-red-hover);
-  background: var(--jg-int-red-hover);
-  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--jg-int-on-accent);
+  filter: brightness(1.07);
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:disabled,
@@ -1562,7 +1587,7 @@
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button.is-danger {
-  color: var(--jg-int-red-text);
+  color: var(--jg-int-danger-text);
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-secret-field button {
@@ -1670,17 +1695,17 @@
 
 .integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice:hover {
   border-color: var(--jg-int-line-strong);
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--text-color) 4%, transparent);
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice.is-selected {
-  border-color: var(--jg-int-red);
-  background: rgba(201, 0, 0, 0.1);
+  border-color: color-mix(in srgb, var(--primary-light-color) 50%, transparent);
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
   box-shadow: none;
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice:focus-visible {
-  outline: 2px solid var(--jg-int-red-text);
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
   outline-offset: 2px;
 }
 
@@ -1722,7 +1747,7 @@
 }
 
 .integrations-page.integrations-page:not(.is-first-run) .jg-int-link a:hover {
-  border-color: rgba(255, 255, 255, 0.34);
+  border-color: color-mix(in srgb, var(--text-color) 34%, transparent);
   background: rgba(255, 255, 255, 0.06);
 }
 
