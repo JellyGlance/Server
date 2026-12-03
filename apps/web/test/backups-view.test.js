@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { BACKUP_TYPES, EMPTY_SCHEDULE, isNotificationDirty, notificationForm, pickedTargets, scheduleBody, targetNames, toggleScheduleTarget, isScheduleDirty, notificationStatusKey, scheduleForm, scheduleProblems, triggerKey, DEFAULT_RETENTION, ageInDays, canCopyOffbox, contentsOf, countByType, offboxStateOf, splitSafety, destinationProblems, formatFileSize, isDestinationDirty, normalizeDestination, sortNewestFirst, summarizeBackups } from "../src/lib/backups-view.js";
+import { BACKUP_TYPES, EMPTY_SCHEDULE, isNotificationDirty, notificationForm, pickedTargets, scheduleBody, targetNames, toggleScheduleTarget, isScheduleDirty, notificationStatusKey, scheduleForm, scheduleProblems, triggerKey, DEFAULT_RETENTION, ageInDays, canCopyOffbox, contentsOf, countByType, describeCron, offboxStateOf, splitSafety, destinationProblems, formatFileSize, isDestinationDirty, normalizeDestination, sortNewestFirst, summarizeBackups } from "../src/lib/backups-view.js";
 
 describe("backups view helpers", () => {
   test("formats sizes", () => {
@@ -236,5 +236,20 @@ describe("backup locations helpers", () => {
     assert.deepEqual(toggleScheduleTarget(locations, { offbox: false, destinations: null }, "nas"), { offbox: true, destinations: ["nas"] });
     assert.deepEqual(targetNames(locations, { offbox: true, destinations: ["ftp", "nas"] }), ["NAS", "FTP"]);
     assert.deepEqual(targetNames(locations, { offbox: false }), []);
+  });
+});
+
+describe("describeCron", () => {
+  test("reads the common shapes", () => {
+    assert.deepEqual(describeCron("0 */6 * * *"), { kind: "hours", count: 6 });
+    assert.deepEqual(describeCron("*/15 * * * *"), { kind: "minutes", count: 15 });
+    assert.deepEqual(describeCron("30 3 * * *"), { kind: "daily", time: "03:30" });
+    assert.deepEqual(describeCron("5 4 * * 7"), { kind: "weekly", weekday: 0, time: "04:05" });
+  });
+
+  test("leaves anything else to be shown as typed", () => {
+    for (const cron of ["", "0 3 1 * *", "15 */6 * * *", "0 3 * * 1-5", "61 3 * * *", "0 */0 * * *", "a b c d e"]) {
+      assert.equal(describeCron(cron), null, cron);
+    }
   });
 });

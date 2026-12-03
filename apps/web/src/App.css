@@ -639,6 +639,18 @@ select option:hover {
   padding: 12px 14px;
 }
 
+/* While the install banner or a Blobbo tip floats bottom-right, leave room under the page so its
+   last rows and buttons can always be scrolled clear of them. */
+:root:has(.pwa-install-banner, .blobbo-teaser) .app-shell-main {
+  padding-bottom: 180px;
+}
+
+@media (max-width: 900px), (max-width: 1024px) and (hover: none) and (pointer: coarse) {
+  :root:has(.pwa-install-banner, .blobbo-teaser) .app-shell-main {
+    padding-bottom: calc(var(--jg-tabbar-h, 64px) + var(--jg-safe-bottom, 0px) + 180px);
+  }
+}
+
 /* Blobbo publishes --jg-blobbo-strip-w while mounted; sit beside its bottom strip rather than under it. */
 :root:has(.blobbo) .pwa-install-banner {
   right: calc(20px + var(--jg-blobbo-strip-w, 76px) + 12px);

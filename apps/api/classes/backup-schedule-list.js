@@ -136,6 +136,19 @@ function countStored(names = [], origins = {}) {
   return counts;
 }
 
+// Newest backup file each schedule still has, by the time its origin was recorded. Lets a schedule
+// show when it last ran even when no run state was saved (for example after a restore).
+function newestStored(names = [], origins = {}) {
+  const newest = {};
+  for (const name of names) {
+    const origin = origins[name];
+    const id = origin?.scheduleId;
+    if (!id || !origin.at || Number.isNaN(Date.parse(origin.at))) continue;
+    if (!newest[id] || Date.parse(origin.at) > Date.parse(newest[id].at)) newest[id] = { at: origin.at, filename: name };
+  }
+  return newest;
+}
+
 // ---- Per-schedule retention ------------------------------------------------------------------
 
 function hasOwnRetention(schedule) {
@@ -179,6 +192,7 @@ module.exports = {
   STATES_KEY,
   NOTIFY_KEY,
   ORIGINS_KEY,
+  newestStored,
   LEGACY_KEY,
   MAX_SCHEDULES,
   ORIGIN_RECORD_LIMIT,

@@ -5,6 +5,7 @@ import {
   configuredFirst,
   credentialState,
   displayUrl,
+  failingInstanceIds,
   filterApps,
   matchesQuery,
   recentChecks,
@@ -13,6 +14,7 @@ import {
   healthTimeline,
   integrationState,
   isLiveConnected,
+  markFailingChecks,
   summarizeStates,
   urlStatus,
 } from "../src/lib/integrations-view.js";
@@ -35,6 +37,26 @@ describe("integration state", () => {
     assert.equal(integrationState({ values: { url: "https://sonarr.local" } }), "attention");
     assert.equal(integrationState({ values: { url: "   " } }), "unset");
     assert.equal(integrationState({}), "unset");
+  });
+
+  test("a newer failed health check overrides a saved connected state", () => {
+    const history = [
+      { instanceId: "a", ok: true, checkedAt: "2026-12-01T10:00:00Z" },
+      { instanceId: "a", ok: false, checkedAt: "2026-12-02T10:00:00Z" },
+      { instanceId: "b", ok: false, checkedAt: "2026-12-01T10:00:00Z" },
+      { instanceId: "b", ok: true, checkedAt: "2026-12-02T10:00:00Z" },
+    ];
+    const failing = failingInstanceIds(history);
+    assert.deepEqual([...failing], ["a"]);
+    const apps = [
+      { instanceId: "a", connected: true, values: { url: "http://a" } },
+      { instanceId: "b", connected: true, values: { url: "http://b" } },
+    ];
+    const marked = markFailingChecks(apps, failing);
+    assert.equal(integrationState(marked[0]), "attention");
+    assert.equal(integrationState(marked[1]), "connected");
+    assert.equal(apps[0].lastCheckFailed, undefined);
+    assert.equal(markFailingChecks(apps, new Set()), apps);
   });
 
   test("summaries count each state once", () => {

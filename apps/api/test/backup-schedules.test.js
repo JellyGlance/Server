@@ -209,6 +209,15 @@ test("backups remember which schedule made them", () => {
   assert.equal(lists.originView(origins, "b.json.gz", []).kind, "manual");
   assert.equal(lists.originView(origins, "unknown.zip", []), null);
   assert.deepEqual(lists.countStored(["a.zip", "b.json.gz", "x"], origins), { night: 1 });
+  assert.deepEqual(
+    lists.newestStored(["a.zip", "c.zip", "b.json.gz", "x"], {
+      "a.zip": { scheduleId: "night", at: "2026-12-01T03:30:00.000Z" },
+      "c.zip": { scheduleId: "night", at: "2026-12-02T03:30:00.000Z" },
+      "gone.zip": { scheduleId: "night", at: "2026-12-09T03:30:00.000Z" },
+      "b.json.gz": { scheduleId: null, at: "2026-12-03T03:30:00.000Z" },
+    }),
+    { night: { at: "2026-12-02T03:30:00.000Z", filename: "c.zip" } },
+  );
   const many = {};
   for (let i = 0; i < 450; i++) many[`f${i}`] = { at: new Date(2026, 0, 1, 0, i).toISOString() };
   assert.equal(Object.keys(lists.tidyOrigins(many, Object.keys(many))).length, lists.ORIGIN_RECORD_LIMIT);

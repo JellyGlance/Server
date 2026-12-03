@@ -36,7 +36,9 @@ import {
   groupArrApps,
   healthSummary,
   healthTimeline,
+  failingInstanceIds,
   integrationState,
+  markFailingChecks,
   isLiveConnected,
   recentChecks,
   summarizeStates,
@@ -797,11 +799,11 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
     state === "connected"
       ? t("INTEGRATIONS_PAGE.STATUS.CONNECTED")
       : state === "attention"
-        ? app.messageType === "error"
+        ? app.messageType === "error" || app.lastCheckFailed
           ? t("INTEGRATIONS_PAGE.STATUS.ERROR")
           : t("INTEGRATIONS_PAGE.STATUS.NOT_CONNECTED")
         : t("INTEGRATIONS_PAGE.STATUS.UNSET");
-  const pillState = state === "attention" && app.messageType === "error" ? "error" : state;
+  const pillState = state === "attention" && (app.messageType === "error" || app.lastCheckFailed) ? "error" : state;
   const credentialField = usesUserPass || usesPasswordOnly ? t("INTEGRATIONS_PAGE.FIELDS.PASSWORD") : secretLabel;
   const keyState = credentialState(app, { secretOptional });
   const keyMissing = keyState === "missing";
@@ -1322,10 +1324,15 @@ export default function Integrations({
   const [statusFilter, setStatusFilter] = useState("all");
   const [highlightId, setHighlightId] = useState("");
   const connectorCount = useMemo(() => arrApps.length + clients.length + thirdParty.length, [arrApps.length, clients.length, thirdParty.length]);
-  const automationOnlyApps = useMemo(() => arrApps.filter((app) => !isSeerrApp(app)), [arrApps]);
+  // Display copies: an app whose newest health check failed shows as needing attention.
+  const failingIds = useMemo(() => failingInstanceIds(healthHistory), [healthHistory]);
+  const viewArrApps = useMemo(() => markFailingChecks(arrApps, failingIds), [arrApps, failingIds]);
+  const viewClients = useMemo(() => markFailingChecks(clients, failingIds), [clients, failingIds]);
+  const viewThirdParty = useMemo(() => markFailingChecks(thirdParty, failingIds), [thirdParty, failingIds]);
+  const automationOnlyApps = useMemo(() => viewArrApps.filter((app) => !isSeerrApp(app)), [viewArrApps]);
   const sickChillApps = useMemo(() => automationOnlyApps.filter((app) => String(app.name).toLowerCase() === "sickchill"), [automationOnlyApps]);
   const primaryAutomationApps = useMemo(() => automationOnlyApps.filter((app) => String(app.name).toLowerCase() !== "sickchill"), [automationOnlyApps]);
-  const seerrApps = useMemo(() => arrApps.filter(isSeerrApp), [arrApps]);
+  const seerrApps = useMemo(() => viewArrApps.filter(isSeerrApp), [viewArrApps]);
   const firstRunConfiguredIntegrations = useMemo(
     () =>
       [...arrApps, ...clients, ...thirdParty].filter((item) => {
@@ -1871,8 +1878,8 @@ export default function Integrations({
     }
   }
 
-  const overallStates = useMemo(() => summarizeStates([...arrApps, ...clients, ...thirdParty]), [arrApps, clients, thirdParty]);
-  const tabLists = { automation: automationOnlyApps, seerr: seerrApps, downloads: clients, invites: thirdParty };
+  const overallStates = useMemo(() => summarizeStates([...viewArrApps, ...viewClients, ...viewThirdParty]), [viewArrApps, viewClients, viewThirdParty]);
+  const tabLists = { automation: automationOnlyApps, seerr: seerrApps, downloads: viewClients, invites: viewThirdParty };
 
   const healthByInstance = useMemo(() => {
     const map = new Map();
@@ -1914,7 +1921,7 @@ export default function Integrations({
   const attentionItems = useMemo(
     () =>
       Object.entries(tabLists).flatMap(([tab, list]) => list.filter((app) => integrationState(app) === "attention").map((app) => ({ tab, app }))),
-    [automationOnlyApps, seerrApps, clients, thirdParty],
+    [automationOnlyApps, seerrApps, viewClients, viewThirdParty],
   );
 
   function jumpTo(tab, app) {
@@ -2344,9 +2351,9 @@ export default function Integrations({
           />
           {clients.length ? (
             <>
-              {renderFilter(clients)}
+              {renderFilter(viewClients)}
               {(() => {
-                const visible = filterApps(clients, { query, status: statusFilter });
+                const visible = filterApps(viewClients, { query, status: statusFilter });
                 if (!visible.length) return renderNoMatch();
                 return renderList({ apps: visible, listName: "clients", setList: setClients, type: "download", removable: true });
               })()}
@@ -2364,10 +2371,10 @@ export default function Integrations({
             description={t("INTEGRATIONS_PAGE.SECTIONS.INVITES.DESCRIPTION")}
             aside={<div className="jg-int-actionbar">{renderToolbar()}</div>}
           />
-          {renderFilter(thirdParty)}
+          {renderFilter(viewThirdParty)}
           {(() => {
-            const fullGroups = groupThirdPartyApps(thirdParty);
-            const groups = groupThirdPartyApps(filterApps(thirdParty, { query, status: statusFilter }));
+            const fullGroups = groupThirdPartyApps(viewThirdParty);
+            const groups = groupThirdPartyApps(filterApps(viewThirdParty, { query, status: statusFilter }));
             if (!groups.length) return renderNoMatch();
             return groups.map((group) => (
               <section className="jg-int-group" key={group.label} aria-labelledby={`jg-int-group-${group.id}`}>

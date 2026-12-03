@@ -2166,6 +2166,10 @@
       "SUMMARY_DAILY": "Daily {{time}}",
       "SUMMARY_WEEKLY": "Weekly {{day}} {{time}}",
       "SUMMARY_CUSTOM": "Cron {{cron}}",
+      "SUMMARY_EVERY_MINUTES_one": "Every minute",
+      "SUMMARY_EVERY_MINUTES_other": "Every {{count}} minutes",
+      "SUMMARY_EVERY_HOURS_one": "Every hour",
+      "SUMMARY_EVERY_HOURS_other": "Every {{count}} hours",
       "UPCOMING_TITLE": "Coming up",
       "UPCOMING_NONE": "Nothing is scheduled. Switch a schedule on to see its next runs here.",
       "NOTIFY_NAMES": "Messages name the schedule that ran."

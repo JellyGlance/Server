@@ -15,6 +15,7 @@ import {
   EMPTY_SCHEDULE,
   MAX_SCHEDULE_NAME,
   SCHEDULE_FREQUENCIES,
+  describeCron,
   formatFileSize,
   isNotificationDirty,
   isScheduleDirty,
@@ -102,13 +103,22 @@ function BackupSchedule({ locations = [], onManageLocations, retention = null, b
   }, []);
 
   // A schedule's one-line description: "Daily 03:30 · Full · NAS, This server".
+  function whenText(schedule) {
+    if (schedule.frequency === "custom") {
+      const cron = describeCron(schedule.cron);
+      if (cron?.kind === "minutes") return t("BACKUPS_PAGE.SCHEDULES.SUMMARY_EVERY_MINUTES", { count: cron.count });
+      if (cron?.kind === "hours") return t("BACKUPS_PAGE.SCHEDULES.SUMMARY_EVERY_HOURS", { count: cron.count });
+      if (cron?.kind === "daily") return t("BACKUPS_PAGE.SCHEDULES.SUMMARY_DAILY", { time: cron.time });
+      if (cron?.kind === "weekly") return t("BACKUPS_PAGE.SCHEDULES.SUMMARY_WEEKLY", { day: t(`BACKUPS_PAGE.SCHEDULE.DAY_${WEEKDAYS[cron.weekday]}`), time: cron.time });
+      return t("BACKUPS_PAGE.SCHEDULES.SUMMARY_CUSTOM", { cron: schedule.cron });
+    }
+    return schedule.frequency === "weekly"
+      ? t("BACKUPS_PAGE.SCHEDULES.SUMMARY_WEEKLY", { day: t(`BACKUPS_PAGE.SCHEDULE.DAY_${WEEKDAYS[Number(schedule.weekday) || 0]}`), time: schedule.time })
+      : t("BACKUPS_PAGE.SCHEDULES.SUMMARY_DAILY", { time: schedule.time });
+  }
+
   function summary(schedule) {
-    const when =
-      schedule.frequency === "custom"
-        ? t("BACKUPS_PAGE.SCHEDULES.SUMMARY_CUSTOM", { cron: schedule.cron })
-        : schedule.frequency === "weekly"
-          ? t("BACKUPS_PAGE.SCHEDULES.SUMMARY_WEEKLY", { day: t(`BACKUPS_PAGE.SCHEDULE.DAY_${WEEKDAYS[Number(schedule.weekday) || 0]}`), time: schedule.time })
-          : t("BACKUPS_PAGE.SCHEDULES.SUMMARY_DAILY", { time: schedule.time });
+    const when = whenText(schedule);
     const where = [...targetNames(locations, schedule), t("BACKUPS_PAGE.SCHEDULES.THIS_SERVER")].join(", ");
     return `${when} · ${t(`BACKUPS_PAGE.TYPES.${String(schedule.type || "json").toUpperCase()}_TITLE`)} · ${where}`;
   }
@@ -385,7 +395,7 @@ function BackupSchedule({ locations = [], onManageLocations, retention = null, b
             <div className="bk-sched-meta">
               <span className={schedule.enabled && schedule.nextRun ? "" : "bk-muted"}>{schedule.enabled && schedule.nextRun ? t("BACKUPS_PAGE.SCHEDULES.NEXT_RUN", { when: formatWhen(schedule.nextRun) }) : t("BACKUPS_PAGE.SCHEDULES.NO_NEXT")}</span>
               {last ? (
-                <span className={`bk-pill ${last.ok ? "is-ok" : "is-error"}`} title={!last.ok && last.error ? last.error : [t(`BACKUPS_PAGE.TYPES.${String(last.type || "json").toUpperCase()}_TITLE`), last.ok ? formatFileSize(last.sizeBytes) : "", last.ok ? formatDuration(last.durationMs) : ""].filter(Boolean).join(" · ")}>
+                <span className={`bk-pill ${last.ok ? "is-ok" : "is-error"}`} title={!last.ok && last.error ? last.error : [t(`BACKUPS_PAGE.TYPES.${String(last.type || "json").toUpperCase()}_TITLE`), last.ok && last.sizeBytes ? formatFileSize(last.sizeBytes) : "", last.ok && last.durationMs ? formatDuration(last.durationMs) : ""].filter(Boolean).join(" · ")}>
                   {last.ok ? <CheckboxCircleFillIcon size={14} aria-hidden="true" /> : <ErrorWarningFillIcon size={14} aria-hidden="true" />}
                   {last.ok ? t("BACKUPS_PAGE.SCHEDULE.LAST_OK") : t("BACKUPS_PAGE.SCHEDULE.LAST_FAILED")}
                   <em>{formatWhen(last.at)}</em>

@@ -2,7 +2,9 @@
 // grouped and how URLs are checked. Kept out of the page component so they can be unit tested.
 
 // An integration counts as live when it was marked connected, or its last check said so.
+// A newer failed health check (see markFailingChecks) wins over a stale "connected".
 export function isLiveConnected(app) {
+  if (app?.lastCheckFailed) return false;
   if (app?.connected) return true;
   if (app?.messageType === "error") return false;
   const message = String(app?.message || "");
@@ -14,6 +16,24 @@ export function isLiveConnected(app) {
 export function integrationState(app) {
   if (isLiveConnected(app)) return "connected";
   return String(app?.values?.url || "").trim() ? "attention" : "unset";
+}
+
+// Instance ids whose newest health check failed, from the flat Health History list.
+export function failingInstanceIds(history = []) {
+  const latest = new Map();
+  for (const entry of Array.isArray(history) ? history : []) {
+    if (!entry?.instanceId) continue;
+    const seen = latest.get(entry.instanceId);
+    if (!seen || new Date(entry.checkedAt || 0) > new Date(seen.checkedAt || 0)) latest.set(entry.instanceId, entry);
+  }
+  return new Set([...latest].filter(([, entry]) => !entry.ok).map(([id]) => id));
+}
+
+// Copies of the apps whose newest check failed, flagged so every status helper treats them as
+// needing attention. For display only: the flag is never saved.
+export function markFailingChecks(apps = [], failing = new Set()) {
+  if (!failing.size) return apps;
+  return apps.map((app) => (failing.has(app.instanceId) ? { ...app, lastCheckFailed: true } : app));
 }
 
 export function summarizeStates(apps = []) {

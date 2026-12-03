@@ -394,3 +394,27 @@ export function formatPercent(part, total) {
   if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((part / total) * 100)));
 }
+
+// A plain-words reading of the common cron shapes, so a custom schedule is not shown as raw cron.
+// Returns null for anything else; the caller then shows the expression as typed.
+export function describeCron(cron) {
+  const parts = String(cron || "").trim().split(/\s+/);
+  if (parts.length !== 5) return null;
+  const [minute, hour, dom, month, dow] = parts;
+  if (dom !== "*" || month !== "*") return null;
+  const num = (value, max) => (/^\d+$/.test(value) && Number(value) <= max ? Number(value) : null);
+  const step = (value) => {
+    const match = /^\*\/(\d+)$/.exec(value);
+    return match && Number(match[1]) > 0 ? Number(match[1]) : null;
+  };
+  const pad = (value) => String(value).padStart(2, "0");
+  if (dow === "*" && hour === "*" && step(minute)) return { kind: "minutes", count: step(minute) };
+  if (dow === "*" && num(minute, 59) === 0 && step(hour)) return { kind: "hours", count: step(hour) };
+  const h = num(hour, 23);
+  const m = num(minute, 59);
+  if (h === null || m === null) return null;
+  const time = `${pad(h)}:${pad(m)}`;
+  if (dow === "*") return { kind: "daily", time };
+  const day = num(dow, 7);
+  return day === null ? null : { kind: "weekly", weekday: day % 7, time };
+}

@@ -121,13 +121,15 @@ async function countChannels(deps) {
   }
 }
 
-function scheduleView(schedule, all, now, stored) {
+function scheduleView(schedule, all, now, stored, newest = {}) {
   const state = all.states[schedule.id] || {};
   const upcoming = schedule.enabled ? nextRun(cronFor(schedule), now) : null;
+  // No saved run state but files from this schedule exist: the newest one is its last good run.
+  const fromFiles = newest[schedule.id] ? { ok: true, at: newest[schedule.id].at, type: schedule.type, filename: newest[schedule.id].filename } : null;
   return {
     ...schedule,
     nextRun: upcoming ? upcoming.toISOString() : null,
-    lastRun: state.lastRun || null,
+    lastRun: state.lastRun || fromFiles,
     lastSlot: state.lastSlot || null,
     stored: stored[schedule.id] || 0,
   };
@@ -138,8 +140,11 @@ async function overview(deps) {
   const all = await loadAll(d);
   const flags = environmentFlags(d.env);
   const now = d.now();
-  const stored = lists.countStored(d.listBackupNames(), all.settings[lists.ORIGINS_KEY] || {});
-  const views = all.schedules.map((schedule) => scheduleView(schedule, all, now, stored));
+  const names = d.listBackupNames();
+  const origins = all.settings[lists.ORIGINS_KEY] || {};
+  const stored = lists.countStored(names, origins);
+  const newest = lists.newestStored(names, origins);
+  const views = all.schedules.map((schedule) => scheduleView(schedule, all, now, stored, newest));
   const upcoming = lists.upcomingRuns(all.schedules, now);
   const first = views[0] || { ...lists.normalizeEntry({}, { now, idFactory: () => "new" }).schedule, nextRun: null, lastRun: null, lastSlot: null, stored: 0 };
   return {
