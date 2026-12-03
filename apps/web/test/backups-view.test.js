@@ -76,10 +76,11 @@ describe("full backup helpers", () => {
 
   test("three backup types and counts per type", () => {
     assert.deepEqual(BACKUP_TYPES, ["json", "database", "full"]);
-    assert.deepEqual(Object.keys(DEFAULT_RETENTION), BACKUP_TYPES);
-    const files = [{ type: "json" }, { type: "json" }, { type: "database" }, { type: "full" }, { type: "database", safety: true }];
-    assert.deepEqual(countByType(files), { json: 2, database: 1, full: 1, safety: 1 });
-    assert.deepEqual(countByType([]), { json: 0, database: 0, full: 0, safety: 0 });
+    // Settings files are a file type with their own retention, but not a schedule type.
+    assert.deepEqual(Object.keys(DEFAULT_RETENTION), [...BACKUP_TYPES, "settings"]);
+    const files = [{ type: "json" }, { type: "json" }, { type: "database" }, { type: "full" }, { type: "settings" }, { type: "database", safety: true }];
+    assert.deepEqual(countByType(files), { json: 2, database: 1, full: 1, settings: 1, safety: 1 });
+    assert.deepEqual(countByType([]), { json: 0, database: 0, full: 0, settings: 0, safety: 0 });
   });
 
   test("safety copies are split from the real backups", () => {

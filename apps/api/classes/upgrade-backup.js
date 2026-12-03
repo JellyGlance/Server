@@ -112,4 +112,18 @@ function lastUpgrade(overrides = {}) {
   return readState(deps.configDir)?.lastUpgrade || null;
 }
 
-module.exports = { beforeMigrations, afterMigrations, lastUpgrade, STATE_FILE };
+// After the pre-upgrade copy has been restored: the database is the previous version's again, so the
+// record goes back to that version. Starting the new version later is then a fresh upgrade (with a
+// fresh safety copy); starting the previous version is a normal start.
+function markRolledBack(overrides = {}) {
+  const deps = { ...defaultDeps(), ...overrides };
+  const state = readState(deps.configDir) || {};
+  const upgrade = state.lastUpgrade || {};
+  writeState(deps.configDir, {
+    version: upgrade.from || "before-upgrade",
+    startedAt: state.startedAt || null,
+    lastUpgrade: { ...upgrade, rolledBackAt: deps.now().toISOString() },
+  });
+}
+
+module.exports = { beforeMigrations, afterMigrations, lastUpgrade, markRolledBack, STATE_FILE };

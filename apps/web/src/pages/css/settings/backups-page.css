@@ -2418,3 +2418,59 @@
 .bk-retention-preview li span {
   overflow-wrap: anywhere;
 }
+
+/* "Save a settings file" form under the page header. */
+.bk-settings-create {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.bk-settings-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 10px;
+}
+
+.bk-settings-create .is-error,
+.bk-confirm .is-error {
+  color: var(--bk-danger);
+  font-size: 0.82rem;
+}
+
+/* Rolling back the last upgrade (under the upgrade notice). */
+.bk-rollback {
+  margin: 0;
+}
+
+.bk-rollback.is-done strong {
+  color: var(--bk-warn);
+}
+
+.bk-env .bk-btn.is-small {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+/* "Restore test passed on …" under the summary. */
+.bk-verify {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--bk-muted);
+  font-size: 0.82rem;
+}
+
+.bk-verify.is-ok svg {
+  color: var(--bk-ok);
+}
+
+.bk-verify.is-error {
+  color: var(--bk-danger);
+}
+
+.bk-verify .bk-btn.is-small {
+  margin-left: 6px;
+  vertical-align: middle;
+}

@@ -75,12 +75,18 @@ test("classifies the three backup types and safety copies", () => {
 });
 
 test("retention values are clamped and defaulted", () => {
-  assert.deepEqual(normalizeRetention(undefined), { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } });
+  assert.deepEqual(normalizeRetention(undefined), { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 }, settings: { keepLast: 5, keepDays: 0 } });
   assert.deepEqual(normalizeRetention({ json: { keepLast: "2", keepDays: -4 }, full: { keepLast: 9999, keepDays: 30 } }), {
     json: { keepLast: 2, keepDays: 0 },
     database: { keepLast: 3, keepDays: 0 },
     full: { keepLast: 365, keepDays: 30 },
+    settings: { keepLast: 5, keepDays: 0 },
   });
+});
+
+test("settings files (.jgsettings) are their own type", () => {
+  assert.equal(classifyBackupFile("backup_settings_2026-12-03 12-00-00.jgsettings"), "settings");
+  assert.equal(classifyBackupFile("notes.txt"), null);
 });
 
 test("keeps the newest N of each type separately", () => {

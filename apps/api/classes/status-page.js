@@ -229,22 +229,74 @@ async function alertTransitions(targets, names) {
   const { sendUpdate } = require("../ws");
   const WebhookManager = require("./webhook-manager");
   const webhooks = new WebhookManager();
-  for (const change of changes) {
-    const name = names[change.target] || "An app";
-    const message = change.kind === "down" ? `${name} is unreachable.` : `${name} is back.`;
+  // One alert per direction per check: when the network or the Docker host blips, four apps going
+  // down together is one message, not four.
+  for (const kind of ["down", "up"]) {
+    const affected = changes.filter((change) => change.kind === kind).map((change) => names[change.target] || "An app");
+    if (!affected.length) continue;
+    const message = outageMessage(kind, affected);
     console.log(`[STATUS] ${message}`);
     // category "apps": the App outages switch in Settings > Notifications.
-    sendUpdate("GeneralAlert", { type: change.kind === "down" ? "Error" : "Success", message, category: "apps" });
+    sendUpdate("GeneralAlert", { type: kind === "down" ? "Error" : "Success", message, category: "apps" });
     // Sent as the existing integration health event, so webhooks already set up for it receive these.
     await webhooks
       .triggerEventWebhooks("integration_health_warning", {
-        integrationEvent: change.kind === "down" ? "App unreachable" : "App back",
-        source: name,
-        status: change.kind,
+        integrationEvent: kind === "down" ? "App unreachable" : "App back",
+        source: affected.length === 1 ? affected[0] : `${affected.length} apps`,
+        apps: affected,
+        status: kind,
         message,
       })
       .catch(() => {});
   }
+}
+
+// Per app over the last `days`: share of checks that were up, outages (two or more failed checks in a
+// row, as for the alerts), the longest one and how many were in the last 7 days. Keyed by instanceId.
+async function outageHistory(days = 30) {
+  await ensureTable();
+  const span = Math.min(Math.max(Number(days) || 30, 1), KEEP_DAYS);
+  const { rows } = await db.query(
+    `WITH checks AS (
+       SELECT target, online, checked_at,
+              ROW_NUMBER() OVER (PARTITION BY target ORDER BY checked_at)
+                - ROW_NUMBER() OVER (PARTITION BY target, online ORDER BY checked_at) AS run
+         FROM jg_status_checks
+        WHERE target LIKE 'svc:%' AND checked_at >= NOW() - $1::int * INTERVAL '1 day'
+     ),
+     runs AS (
+       SELECT target, online, COUNT(*) AS checks, MIN(checked_at) AS started, MAX(checked_at) AS ended
+         FROM checks GROUP BY target, online, run
+     )
+     SELECT target,
+            SUM(checks)::int AS total,
+            SUM(CASE WHEN online THEN checks ELSE 0 END)::int AS up,
+            COUNT(*) FILTER (WHERE NOT online AND checks >= 2)::int AS outages,
+            COUNT(*) FILTER (WHERE NOT online AND checks >= 2 AND ended >= NOW() - INTERVAL '7 days')::int AS outages7d,
+            COALESCE(MAX(EXTRACT(EPOCH FROM (ended - started)) + $2::int) FILTER (WHERE NOT online AND checks >= 2), 0)::int AS longest_seconds,
+            MAX(ended) FILTER (WHERE NOT online AND checks >= 2) AS last_outage
+       FROM runs GROUP BY target`,
+    [span, CHECK_INTERVAL_MS / 1000]
+  );
+  return Object.fromEntries(
+    rows.map((row) => [
+      row.target.slice(4),
+      {
+        days: span,
+        uptime: row.total ? Math.round((row.up / row.total) * 1000) / 10 : null,
+        outages: row.outages,
+        outages7d: row.outages7d,
+        longestSeconds: row.longest_seconds,
+        lastOutage: row.last_outage ? new Date(row.last_outage).toISOString() : null,
+      },
+    ])
+  );
+}
+
+function outageMessage(kind, affected) {
+  if (affected.length === 1) return kind === "down" ? `${affected[0]} is unreachable.` : `${affected[0]} is back.`;
+  const list = `${affected.slice(0, -1).join(", ")} and ${affected[affected.length - 1]}`;
+  return kind === "down" ? `${affected.length} apps are unreachable: ${list}.` : `${affected.length} apps are back: ${list}.`;
 }
 
 let timer = null;
@@ -398,6 +450,8 @@ async function buildStatusPayload(config) {
 
 module.exports = {
   statusTransitions,
+  outageHistory,
+  outageMessage,
   stopStatusChecks,
   BLOCK_TYPES,
   METRIC_ITEMS,

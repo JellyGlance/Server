@@ -33,7 +33,7 @@ const { requireAdminSettings, isAdminSettingsPath } = require("./classes/route-g
 const { router: syncRouter } = require("./routes/sync");
 const statsRouter = require("./routes/stats");
 const backupRouter = require("./routes/backup");
-const { firstRunRestoreHandler, getFirstRunRestoreStatusHandler } = require("./routes/backup");
+const { firstRunRestoreHandler, getFirstRunRestoreStatusHandler, firstRunSettingsHandler } = require("./routes/backup");
 const tautulliRouter = require("./routes/tautulli");
 const externalImportsRouter = require("./routes/external-imports");
 const serverTasksRouter = require("./routes/server-tasks");
@@ -400,6 +400,7 @@ app.use("/api/server-management/action", taskRateLimit);
 app.use("/sync", taskRateLimit);
 app.use("/backup/beginBackup", taskRateLimit);
 app.post("/backup/first-run/restore", taskRateLimit, firstRunRestoreHandler);
+app.post("/backup/first-run/settings", taskRateLimit, firstRunSettingsHandler);
 app.get("/backup/first-run/restore/status", getFirstRunRestoreStatusHandler);
 app.get("/webhook-cards/:id.jpg", fileRateLimit, (req, res) => {
   const card = getWebhookCard(req.params.id);

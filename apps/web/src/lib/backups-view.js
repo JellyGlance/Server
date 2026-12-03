@@ -71,16 +71,19 @@ export function destinationProblems(dest = {}) {
 }
 
 export const BACKUP_TYPES = ["json", "database", "full"];
+// Every kind of file in the backup folder. Settings files (.jgsettings) are made on their own with a
+// passphrase, or alongside a Full backup, so schedules still choose from BACKUP_TYPES.
+export const FILE_TYPES = [...BACKUP_TYPES, "settings"];
 
 export function countByType(files = []) {
   return files.reduce(
     (counts, file) => {
       if (file?.safety) counts.safety += 1;
-      else if (BACKUP_TYPES.includes(file?.type)) counts[file.type] += 1;
+      else if (FILE_TYPES.includes(file?.type)) counts[file.type] += 1;
       else counts.json += 1;
       return counts;
     },
-    { json: 0, database: 0, full: 0, safety: 0 }
+    { json: 0, database: 0, full: 0, settings: 0, safety: 0 }
   );
 }
 
@@ -100,6 +103,7 @@ export function contentsOf(file) {
   if (count === null) return { kind: "unknown", count: null };
   if (file.type === "full") return { kind: "full", count };
   if (file.type === "database") return { kind: "tables", count };
+  if (file.type === "settings") return { kind: "settings", count };
   return { kind: "datasets", count };
 }
 
@@ -139,7 +143,7 @@ export function isRetentionDirty(current, saved) {
   return JSON.stringify(current) !== JSON.stringify(saved);
 }
 
-export const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
+export const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 }, settings: { keepLast: 5, keepDays: 0 } };
 
 // ---- Schedule form ------------------------------------------------------------------------------
 

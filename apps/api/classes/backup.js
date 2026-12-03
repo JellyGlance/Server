@@ -36,8 +36,8 @@ function checkFolderWritePermission(folderPath) {
     return false;
   }
 }
-const BACKUP_TYPES = ["json", "database", "full"];
-const TYPE_LABELS = { json: "JSON", database: "Database", full: "Full" };
+const BACKUP_TYPES = ["json", "database", "full", "settings"];
+const TYPE_LABELS = { json: "JSON", database: "Database", full: "Full", settings: "Settings" };
 
 function normalizeBackupType(type) {
   const value = String(type || "json").toLowerCase();
@@ -207,6 +207,28 @@ async function createFullBackupFile({ backuppath, refLog }) {
   };
 }
 
+// A passphrase-protected settings file. The passphrase comes from the request (manual backups) or
+// JG_SETTINGS_PASSPHRASE (schedules and Full backups); it is never stored by JellyGlance.
+async function createSettingsBackup({ backuppath, passphrase, refLog }) {
+  if (!passphrase) throw new Error("A settings backup needs a passphrase (or JG_SETTINGS_PASSPHRASE on the server).");
+  const startedAt = Date.now();
+  const settingsBundle = require("./settings-bundle");
+  const { timestampName } = require("./full-backup");
+  const client = await require("../db").pool.connect();
+  let file;
+  try {
+    file = await settingsBundle.exportFromDatabase(client, passphrase, { appVersion: require("../package.json").version });
+  } finally {
+    client.release();
+  }
+  const name = timestampName("backup_settings", new Date(), settingsBundle.EXTENSION);
+  const target = path.join(backuppath, name);
+  fs.writeFileSync(`${target}.partial`, JSON.stringify(file, null, 2), { mode: 0o600 });
+  fs.renameSync(`${target}.partial`, target);
+  refLog.logData.push({ color: "yellow", Message: `Settings: ${file.summary.settings.length} sections, ${Object.keys(file.summary.tables).length} tables, ${file.summary.secrets} saved keys` });
+  return { type: "settings", name, path: target, size: fs.statSync(target).size, durationMs: Date.now() - startedAt };
+}
+
 // Backup function. options.type is "json" (default), "database" or "full". Resolves to a summary the caller can report.
 async function backup(refLog, options = {}) {
   const type = normalizeBackupType(options.type);
@@ -254,7 +276,10 @@ async function backup(refLog, options = {}) {
     };
   }
 
-  const wanted = [type];
+  // A Full backup also writes a settings file when the server has a settings passphrase, so moving
+  // to a new server never depends on JWT_SECRET.
+  const envPassphrase = process.env.JG_SETTINGS_PASSPHRASE || "";
+  const wanted = type === "full" && envPassphrase ? ["full", "settings"] : [type];
   const errors = [];
   const made = {};
   for (const kind of wanted) {
@@ -264,7 +289,9 @@ async function backup(refLog, options = {}) {
           ? await createJsonBackup({ config, backuppath, refLog })
           : kind === "database"
             ? await createDatabaseBackup({ backuppath, refLog })
-            : await createFullBackupFile({ backuppath, refLog });
+            : kind === "settings"
+              ? await createSettingsBackup({ backuppath, passphrase: options.passphrase || envPassphrase, refLog })
+              : await createFullBackupFile({ backuppath, refLog });
       refLog.logData.push({
         color: "lawngreen",
         Message: `${TYPE_LABELS[kind]} backup complete (${created.name})`,
@@ -327,3 +354,4 @@ module.exports = backup;
 module.exports.normalizeBackupType = normalizeBackupType;
 module.exports.pruneBackups = pruneBackups;
 module.exports.previewPrune = previewPrune;
+module.exports.createSettingsBackup = createSettingsBackup;

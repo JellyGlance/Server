@@ -12,3 +12,10 @@ test("an app is reported down after two failed checks, and back on the next good
   assert.deepEqual(statusTransitions({ a: [true, false, true] }), [], "a blip that never alerted does not send 'back'");
   assert.deepEqual(statusTransitions({ a: [false, false] }), [], "down since the first checks: no history of being up");
 });
+
+test("apps that change together are one message", () => {
+  const { outageMessage } = require("../classes/status-page");
+  assert.equal(outageMessage("down", ["Sonarr"]), "Sonarr is unreachable.");
+  assert.equal(outageMessage("down", ["Sonarr", "Radarr", "Tdarr"]), "3 apps are unreachable: Sonarr, Radarr and Tdarr.");
+  assert.equal(outageMessage("up", ["Sonarr", "Radarr"]), "2 apps are back: Sonarr and Radarr.");
+});

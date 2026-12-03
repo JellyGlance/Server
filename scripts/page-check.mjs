@@ -12,6 +12,8 @@
 //   --strict      also fail on API errors (by default they are listed as warnings, since an app
 //                 that is down in the test environment is not a page bug)
 //   --only=/a,/b  check just these paths
+//   VIEWPORTS     desktop,phone (default both): phone is 390x844 and also checks for sideways
+//                 scrolling and controls pushed off the screen
 //   PAGE_DELAY_MS pause between pages (default 1500), so the API rate limit is not what gets tested
 //
 // Needs playwright-core (not a project dependency): npm i --no-save playwright-core
@@ -138,6 +140,21 @@ function inspectPage() {
       if (text != null && contrast(text, background) < 3) problems.push({ kind: "dropdown", detail: `menu item "${describe(entry)}" contrast ${contrast(text, background).toFixed(1)}:1` });
     }
   }
+  // Phone width: nothing should make the page scroll sideways or push a control off the screen.
+  if (window.innerWidth < 600) {
+    const overflow = document.scrollingElement.scrollWidth - window.innerWidth;
+    if (overflow > 1) problems.push({ kind: "phone", detail: `page scrolls sideways by ${overflow}px` });
+    // Content cut off at the right edge (overflow clipped, so the page itself does not scroll).
+    const mainBox = document.querySelector(".app-shell-main");
+    const widest = mainBox ? [...mainBox.querySelectorAll(":scope > * > *, :scope > * > * > *")].filter(visible).filter((element) => !element.closest("[class*='scroll'], .page-tabs, nav, [role='tablist']")) : [];
+    const cut = widest.find((element) => element.getBoundingClientRect().right > window.innerWidth + 1);
+    if (cut) problems.push({ kind: "phone", detail: `"${describe(cut)}" is cut off at the right edge (${Math.round(cut.getBoundingClientRect().right - window.innerWidth)}px)` });
+    const offscreen = [...document.querySelectorAll("button, a[href], input, select")]
+      .filter(visible)
+      .filter((element) => !element.closest("[class*='scroll'], .page-tabs, nav, [role='tablist'], .table-responsive"))
+      .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1);
+    for (const element of offscreen.slice(0, 3)) problems.push({ kind: "phone", detail: `"${describe(element)}" is off the right edge` });
+  }
   return problems;
 }
 /* eslint-enable no-undef */
@@ -179,8 +196,14 @@ try {
 } catch {
   browser = await chromium.launch({ ...launchOptions, executablePath: "/usr/bin/google-chrome" });
 }
-const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
-await context.addInitScript((value) => {
+const VIEWPORTS = { desktop: { width: 1600, height: 900 }, phone: { width: 390, height: 844, isMobile: true, hasTouch: true } };
+const viewports = (process.env.VIEWPORTS || "desktop,phone").split(",").map((name) => name.trim()).filter((name) => VIEWPORTS[name]);
+const contexts = [];
+for (const name of viewports) {
+  const { width, height, ...device } = VIEWPORTS[name];
+  contexts.push({ name, context: await browser.newContext({ viewport: { width, height }, ...device }) });
+}
+for (const { context } of contexts) await context.addInitScript((value) => {
   localStorage.setItem("token", value);
   localStorage.setItem("i18nextLng", "en-GB");
   // Keep the first-run popups out of the screenshots.
@@ -189,7 +212,7 @@ await context.addInitScript((value) => {
 }, token);
 
 const report = [];
-for (const pagePath of paths) {
+for (const { name: viewport, context } of contexts) for (const pagePath of paths) {
   const page = await context.newPage();
   const errors = [];
   const api = [];
@@ -214,19 +237,19 @@ for (const pagePath of paths) {
   for (const text of errors) problems.push({ kind: "console", detail: text });
   for (const text of [...new Set(api)]) problems.push({ kind: "api", detail: text, warning: !strict });
   const finalPath = new URL(page.url()).pathname;
-  await page.screenshot({ path: path.join(outDir, `${slugOf(pagePath)}.png`), fullPage: false }).catch(() => {});
+  await page.screenshot({ path: path.join(outDir, `${slugOf(pagePath)}-${viewport}.png`), fullPage: false }).catch(() => {});
   await page.close();
   await new Promise((resolve) => setTimeout(resolve, Number(process.env.PAGE_DELAY_MS || 1500)));
 
   const failures = problems.filter((problem) => !problem.warning);
-  report.push({ path: pagePath, finalPath, problems });
+  report.push({ path: pagePath, viewport, finalPath, problems });
   const mark = failures.length ? "FAIL" : problems.length ? "warn" : "ok  ";
-  console.log(`${mark} ${pagePath}${finalPath !== pagePath ? ` -> ${finalPath}` : ""}`);
+  console.log(`${mark} [${viewport}] ${pagePath}${finalPath !== pagePath ? ` -> ${finalPath}` : ""}`);
   for (const problem of problems) console.log(`       ${problem.warning ? "(warning) " : ""}${problem.kind}: ${problem.detail}`);
 }
 await browser.close();
 
 fs.writeFileSync(path.join(outDir, "report.json"), JSON.stringify(report, null, 2));
 const failed = report.filter((entry) => entry.problems.some((problem) => !problem.warning));
-console.log(`\n${report.length} pages, ${failed.length} with problems. Screenshots and report.json in ${outDir}`);
+console.log(`\n${report.length} page views (${viewports.join(", ")}), ${failed.length} with problems. Screenshots and report.json in ${outDir}`);
 process.exit(failed.length ? 1 : 0);

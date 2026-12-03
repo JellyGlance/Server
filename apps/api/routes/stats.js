@@ -1484,6 +1484,33 @@ router.post("/getPlaybackMethodStats", async (req, res) => {
   }
 });
 
+// Plays per period for the summary sparklines: the last `periods` windows of `days` days, newest first
+// (index 0). Period 0 is the same window as getPlaybackMethodStats with the same days.
+router.post("/getPlaysPerPeriod", async (req, res) => {
+  try {
+    const days = Math.min(Math.max(Math.floor(Number(req.body?.days) || 30), 1), 366);
+    const periods = Math.min(Math.max(Math.floor(Number(req.body?.periods) || 12), 2), 24);
+    const { rows } = await db.query(
+      `SELECT FLOOR(EXTRACT(EPOCH FROM ((CURRENT_DATE + INTERVAL '1 day') - a."ActivityDateInserted")) / ($1::int * 86400))::int AS period,
+              COUNT(*)::int AS plays,
+              COUNT(*) FILTER (WHERE a."PlayMethod" = 'DirectPlay')::int AS direct
+         FROM jf_playback_activity a
+        WHERE a."ActivityDateInserted" >= (CURRENT_DATE + INTERVAL '1 day') - MAKE_INTERVAL(days => $1::int * $2::int)
+          AND a."ActivityDateInserted" <= NOW()
+        GROUP BY 1 ORDER BY 1`,
+      [days, periods]
+    );
+    const byPeriod = new Map(rows.map((row) => [row.period, row]));
+    res.send({
+      days,
+      periods: Array.from({ length: periods }, (_, index) => ({ plays: byPeriod.get(index)?.plays || 0, direct: byPeriod.get(index)?.direct || 0 })),
+    });
+  } catch (error) {
+    console.log(error);
+    sendSafeError(res, error);
+  }
+});
+
 router.post("/getLibraryLastPlayed", async (req, res) => {
   try {
     const { libraryid } = req.body;

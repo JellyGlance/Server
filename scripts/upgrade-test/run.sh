@@ -189,4 +189,13 @@ wait_for_app
 COPIES="$(docker exec "${APP}" sh -c "ls \"${BACKUP_DIR_IN_APP}\"" | grep -c '^pre-upgrade_' || true)"
 [ "${COPIES}" = "1" ] || fail "expected one pre-upgrade copy after a restart, found ${COPIES}"
 
-log "upgrade ${OLD_VERSION} -> ${NEW_VERSION}: all checks passed"
+log "check: rolling back puts the database back for the old release"
+curl -fsS -X POST "${APP_URL}/backup/rollback" -H "authorization: Bearer ${TOKEN}" -H 'content-type: application/json' \
+  -d '{"confirm":"ROLLBACK"}' >"${WORK}/rollback.json" || fail "POST /backup/rollback"
+docker stop "${APP}" >/dev/null
+start_app "${OLD_IMAGE}"
+ROLLED_VERSION="$(node -p "require('${WORK}/configured.json').version")"
+[ "${ROLLED_VERSION}" = "${OLD_VERSION}" ] || fail "after the rollback the old image reports ${ROLLED_VERSION}"
+login >/dev/null || fail "admin login on the old release after the rollback"
+
+log "upgrade ${OLD_VERSION} -> ${NEW_VERSION}: all checks passed (and back to ${OLD_VERSION})"

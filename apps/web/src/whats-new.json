@@ -8,7 +8,17 @@
     {
       "icon": "shield",
       "title": "A Safety Copy Before Every Upgrade",
-      "body": "When JellyGlance starts on a new version it saves a database copy before changing anything. It appears under Safety copies on the Backups page and can be restored like any other backup, so going back to the previous version is one restore away. Set JG_UPGRADE_BACKUP=0 to turn it off."
+      "body": "When JellyGlance starts on a new version it saves a database copy before changing anything. The Backups page then offers Roll back: it puts that copy back so you can start the previous version again. Set JG_UPGRADE_BACKUP=0 to turn the copy off."
+    },
+    {
+      "icon": "upload",
+      "title": "Move Your Settings Between Servers",
+      "body": "Save your configuration and saved keys as one passphrase-protected settings file from Backups, or have every Full backup include one with JG_SETTINGS_PASSPHRASE. Restore it from Backups or straight from first-run setup on a new server; keys work there even with a different JWT_SECRET."
+    },
+    {
+      "icon": "shield",
+      "title": "Backups That Are Tested",
+      "body": "Once a week JellyGlance restores the newest Database or Full backup into a throwaway database to make sure it really works, and shows the result on the Backups and Health pages. Test restore now runs one straight away."
     },
     {
       "icon": "magic",
@@ -18,7 +28,7 @@
     {
       "icon": "chat",
       "title": "Know When An App Goes Down",
-      "body": "If Sonarr, qBittorrent or any other app stops answering for two checks in a row you get one alert, and another when it is back. Alerts appear in JellyGlance (App outages in Settings > Notifications) and go to webhooks set up for integration health."
+      "body": "If Sonarr, qBittorrent or any other app stops answering for two checks in a row you get one alert, and another when it is back; several apps going down together is one message. Alerts appear in JellyGlance (App outages in Settings > Notifications) and go to webhooks set up for integration health. Each app's health details now show its uptime and outages over the last 30 days."
     },
     {
       "icon": "shield",
@@ -28,7 +38,7 @@
     {
       "icon": "speed",
       "title": "Statistics Compare Periods",
-      "body": "Total plays, direct play and transcode now show the change against the previous period of the same length. Total plays counts every play in the window, which it previously undercounted."
+      "body": "Total plays, direct play and transcode now show the change against the previous period of the same length, with a trend line of the last 12 periods. Total plays counts every play in the window, which it previously undercounted."
     },
     {
       "icon": "movie",

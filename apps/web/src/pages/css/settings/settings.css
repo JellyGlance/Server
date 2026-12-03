@@ -4505,6 +4505,9 @@
 
 .server-management {
   display: grid;
+  /* One column no wider than the page: an auto column grows to its widest content and pushed the
+     whole page past the right edge on phones. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   color: #f8fafc;
 }

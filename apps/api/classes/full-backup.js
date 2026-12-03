@@ -628,6 +628,10 @@ async function restoreBackup(filePath, { dir, overrides = {}, runMigrations = tr
 }
 
 module.exports = {
+  connectionParams,
+  restoreInTransaction,
+  tempDirFor,
+  isZip,
   FullBackupError,
   parseDumpHeader,
   countDumpTables,

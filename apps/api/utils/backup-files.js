@@ -8,12 +8,14 @@ const tableCountCache = new Map();
 
 // json: portable JSON (.json, or .json.gz as written now). database: a plain pg_dump (.dump).
 // full: a zip holding the dump, config.json and a manifest.
-const BACKUP_TYPES = ["json", "database", "full"];
+// settings: a passphrase-protected settings file (.jgsettings, see classes/settings-bundle).
+const BACKUP_TYPES = ["json", "database", "full", "settings"];
 
 function classifyBackupFile(name) {
   if (/\.json(\.gz)?$/i.test(name)) return "json";
   if (/\.dump$/i.test(name)) return "database";
   if (/\.zip$/i.test(name)) return "full";
+  if (/\.jgsettings$/i.test(name)) return "settings";
   return null;
 }
 
@@ -28,7 +30,7 @@ function safetyKind(name) {
   return match ? match[1].toLowerCase() : null;
 }
 
-const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 } };
+const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database: { keepLast: 3, keepDays: 0 }, full: { keepLast: 3, keepDays: 0 }, settings: { keepLast: 5, keepDays: 0 } };
 const SAFETY_COPIES_KEPT = 2;
 
 function cleanLimit(value, fallback, max) {
@@ -77,6 +79,15 @@ function selectFilesToPrune(files, retention, now = Date.now(), exempt = new Set
       .forEach((file) => doomed.push(file));
   }
   return doomed;
+}
+
+function readSettingsSummary(filePath) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    return parsed?.format === "jellyglance-settings" ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 function getBirthtimeFallback(fileStats, fileName) {
@@ -192,7 +203,14 @@ function listBackupFiles(directoryPath, { offbox = {}, inspect = null } = {}) {
       let appVersion = null;
       let damaged = false;
       if (type === "json") counts = countJsonBackup(filePath, stats.size, stats.mtimeMs);
-      else if (typeof inspect === "function") {
+      else if (type === "settings") {
+        // The summary is readable without the passphrase.
+        const info = readSettingsSummary(filePath);
+        if (info) {
+          counts = { tables: info.summary?.settings?.length ?? null, rows: null };
+          appVersion = info.appVersion || null;
+        } else damaged = true;
+      } else if (typeof inspect === "function") {
         const info = inspect(filePath);
         if (info?.ok) {
           counts = { tables: info.tables ?? null, rows: null };
@@ -211,8 +229,8 @@ function listBackupFiles(directoryPath, { offbox = {}, inspect = null } = {}) {
         safety: type === "database" && isSafetyCopy(name),
         safetyKind: type === "database" ? safetyKind(name) : null,
         // What "tables" counts differs by type: JSON counts the selected datasets, database and full count PostgreSQL tables.
-        tablesKind: type === "json" ? "datasets" : "tables",
-        includesConfig: type === "full",
+        tablesKind: type === "json" ? "datasets" : type === "settings" ? "settings" : "tables",
+        includesConfig: type === "full" || type === "settings",
         appVersion,
         damaged,
         pg,

@@ -12,6 +12,7 @@ import ErrorWarningFillIcon from "remixicon-react/ErrorWarningFillIcon";
 import FileCopyLineIcon from "remixicon-react/FileCopyLineIcon";
 import FileTextLineIcon from "remixicon-react/FileTextLineIcon";
 import FileZipLineIcon from "remixicon-react/FileZipLineIcon";
+import Settings3LineIcon from "remixicon-react/Settings3LineIcon";
 import InformationLineIcon from "remixicon-react/InformationLineIcon";
 import More2LineIcon from "remixicon-react/More2LineIcon";
 import RefreshLineIcon from "remixicon-react/RefreshLineIcon";
@@ -20,6 +21,7 @@ import axios from "../../../lib/axios_instance";
 import { formatDate as formatLocaleDate } from "../../../lib/format-date";
 import {
   BACKUP_TYPES,
+  FILE_TYPES,
   DEFAULT_RETENTION,
   ageInDays,
   canConfirmFullRestore,
@@ -99,6 +101,79 @@ function BackupPage() {
   const remoteLocations = useMemo(() => locData?.locations || [], [locData]);
   const enabledLocations = remoteLocations.filter((location) => location.enabled !== false);
 
+  // The last restore test of the newest Database or Full backup (GET/POST /backup/verify).
+  const [verification, setVerification] = useState(null);
+  const [verifying, setVerifying] = useState(false);
+
+  async function verifyNow() {
+    setVerifying(true);
+    try {
+      const response = await axios.post("/backup/verify", {}, { headers: getHeaders(), timeout: 0 });
+      setVerification(response.data?.last || null);
+    } catch (error) {
+      setMessage({ type: "danger", text: errorText(error, "") });
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  // Rolling back the last upgrade: null, or { typed, busy, error, done }.
+  const [rollback, setRollback] = useState(null);
+
+  async function rollBackUpgrade() {
+    setRollback({ ...rollback, busy: true, error: "" });
+    try {
+      await axios.post("/backup/rollback", { confirm: "ROLLBACK" }, { headers: getHeaders(), timeout: 0 });
+      setRollback({ typed: "", busy: false, error: "", done: true });
+    } catch (error) {
+      setRollback({ ...rollback, busy: false, error: errorText(error, "") });
+    }
+  }
+
+  // Settings files: the "save" form under the header, and the restore steps on a .jgsettings row.
+  const [settingsCreate, setSettingsCreate] = useState(null); // { pass, again, busy, error }
+  const [settingsRestore, setSettingsRestore] = useState(null); // { pass, busy, error, check, includeJellyfin }
+
+  async function saveSettingsFile(event) {
+    event.preventDefault();
+    const form = settingsCreate || {};
+    if (String(form.pass || "").length < 8) return setSettingsCreate({ ...form, error: t("BACKUPS_PAGE.SETTINGS_FILE.TOO_SHORT") });
+    if (form.pass !== form.again) return setSettingsCreate({ ...form, error: t("BACKUPS_PAGE.SETTINGS_FILE.MISMATCH") });
+    setSettingsCreate({ ...form, busy: true, error: "" });
+    try {
+      const response = await axios.post("/backup/settings/create", { passphrase: form.pass }, { headers: getHeaders() });
+      setSettingsCreate(null);
+      setMessage({ type: "success", text: t("BACKUPS_PAGE.SETTINGS_FILE.CREATED", { name: response.data?.name }) });
+      fetchData();
+    } catch (error) {
+      setSettingsCreate({ ...form, busy: false, error: errorText(error, t("BACKUPS_PAGE.SETTINGS_FILE.FAILED")) });
+    }
+  }
+
+  async function checkSettingsFile(file) {
+    const form = settingsRestore || {};
+    setSettingsRestore({ ...form, busy: true, error: "", check: null });
+    try {
+      const response = await axios.post("/backup/settings/inspect", { filename: file.name, passphrase: form.pass }, { headers: getHeaders() });
+      setSettingsRestore({ ...form, busy: false, error: "", check: response.data, includeJellyfin: true });
+    } catch (error) {
+      setSettingsRestore({ ...form, busy: false, error: errorText(error, t("BACKUPS_PAGE.SETTINGS_FILE.FAILED")), check: null });
+    }
+  }
+
+  async function applySettingsFile(file) {
+    const form = settingsRestore || {};
+    setSettingsRestore({ ...form, busy: true, error: "" });
+    try {
+      await axios.post("/backup/settings/restore", { filename: file.name, passphrase: form.pass, includeJellyfin: form.includeJellyfin !== false }, { headers: getHeaders(), timeout: 0 });
+      setMessage({ type: "success", text: t("BACKUPS_PAGE.SETTINGS_FILE.RESTORED") });
+      // Settings reach every page (sidebar, integrations, theme), so start fresh.
+      setTimeout(() => window.location.reload(), 1500);
+    } catch (error) {
+      setSettingsRestore({ ...form, busy: false, error: errorText(error, t("BACKUPS_PAGE.SETTINGS_FILE.FAILED")) });
+    }
+  }
+
   // The most recent version change and its pre-upgrade safety copy, from GET /backup/upgrade.
   const [lastUpgrade, setLastUpgrade] = useState(null);
   // What the next run would delete under the saved rules ({ next, files } from /backup/retention/preview).
@@ -113,14 +188,16 @@ function BackupPage() {
 
   async function fetchData() {
     try {
-      const [tableResponse, fileResponse, locationResponse, capabilityResponse, retentionResponse, upgradeResponse] = await Promise.all([
+      const [tableResponse, fileResponse, locationResponse, capabilityResponse, retentionResponse, upgradeResponse, verifyResponse] = await Promise.all([
         axios.get("/api/getBackupTables", { headers: getHeaders() }),
         axios.get("/backup/files", { headers: getHeaders() }),
         axios.get("/backup/locations", { headers: getHeaders() }).catch(() => ({ data: null })),
         axios.get("/backup/capabilities", { headers: getHeaders() }).catch(() => ({ data: null })),
         axios.get("/backup/retention", { headers: getHeaders() }).catch(() => ({ data: null })),
         axios.get("/backup/upgrade", { headers: getHeaders() }).catch(() => ({ data: null })),
+        axios.get("/backup/verify", { headers: getHeaders() }).catch(() => ({ data: null })),
       ]);
+      setVerification(verifyResponse.data?.last || null);
       setLastUpgrade(upgradeResponse.data?.lastUpgrade || null);
       loadRetentionPreview();
       setCapabilities(capabilityResponse.data);
@@ -228,6 +305,11 @@ function BackupPage() {
   function askRestore(file) {
     setTyped("");
     setRestoreCheck(null);
+    if (file.type === "settings") {
+      setSettingsRestore({ pass: "", busy: false, error: "", check: null, includeJellyfin: true });
+      setPending({ action: "restore-settings", name: file.name });
+      return;
+    }
     if (file.type !== "json") {
       setPending({ action: "restore-full", name: file.name });
       axios
@@ -410,8 +492,63 @@ function BackupPage() {
     );
   }
 
+  function renderSettingsRestore(file) {
+    const form = settingsRestore || {};
+    const check = form.check;
+    return (
+      <div className="bk-confirm" role="alertdialog" aria-label={t("BACKUPS_PAGE.SETTINGS_FILE.RESTORE_TITLE", { name: file.name })}>
+        <div className="bk-confirm-copy">
+          <strong>{t("BACKUPS_PAGE.SETTINGS_FILE.RESTORE_TITLE", { name: file.name })}</strong>
+          <span>{check ? t("BACKUPS_PAGE.SETTINGS_FILE.REPLACES") : t("BACKUPS_PAGE.SETTINGS_FILE.RESTORE_HELP")}</span>
+          {check ? (
+            <ul className="bk-compat">
+              <li className="is-ok">
+                <CheckboxCircleFillIcon size={14} aria-hidden="true" />
+                {t("BACKUPS_PAGE.SETTINGS_FILE.FROM_VERSION", { version: check.appVersion || "?", when: formatWhen(check.createdAt) })}{" "}
+                {t("BACKUPS_PAGE.SETTINGS_FILE.HOLDS", { sections: check.summary?.settings?.length || 0, tables: Object.values(check.summary?.tables || {}).filter(Boolean).length, secrets: check.summary?.secrets || 0 })}
+              </li>
+              {check.summary?.unreadable ? (
+                <li className="is-warn">
+                  <ErrorWarningFillIcon size={14} aria-hidden="true" />
+                  {t("BACKUPS_PAGE.SETTINGS_FILE.UNREADABLE", { count: check.summary.unreadable })}
+                </li>
+              ) : null}
+            </ul>
+          ) : (
+            <label className="bk-typed">
+              <span>{t("BACKUPS_PAGE.SETTINGS_FILE.PASSPHRASE")}</span>
+              <input type="password" autoComplete="off" value={form.pass || ""} onChange={(event) => setSettingsRestore({ ...form, pass: event.target.value, error: "" })} />
+            </label>
+          )}
+          {check?.jellyfinHost ? (
+            <label className="bk-check">
+              <input type="checkbox" checked={form.includeJellyfin !== false} onChange={(event) => setSettingsRestore({ ...form, includeJellyfin: event.target.checked })} />
+              <span>{t("BACKUPS_PAGE.SETTINGS_FILE.INCLUDE_JELLYFIN", { host: check.jellyfinHost })}</span>
+            </label>
+          ) : null}
+          {form.error ? <span className="is-error" role="alert">{form.error}</span> : null}
+        </div>
+        <div className="bk-actions">
+          <button type="button" className="bk-btn" onClick={() => { setPending(null); setSettingsRestore(null); }} disabled={form.busy}>
+            {t("BACKUPS_PAGE.SETTINGS_FILE.CANCEL")}
+          </button>
+          {check ? (
+            <button type="button" className="bk-btn is-danger-solid" onClick={() => applySettingsFile(file)} disabled={form.busy}>
+              {form.busy ? t("BACKUPS_PAGE.SETTINGS_FILE.APPLYING") : t("BACKUPS_PAGE.SETTINGS_FILE.APPLY")}
+            </button>
+          ) : (
+            <button type="button" className="bk-btn is-primary" onClick={() => checkSettingsFile(file)} disabled={form.busy || !form.pass}>
+              {form.busy ? t("BACKUPS_PAGE.SETTINGS_FILE.CHECKING") : t("BACKUPS_PAGE.SETTINGS_FILE.CHECK")}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   function renderConfirm(file) {
     if (pending.action === "restore-full") return renderFullRestoreConfirm(file);
+    if (pending.action === "restore-settings") return renderSettingsRestore(file);
     const action = pending.action;
     return (
       <div className="bk-confirm" role="alertdialog" aria-label={t(`BACKUPS_PAGE.CONFIRM.${action === "restore" ? "RESTORE_TITLE" : "DELETE_TITLE"}`, { name: file.name })}>
@@ -435,7 +572,7 @@ function BackupPage() {
     const contents = contentsOf(file);
     if (contents.kind === "damaged") return <span className="bk-copy is-error">{t("BACKUPS_PAGE.FILES.DAMAGED")}</span>;
     if (contents.kind === "unknown") return <span className="bk-muted">—</span>;
-    const key = contents.kind === "datasets" ? "DATASETS" : contents.kind === "full" ? "FULL_CONTENTS" : "TABLE_COUNT";
+    const key = contents.kind === "datasets" ? "DATASETS" : contents.kind === "full" ? "FULL_CONTENTS" : contents.kind === "settings" ? "SETTINGS_SECTIONS" : "TABLE_COUNT";
     return <span title={t(`BACKUPS_PAGE.FILES.${key}_HELP`)}>{t(`BACKUPS_PAGE.FILES.${key}`, { count: contents.count })}</span>;
   }
 
@@ -568,13 +705,17 @@ function BackupPage() {
       : flags.notificationsDisabled
         ? "BACKUPS_PAGE.SCHEDULE.BANNER_NOTIFICATIONS"
         : null;
+  const previousVersion = lastUpgrade?.from || t("BACKUPS_PAGE.FILES.PREVIOUS_VERSION");
   // Shown for two weeks after a version change.
   const upgradeNotice = (() => {
     if (!lastUpgrade?.at || Date.now() - new Date(lastUpgrade.at).getTime() > 14 * 86400000) return null;
     const values = { from: lastUpgrade.from || t("BACKUPS_PAGE.FILES.UPGRADE_FROM_UNKNOWN"), to: lastUpgrade.to, when: formatWhen(lastUpgrade.at) };
     if (lastUpgrade.error) return { error: true, text: t("BACKUPS_PAGE.FILES.UPGRADE_FAILED", { ...values, error: lastUpgrade.error }) };
     if (lastUpgrade.skipped) return { error: false, text: t("BACKUPS_PAGE.FILES.UPGRADE_SKIPPED", values) };
-    if (lastUpgrade.backup?.name) return { error: false, text: t("BACKUPS_PAGE.FILES.UPGRADE_SAVED", { ...values, name: lastUpgrade.backup.name }) };
+    if (lastUpgrade.backup?.name) {
+      const kept = files.some((file) => file.name === lastUpgrade.backup.name);
+      return { error: false, canRollBack: kept && !lastUpgrade.rolledBackAt, text: t("BACKUPS_PAGE.FILES.UPGRADE_SAVED", { ...values, name: lastUpgrade.backup.name }) };
+    }
     return null;
   })();
   const lastHealth = lastRun && !lastRun.ok ? "error" : latestAge !== null && latestAge > 7 ? "warn" : "ok";
@@ -609,6 +750,13 @@ function BackupPage() {
                     </button>
                   );
                 })}
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setSettingsCreate({ pass: "", again: "", busy: false, error: "" }); }} disabled={busy}>
+                  <Settings3LineIcon size={18} aria-hidden="true" />
+                  <span>
+                    <strong>{t("BACKUPS_PAGE.TYPES.SETTINGS_TITLE")}</strong>
+                    <small>{t("BACKUPS_PAGE.TYPES.SETTINGS_HELP")}</small>
+                  </span>
+                </button>
                 {remoteLocations.length ? (
                   <div className="bk-menu-targets" role="group" aria-label={t("BACKUPS_PAGE.LOCATIONS.COPY_TO")}>
                     <span>{t("BACKUPS_PAGE.LOCATIONS.COPY_TO")}</span>
@@ -630,10 +778,36 @@ function BackupPage() {
           <label className={`bk-btn${busy ? " is-disabled" : ""}`}>
             {busyAction === "upload" ? <span className="bk-spinner" aria-hidden="true" /> : <UploadCloud2LineIcon size={15} aria-hidden="true" />}
             {busyAction === "upload" ? t("BACKUPS_PAGE.ACTIONS.UPLOADING", { percent: uploadProgress }) : t("BACKUPS_PAGE.ACTIONS.UPLOAD")}
-            <input ref={fileInputRef} type="file" accept=".json,.gz,.dump,.zip,application/json,application/gzip,application/zip" onChange={uploadBackup} disabled={busy} />
+            <input ref={fileInputRef} type="file" accept=".json,.gz,.dump,.zip,.jgsettings,application/json,application/gzip,application/zip" onChange={uploadBackup} disabled={busy} />
           </label>
         </div>
       </header>
+
+      {settingsCreate ? (
+        <form className="bk-card bk-settings-create" onSubmit={saveSettingsFile} aria-labelledby={`${uid}-settings-create`}>
+          <strong id={`${uid}-settings-create`}>{t("BACKUPS_PAGE.SETTINGS_FILE.CREATE_TITLE")}</strong>
+          <span className="bk-muted">{t("BACKUPS_PAGE.SETTINGS_FILE.CREATE_HELP")}</span>
+          <div className="bk-settings-fields">
+            <label className="bk-field">
+              <span>{t("BACKUPS_PAGE.SETTINGS_FILE.PASSPHRASE")}</span>
+              <input type="password" autoComplete="new-password" value={settingsCreate.pass} onChange={(event) => setSettingsCreate({ ...settingsCreate, pass: event.target.value, error: "" })} />
+            </label>
+            <label className="bk-field">
+              <span>{t("BACKUPS_PAGE.SETTINGS_FILE.PASSPHRASE_AGAIN")}</span>
+              <input type="password" autoComplete="new-password" value={settingsCreate.again} onChange={(event) => setSettingsCreate({ ...settingsCreate, again: event.target.value, error: "" })} />
+            </label>
+          </div>
+          {settingsCreate.error ? <span className="is-error" role="alert">{settingsCreate.error}</span> : null}
+          <div className="bk-actions">
+            <button type="submit" className="bk-btn is-primary" disabled={settingsCreate.busy || !settingsCreate.pass}>
+              {settingsCreate.busy ? t("BACKUPS_PAGE.SETTINGS_FILE.SAVING") : t("BACKUPS_PAGE.SETTINGS_FILE.SAVE")}
+            </button>
+            <button type="button" className="bk-btn" onClick={() => setSettingsCreate(null)} disabled={settingsCreate.busy}>
+              {t("BACKUPS_PAGE.SETTINGS_FILE.CANCEL")}
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {message ? (
         <div className={`bk-notice is-${message.type}`} role={message.type === "danger" ? "alert" : "status"}>
@@ -682,8 +856,59 @@ function BackupPage() {
       {upgradeNotice ? (
         <p className={`bk-env${upgradeNotice.error ? " is-error" : ""}`} role="status">
           <InformationLineIcon size={16} aria-hidden="true" />
-          <span>{upgradeNotice.text}</span>
+          <span>
+            {upgradeNotice.text}{" "}
+            {upgradeNotice.canRollBack && !rollback ? (
+              <button type="button" className="bk-btn is-small" onClick={() => setRollback({ typed: "", busy: false, error: "" })} disabled={busy}>
+                {t("BACKUPS_PAGE.FILES.ROLLBACK", { version: previousVersion })}
+              </button>
+            ) : null}
+          </span>
         </p>
+      ) : null}
+      <p className={`bk-verify${verification?.ok === false ? " is-error" : verification?.ok ? " is-ok" : ""}`} role="status">
+        {verification?.ok ? <CheckboxCircleFillIcon size={15} aria-hidden="true" /> : verification?.ok === false ? <ErrorWarningFillIcon size={15} aria-hidden="true" /> : <InformationLineIcon size={15} aria-hidden="true" />}
+        <span>
+          {!verification
+            ? t("BACKUPS_PAGE.FILES.VERIFY_NEVER")
+            : verification.ok
+              ? t("BACKUPS_PAGE.FILES.VERIFY_OK", { when: formatWhen(verification.at), file: verification.file, tables: verification.tables })
+              : verification.ok === false
+                ? t("BACKUPS_PAGE.FILES.VERIFY_FAILED", { when: formatWhen(verification.at), file: verification.file, error: verification.error })
+                : t("BACKUPS_PAGE.FILES.VERIFY_SKIPPED", { error: verification.error })}{" "}
+          <button type="button" className="bk-btn is-small" onClick={verifyNow} disabled={verifying || busy}>
+            {verifying ? t("BACKUPS_PAGE.FILES.VERIFYING") : t("BACKUPS_PAGE.FILES.VERIFY_NOW")}
+          </button>
+        </span>
+      </p>
+      {rollback ? (
+        <div className={`bk-confirm bk-rollback${rollback.done ? " is-done" : ""}`} role={rollback.done ? "status" : "alertdialog"} aria-label={t("BACKUPS_PAGE.FILES.ROLLBACK_TITLE", { version: previousVersion })}>
+          {rollback.done ? (
+            <div className="bk-confirm-copy">
+              <strong>{t("BACKUPS_PAGE.FILES.ROLLED_BACK", { version: previousVersion })}</strong>
+            </div>
+          ) : (
+            <>
+              <div className="bk-confirm-copy">
+                <strong>{t("BACKUPS_PAGE.FILES.ROLLBACK_TITLE", { version: previousVersion })}</strong>
+                <span>{t("BACKUPS_PAGE.FILES.ROLLBACK_BODY", { version: previousVersion, name: lastUpgrade?.backup?.name })}</span>
+                <label className="bk-typed">
+                  <span>{t("BACKUPS_PAGE.FILES.ROLLBACK_TYPE")}</span>
+                  <input value={rollback.typed} onChange={(event) => setRollback({ ...rollback, typed: event.target.value })} placeholder="ROLLBACK" autoComplete="off" spellCheck={false} autoCapitalize="characters" />
+                </label>
+                {rollback.error ? <span className="is-error" role="alert">{t("BACKUPS_PAGE.FILES.ROLLBACK_FAILED", { error: rollback.error })}</span> : null}
+              </div>
+              <div className="bk-actions">
+                <button type="button" className="bk-btn" onClick={() => setRollback(null)} disabled={rollback.busy}>
+                  {t("BACKUPS_PAGE.ACTIONS.CANCEL")}
+                </button>
+                <button type="button" className="bk-btn is-danger-solid" onClick={rollBackUpgrade} disabled={rollback.busy || rollback.typed.trim() !== "ROLLBACK"}>
+                  {rollback.busy ? t("BACKUPS_PAGE.FILES.ROLLING_BACK") : t("BACKUPS_PAGE.FILES.ROLLBACK_CONFIRM")}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       ) : null}
 
       <div className="bk-tabs" role="tablist" aria-label={t("BACKUPS_PAGE.TABS.LABEL")}>
@@ -808,7 +1033,7 @@ function BackupPage() {
           <span>{t("BACKUPS_PAGE.RETENTION.HINT")} {t("BACKUPS_PAGE.RETENTION.SCHEDULE_NOTE")}</span>
         </div>
         <form className="bk-card bk-retention" onSubmit={saveRetention}>
-          {BACKUP_TYPES.map((type) => (
+          {FILE_TYPES.filter((type) => retention?.[type]).map((type) => (
             <fieldset key={type} className="bk-retention-row">
               <legend>{t(`BACKUPS_PAGE.TYPES.${type.toUpperCase()}_TITLE`)}</legend>
               <div className="bk-field">

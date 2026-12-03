@@ -21,6 +21,7 @@ import HomeStatisticCards from "./components/HomeStatisticCards";
 import { Trans } from "react-i18next";
 import { readAuth } from "./components/general/PageTabs";
 import { comparePeriods, signed } from "../lib/stats-compare";
+import PeriodSparkline from "./components/statistics/period-sparkline";
 
 function getStatValue(item = {}) {
   return Number(item.Plays ?? item.Count ?? item.unique_viewers ?? 0);
@@ -105,9 +106,11 @@ function StatsOverview({ days }) {
           axios.post("/stats/getPlaybackMethodStats", { days }, { headers }),
           // Twice the window, for "compared with the previous period" (see lib/stats-compare).
           axios.post("/stats/getPlaybackMethodStats", { days: Number(days) * 2 }, { headers }).catch(() => ({ data: null })),
+          // The last 12 windows, for the sparkline under Total plays.
+          axios.post("/stats/getPlaysPerPeriod", { days: Number(days), periods: 12 }, { headers }).catch(() => ({ data: null })),
         ];
 
-        const [movies, series, libraries, users, clients, methods, methodsDoubled] = await Promise.all(requests);
+        const [movies, series, libraries, users, clients, methods, methodsDoubled, perPeriod] = await Promise.all(requests);
 
         if (!ignore) {
           setOverview({
@@ -118,6 +121,7 @@ function StatsOverview({ days }) {
             clients: clients.data || [],
             methods: methods.data || [],
             methodsDoubled: methodsDoubled.data,
+            perPeriod: perPeriod.data?.periods || null,
           });
           setStatus("loaded");
         }
@@ -182,6 +186,7 @@ function StatsOverview({ days }) {
           <FilmLineIcon />
           <span>Total plays</span>
           <strong>{status === "loading" ? "..." : formatNumber(metrics.totalPlays)}</strong>
+          {status !== "loading" && overview.perPeriod ? <PeriodSparkline values={overview.perPeriod.map((period) => period.plays)} days={Number(days)} label="Total plays per period" /> : null}
           {status !== "loading" && compared ? (
             <small className={`stats-compare ${compared.totalChange > 0 ? "is-up" : compared.totalChange < 0 ? "is-down" : ""}`}>
               {compared.totalChange == null ? `${formatNumber(compared.previousTotal)} ${comparedLabel}` : `${signed(compared.totalChange)}% ${comparedLabel}`}

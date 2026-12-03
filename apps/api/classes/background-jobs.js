@@ -29,6 +29,8 @@ async function tick() {
     await feed.maybeSendDigest().catch((error) => console.error("[BACKGROUND] Calendar digest failed:", error.message));
     const libraryTools = require("./library-tools");
     await libraryTools.maybeRunUpgradeBatch().catch((error) => console.error("[BACKGROUND] Upgrade searches failed:", error.message));
+    // Weekly restore test of the newest Database or Full backup (see backup-verify).
+    await require("./backup-verify").maybeVerify().catch((error) => console.error("[BACKGROUND] Backup restore test failed:", error.message));
     const collections = require("./auto-collections");
     if (typeof collections.runScheduledBuilders === "function") {
       await collections.runScheduledBuilders().catch((error) => console.error("[BACKGROUND] Scheduled collections failed:", error.message));

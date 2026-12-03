@@ -699,7 +699,32 @@ function ListSkeleton() {
 }
 
 // The last few checks of one app, opened from its row.
-function HealthDetail({ id, entries, latestText }) {
+// "2 d 3 h", "4 h 10 m", "25 m" for the longest outage.
+function shortDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  if (days) return hours ? `${days} d ${hours} h` : `${days} d`;
+  if (hours) return minutes ? `${hours} h ${minutes} m` : `${hours} h`;
+  return `${Math.max(minutes, 1)} m`;
+}
+
+// Uptime and outages from the status checks (every 5 minutes), from GET /api/integrations/outages.
+function OutageSummary({ outage }) {
+  const { t } = useTranslation();
+  if (!outage || outage.uptime == null) return null;
+  const parts = [t("INTEGRATIONS_PAGE.HEALTH.UPTIME", { percent: outage.uptime, days: outage.days })];
+  if (!outage.outages) parts.push(t("INTEGRATIONS_PAGE.HEALTH.OUTAGES_NONE"));
+  else {
+    parts.push(t("INTEGRATIONS_PAGE.HEALTH.OUTAGES", { count: outage.outages }));
+    if (outage.outages7d) parts.push(t("INTEGRATIONS_PAGE.HEALTH.OUTAGES_WEEK", { count: outage.outages7d }));
+    if (outage.longestSeconds) parts.push(t("INTEGRATIONS_PAGE.HEALTH.OUTAGES_LONGEST", { duration: shortDuration(outage.longestSeconds) }));
+  }
+  return <p className="jg-int-outages">{parts.join(" · ")}</p>;
+}
+
+function HealthDetail({ id, entries, latestText, outage = null }) {
   const { t } = useTranslation();
   const checks = recentChecks(entries, 6);
   return (
@@ -708,6 +733,7 @@ function HealthDetail({ id, entries, latestText }) {
         <strong>{t("INTEGRATIONS_PAGE.HEALTH.RECENT")}</strong>
         {latestText ? <span title={latestText}>{latestText}</span> : null}
       </div>
+      <OutageSummary outage={outage} />
       {checks.length ? (
         <ul>
           {checks.map((entry, index) => (
@@ -726,7 +752,7 @@ function HealthDetail({ id, entries, latestText }) {
   );
 }
 
-function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopySecret, removable = false, collapsible = false, startOpen = false, healthEntries = [], diagnostic = null, highlight = false }) {
+function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopySecret, removable = false, collapsible = false, startOpen = false, healthEntries = [], outage = null, diagnostic = null, highlight = false }) {
   const { t } = useTranslation();
   const uid = useId();
   const urlInputRef = useRef(null);
@@ -1007,7 +1033,7 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
         </div>
       </div>
 
-      {detailsOpen && state !== "unset" ? <HealthDetail id={detailId} entries={healthEntries} latestText={resultText} /> : null}
+      {detailsOpen && state !== "unset" ? <HealthDetail id={detailId} entries={healthEntries} latestText={resultText} outage={outage} /> : null}
 
       {confirmingRemove ? (
         <div className="jg-int-confirm" role="alertdialog" aria-label={t("INTEGRATIONS_PAGE.CARD.REMOVE_QUESTION", { name: displayName })}>
@@ -1386,6 +1412,14 @@ export default function Integrations({
   thirdPartyRef.current = thirdParty;
   const [notice, setNotice] = useState("");
   const [rekeyOpen, setRekeyOpen] = useState(false);
+  const [outages, setOutages] = useState({});
+
+  useEffect(() => {
+    axios
+      .get("/api/integrations/outages", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } })
+      .then((response) => setOutages(response.data || {}))
+      .catch(() => setOutages({}));
+  }, []);
   // The card just added opens straight into its form.
   const [justAddedId, setJustAddedId] = useState("");
   const [savedIntegrationsAvailable, setSavedIntegrationsAvailable] = useState(false);
@@ -2102,6 +2136,7 @@ export default function Integrations({
               startOpen={app.instanceId === justAddedId}
               highlight={app.instanceId === highlightId}
               healthEntries={healthByInstance.get(app.instanceId) || []}
+              outage={outages[app.instanceId] || null}
               diagnostic={diagnosticById.get(app.instanceId) || null}
               onChange={(instanceId, field, value) => updateIntegration(listName, setList, instanceId, field, value)}
               onRemove={onRemove || ((instanceId) => removeIntegration(listName, setList, instanceId))}

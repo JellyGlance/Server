@@ -1040,3 +1040,15 @@ a.stats-rank-row:hover {
 .stats-overview-kpis .stats-compare.is-down {
   color: #f87171;
 }
+
+/* Not the 25px card icon (.stats-overview-kpis svg). */
+.stats-overview-kpis .stats-sparkline {
+  grid-column: 2;
+  grid-row: auto;
+  width: 112px;
+  height: 26px;
+  color: inherit;
+  display: block;
+  margin-top: 2px;
+  overflow: visible;
+}

@@ -499,6 +499,84 @@ router.get("/files", async (req, res) => {
   }
 });
 
+// ---- Settings files (.jgsettings) ------------------------------------------------------------
+// The passphrase always travels in the request body, never in a URL, and is never stored.
+
+function settingsFilePath(filename) {
+  const name = sanitizeFilename(String(filename || ""));
+  if (classifyBackupFile(name) !== "settings") {
+    const error = new Error("Choose a settings file (.jgsettings).");
+    error.statusCode = 400;
+    throw error;
+  }
+  const filePath = assertPathInside(getBackupDir(), path.join(getBackupDir(), name));
+  if (!fs.existsSync(filePath)) {
+    const error = new Error("That settings file is no longer here.");
+    error.statusCode = 404;
+    throw error;
+  }
+  return filePath;
+}
+
+function settingsError(res, error, fallback) {
+  const status = error.statusCode || (error.code ? 400 : 500);
+  if (status >= 500) console.error(fallback, error);
+  res.status(status).json({ error: error.code || status < 500 ? error.message : fallback, code: error.code || null });
+}
+
+router.post("/settings/create", async (req, res) => {
+  try {
+    const passphrase = String(req.body?.passphrase || "");
+    require("../classes/settings-bundle").buildBundle({ config: {}, tables: {} }, passphrase); // checks the passphrase first
+    const created = await require("../classes/backup").createSettingsBackup({ backuppath: getBackupDir(), passphrase, refLog: { logData: [] } });
+    const settings = await getSettings().catch(() => ({}));
+    await mergeSettings({ BackupOrigins: scheduleList.recordOrigin(settings.BackupOrigins || {}, created.name, { trigger: "Manual" }) });
+    await addAuditEntry(req, "backup.settings_created", { filename: created.name }).catch(() => {});
+    res.json({ name: created.name, size: created.size });
+  } catch (error) {
+    settingsError(res, error, "Unable to save the settings file");
+  }
+});
+
+router.post("/settings/inspect", async (req, res) => {
+  try {
+    const { bundle, payload } = require("../classes/settings-bundle").openFile(fs.readFileSync(settingsFilePath(req.body?.filename)), String(req.body?.passphrase || ""));
+    res.json({ appVersion: bundle.appVersion, createdAt: bundle.createdAt, summary: bundle.summary, jellyfinHost: payload.server?.JF_HOST || null });
+  } catch (error) {
+    settingsError(res, error, "Unable to open the settings file");
+  }
+});
+
+router.post("/settings/restore", async (req, res) => {
+  try {
+    const settingsBundle = require("../classes/settings-bundle");
+    const filename = req.body?.filename;
+    const { payload } = settingsBundle.openFile(fs.readFileSync(settingsFilePath(filename)), String(req.body?.passphrase || ""));
+    const applied = await settingsBundle.applyToDatabase(require("../db").pool, payload, { includeJellyfin: req.body?.includeJellyfin !== false });
+    await addAuditEntry(req, "backup.settings_restored", { filename: sanitizeFilename(String(filename)), settings: applied.settings, tables: applied.tables }).catch(() => {});
+    res.json(applied);
+  } catch (error) {
+    settingsError(res, error, "Unable to restore the settings file");
+  }
+});
+
+// Restore test: the last result, and running one now.
+router.get("/verify", async (req, res) => {
+  res.json({ last: await require("../classes/backup-verify").lastResult() });
+});
+
+router.post("/verify", async (req, res) => {
+  try {
+    req.setTimeout(0);
+    const result = await require("../classes/backup-verify").verifyLatest();
+    if (result.busy) return res.status(409).json({ error: result.error });
+    res.json({ last: result });
+  } catch (error) {
+    console.error("Backup restore test failed:", error);
+    res.status(500).json({ error: "The restore test could not run" });
+  }
+});
+
 // The most recent version change and its pre-upgrade safety copy (null before the first upgrade).
 router.get("/upgrade", (req, res) => {
   res.json({ lastUpgrade: require("../classes/upgrade-backup").lastUpgrade() });
@@ -700,6 +778,56 @@ router.get("/files/:filename/inspect", async (req, res) => {
 });
 
 let fullRestoreRunning = false;
+
+// Roll back an upgrade: restore the pre-upgrade safety copy as it is, without running this version's
+// migrations, so the previous version can be started on it. The server should be switched to the
+// previous version straight after; the Backups page says so.
+router.post("/rollback", async (req, res) => {
+  if (fullRestoreRunning) {
+    res.status(409).json({ error: "A restore is already running" });
+    return;
+  }
+  const upgradeBackup = require("../classes/upgrade-backup");
+  const upgrade = upgradeBackup.lastUpgrade();
+  if (!upgrade?.backup?.name || upgrade.rolledBackAt) {
+    res.status(404).json({ error: "There is no upgrade to roll back." });
+    return;
+  }
+  if (String(req.body?.confirm || "").trim() !== "ROLLBACK") {
+    res.status(400).json({ error: "Type ROLLBACK to confirm" });
+    return;
+  }
+  const uuid = randomUUID();
+  const refLog = { logData: [], uuid };
+  try {
+    const filePath = assertPathInside(getBackupDir(), path.join(getBackupDir(), sanitizeFilename(upgrade.backup.name)));
+    if (!fs.existsSync(filePath)) {
+      res.status(404).json({ error: `The safety copy ${upgrade.backup.name} is no longer in the backup folder.` });
+      return;
+    }
+    fullRestoreRunning = true;
+    req.setTimeout(0);
+    Logging.insertLog(uuid, triggertype.Manual, taskName.restore);
+    refLog.logData.push({ color: "yellow", Message: `Rolling back to ${upgrade.from || "the previous version"} from ${upgrade.backup.name}` });
+    const result = await fullBackup.restoreBackup(filePath, {
+      dir: getBackupDir(),
+      runMigrations: false,
+      log: (message) => refLog.logData.push({ color: "dodgerblue", Message: message }),
+    });
+    upgradeBackup.markRolledBack();
+    refLog.logData.push({ color: "lawngreen", Message: "Rollback complete. Start the previous version now." });
+    Logging.updateLog(uuid, refLog.logData, taskstate.SUCCESS);
+    await addAuditEntry(req, "backup.upgrade_rolled_back", { from: upgrade.to, to: upgrade.from, filename: upgrade.backup.name, safetyCopy: result.safetyCopy }).catch(() => {});
+    console.warn(`[UPGRADE] Database rolled back to ${upgrade.from || "the previous version"}. Start that version of JellyGlance now.`);
+    res.json({ from: upgrade.to, to: upgrade.from, safetyCopy: result.safetyCopy });
+  } catch (error) {
+    refLog.logData.push({ color: "red", Message: error.message });
+    Logging.updateLog(uuid, refLog.logData, taskstate.FAILED);
+    res.status(error.statusCode || 500).json({ error: error.message || "Rollback failed" });
+  } finally {
+    fullRestoreRunning = false;
+  }
+});
 
 router.post("/restore-full/:filename", async (req, res) => {
   const uuid = randomUUID();
@@ -942,7 +1070,7 @@ const upload = multer({
   fileFilter: function (req, file, cb) {
     const safeName = sanitizeFilename(file.originalname);
     if (!classifyBackupFile(safeName)) {
-      cb(new Error("Only JSON (.json, .json.gz), database (.dump) or Full (.zip) backup files can be uploaded"));
+      cb(new Error("Only JSON (.json, .json.gz), database (.dump), Full (.zip) or settings (.jgsettings) backup files can be uploaded"));
       return;
     }
     cb(null, true);
@@ -1050,6 +1178,38 @@ function unlinkQuietly(filePath) {
     fs.unlink(safePath, () => {});
     return;
   }
+}
+
+// First-run setup: restore settings from a .jgsettings file before an admin is set up. Same guard
+// as the JSON restore below; the file is read in memory and never written to disk.
+const firstRunSettingsUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 32 * 1024 * 1024, files: 1 } });
+
+async function firstRunSettingsHandler(req, res) {
+  try {
+    await assertFirstRunAvailable();
+  } catch (error) {
+    res.status(error.statusCode || 403).json({ error: error.message || "Setup is already complete" });
+    return;
+  }
+  firstRunSettingsUpload.single("file")(req, res, async (uploadError) => {
+    if (uploadError) {
+      res.status(400).json({ error: uploadError.message });
+      return;
+    }
+    try {
+      await assertFirstRunAvailable();
+      if (!req.file) {
+        res.status(400).json({ error: "Choose a settings file (.jgsettings)." });
+        return;
+      }
+      const settingsBundle = require("../classes/settings-bundle");
+      const { bundle, payload } = settingsBundle.openFile(req.file.buffer, String(req.body?.passphrase || ""));
+      const applied = await settingsBundle.applyToDatabase(require("../db").pool, payload, { includeJellyfin: true });
+      res.json({ ...applied, appVersion: bundle.appVersion, jellyfinHost: payload.server?.JF_HOST || null });
+    } catch (error) {
+      settingsError(res, error, "Unable to restore the settings file");
+    }
+  });
 }
 
 async function firstRunRestoreHandler(req, res) {
@@ -1164,5 +1324,6 @@ router.use((req, res) => {
 
 module.exports = router;
 module.exports.firstRunRestoreHandler = firstRunRestoreHandler;
+module.exports.firstRunSettingsHandler = firstRunSettingsHandler;
 module.exports.getFirstRunRestoreStatusHandler = getFirstRunRestoreStatusHandler;
 module.exports.runFirstRunRestore = runFirstRunRestore;

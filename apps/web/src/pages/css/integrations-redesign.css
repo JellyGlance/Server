@@ -1900,3 +1900,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* "Up 99.2% over 30 days · 3 outages · longest 2 h 10 m" in a row's health details. */
+.jg-int-outages {
+  margin: 0 0 8px;
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+}

@@ -1,0 +1,85 @@
+name: Page check
+
+# Builds this commit's image, starts it on a fresh database with the media-server stub from the
+# upgrade test, and opens every page with scripts/page-check.mjs: console errors, missing scripts,
+# pages drawn narrower than the window, the wrong sidebar highlight and unreadable dropdowns fail the
+# check. Screenshots of every page are uploaded either way.
+#
+# Public images only and no secrets, so it runs the same on fork PRs.
+
+on:
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "apps/api/**"
+      - "Dockerfile"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/page-check.mjs"
+      - "scripts/page-check/**"
+      - ".github/workflows/page-check.yml"
+  push:
+    branches: [main, BETA]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: page-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pages:
+    name: Page check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - name: Build image under test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          provenance: false
+          sbom: false
+          tags: jellyglance:upgrade-test
+          cache-from: type=gha,scope=docker-linux/amd64
+
+      - name: Install the browser driver
+        # playwright-core only (no bundled browsers); it drives the runner's own Chrome.
+        run: npm i --no-save --no-audit --no-fund --ignore-scripts playwright-core@1.57.0
+
+      - name: Check every page
+        env:
+          IMAGE: jellyglance:upgrade-test
+          CHROME_PATH: /usr/bin/google-chrome
+          OUT_DIR: page-check-out
+        run: ./scripts/page-check/run.sh
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: page-check-screenshots
+          path: page-check-out/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -307,6 +307,35 @@ function Setup() {
     }
   }
 
+  // A settings file (.jgsettings) from Backups on another server: configuration and saved keys only.
+  const [settingsFile, setSettingsFile] = useState(null);
+  const [settingsPass, setSettingsPass] = useState("");
+
+  async function handleSettingsRestore(event) {
+    event.preventDefault();
+    if (!settingsFile || !settingsPass) return;
+    const formData = new FormData();
+    formData.append("passphrase", settingsPass);
+    formData.append("file", settingsFile);
+    try {
+      setProcessing(true);
+      setRestoreStatus({ status: "testing", message: `Restoring settings from ${settingsFile.name}...` });
+      const response = await axios.post("/backup/first-run/settings", formData, { timeout: 0 });
+      setSettingsPass("");
+      clearStoredAuth();
+      if (response.data?.jellyfinHost) {
+        setRestoreStatus({ status: "success", message: "Settings restored, including the Jellyfin connection. Continue with admin access setup..." });
+        setTimeout(redirectToAppRoot, 900);
+        return;
+      }
+      setRestoreStatus({ status: "success", message: "Settings restored. Connect Jellyfin to finish setup." });
+      setProcessing(false);
+    } catch (error) {
+      setRestoreStatus({ status: "error", message: error.response?.data?.error || "The settings could not be restored. Nothing was changed." });
+      setProcessing(false);
+    }
+  }
+
   async function handleBackupRestore(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -542,6 +571,34 @@ function Setup() {
                 </label>
                 <p className="setup-restore-hint">Restores config, libraries and activity. Older backups without app config still restore library and activity data.</p>
               </div>
+
+              <form className="setup-restore-settings" onSubmit={handleSettingsRestore}>
+                <strong>Or restore just your settings</strong>
+                <span className="setup-restore-hint">
+                  Use a settings file (.jgsettings) saved from Backups on your other server. It brings Integrations, schedules, webhooks, notifications and the
+                  Jellyfin connection, with their saved keys, even if this server has a different JWT_SECRET.
+                </span>
+                <div className="setup-restore-settings-row">
+                  <label className={`setup-restore-upload${processing ? " is-disabled" : ""}`}>
+                    <UploadCloud2LineIcon size={18} />
+                    <span>{settingsFile ? settingsFile.name : "Choose settings file"}</span>
+                    <input type="file" accept=".jgsettings" disabled={processing} onChange={(event) => setSettingsFile(event.target.files?.[0] || null)} />
+                  </label>
+                  <input
+                    className="setup-restore-pass"
+                    type="password"
+                    autoComplete="off"
+                    placeholder="Passphrase"
+                    aria-label="Passphrase the settings file was saved with"
+                    value={settingsPass}
+                    disabled={processing}
+                    onChange={(event) => setSettingsPass(event.target.value)}
+                  />
+                  <Button type="submit" className="setup-button" disabled={processing || !settingsFile || !settingsPass}>
+                    Restore settings
+                  </Button>
+                </div>
+              </form>
 
               {restoreStatus.message ? (
                 <div className={`setup-connection-status is-${restoreStatus.status}`} role="status">

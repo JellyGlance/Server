@@ -342,6 +342,41 @@ async function buildHealthStatus() {
     message: backup.latestBackup ? `Latest ${new Date(backup.latestBackup.datecreated).toISOString()}` : "No backups found",
   });
 
+  // Each enabled backup schedule: when it last ran, how it went and how big the backup was.
+  const scheduleOverview = await require("../classes/backup-run").overview().catch(() => null);
+  const enabledSchedules = (scheduleOverview?.schedules || []).filter((schedule) => schedule.enabled);
+  if (enabledSchedules.length) {
+    const sizeText = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((bytes || 0) / 1024))} KB`);
+    checks.push({
+      key: "backup-schedules",
+      label: "Backup schedules",
+      ok: enabledSchedules.every((schedule) => schedule.lastRun?.ok !== false),
+      message: enabledSchedules
+        .map((schedule) => {
+          const last = schedule.lastRun;
+          if (!last) return `${schedule.name}: not run yet`;
+          const when = new Date(last.at).toISOString().slice(0, 16).replace("T", " ");
+          return last.ok ? `${schedule.name}: ok ${when}${last.sizeBytes ? ` (${sizeText(last.sizeBytes)})` : ""}` : `${schedule.name}: failed ${when}`;
+        })
+        .join(" · "),
+    });
+  }
+
+  // The weekly restore test of the newest Database or Full backup.
+  const verification = await require("../classes/backup-verify").lastResult().catch(() => null);
+  checks.push({
+    key: "backup-restore",
+    label: "Backup restore test",
+    ok: verification ? verification.ok !== false : true,
+    message: !verification
+      ? "Not run yet"
+      : verification.ok
+        ? `Passed ${new Date(verification.at).toISOString()} (${verification.file})`
+        : verification.ok === null
+          ? verification.error
+          : `Failed ${new Date(verification.at).toISOString()}: ${verification.error}`,
+  });
+
   const taskScheduler = new TaskScheduler().getInstance();
   const runningTasks = Object.keys(new TaskManager().getInstance().tasks || {});
   checks.push({
@@ -7701,6 +7736,16 @@ router.get("/integrations", async (req, res) => {
   } catch (error) {
     console.error("Get integrations failed:", error);
     res.status(503).send({ error: "Unable to load integrations" });
+  }
+});
+
+// Uptime and outages per integration from the status checks (see classes/status-page).
+router.get("/integrations/outages", async (req, res) => {
+  try {
+    res.json(await require("../classes/status-page").outageHistory(req.query?.days));
+  } catch (error) {
+    console.error("Outage history failed:", error);
+    res.status(503).send({ error: "Unable to load outage history" });
   }
 });
 

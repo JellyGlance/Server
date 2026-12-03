@@ -74,3 +74,16 @@ test("JG_UPGRADE_BACKUP=0 skips the copy but still records the upgrade", async (
   assert.equal(calls.length, 0);
   assert.equal(upgrade.lastUpgrade(deps).skipped, "switched-off");
 });
+
+test("after a rollback the previous version starts normally and the new one is a fresh upgrade", async () => {
+  const { deps } = setup();
+  upgrade.afterMigrations(await upgrade.beforeMigrations({ ...deps, version: "1.4.3" }), { ...deps, version: "1.4.3" });
+  const result = await upgrade.beforeMigrations({ ...deps, version: "1.4.4" });
+  upgrade.afterMigrations(result, { ...deps, version: "1.4.4" });
+  upgrade.markRolledBack(deps);
+  assert.ok(upgrade.lastUpgrade(deps).rolledBackAt);
+  assert.equal((await upgrade.beforeMigrations({ ...deps, version: "1.4.3" })).upgraded, false, "1.4.3 starts as itself");
+  const again = await upgrade.beforeMigrations({ ...deps, version: "1.4.4" });
+  assert.equal(again.upgraded, true);
+  assert.equal(again.from, "1.4.3");
+});
