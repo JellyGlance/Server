@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const run = require("../classes/backup-run");
 
 function harness({ settings = {}, env = {}, channels = { task_completed: 1, task_failed: 1 }, running = false, triggerResult = true } = {}) {
-  const calls = { merges: [], started: [], added: 0, triggered: [], updates: [] };
+  const calls = { merges: [], started: [], added: 0, triggered: [], updates: [], logs: [] };
   const store = { ...settings };
   const taskList = { Backup: { name: "Backup" } };
   const deps = {
@@ -31,6 +31,9 @@ function harness({ settings = {}, env = {}, channels = { task_completed: 1, task
       },
     }),
     onTaskEvent: (message) => calls.updates.push(message),
+    log: (line) => calls.logs.push(line),
+    listBackupNames: () => [],
+    guard: { at: 0 },
   };
   return { deps, calls, store };
 }
@@ -45,16 +48,19 @@ test("saving checks the input and stores a clean schedule", async () => {
 
   const good = await run.saveSchedule({ enabled: true, frequency: "weekly", time: "04:30", weekday: 1, type: "database", notifyOnSuccess: true }, deps);
   assert.equal(good.ok, true);
-  assert.equal(store.BackupSchedule.type, "database");
-  assert.ok(store.BackupSchedule.enabledAt);
+  assert.equal(store.BackupSchedules[0].type, "database");
+  assert.ok(store.BackupSchedules[0].enabledAt);
+  assert.equal(store.BackupSchedules.length, 1, "the older single-schedule call edits the first schedule");
+  assert.equal(store.BackupNotifications.notifyOnSuccess, true);
 });
 
 test("a due schedule starts one backup with its type, off-box choice and a Scheduled label", async () => {
   const { deps, calls, store } = harness({ settings: { BackupSchedule: enabled } });
   const first = await run.maybeRunScheduledBackup({}, deps);
   assert.equal(first.ran, true);
-  assert.deepEqual(calls.started, [{ task: "Backup", trigger: "Automatic", options: { type: "full", offbox: false, locations: null, trigger: "Scheduled" } }]);
-  assert.ok(store.BackupScheduleState.lastSlot, "the slot is recorded before the run");
+  assert.deepEqual(calls.started, [{ task: "Backup", trigger: "Automatic", options: { type: "full", offbox: false, locations: null, trigger: "Scheduled", scheduleId: "migrated", scheduleName: "Daily Full" } }]);
+  assert.ok(store.BackupSchedulesState.migrated.lastSlot, "the slot is recorded before the run");
+  assert.equal(store.BackupSchedule, null, "the old single schedule moved into the list");
   const second = await run.maybeRunScheduledBackup({}, deps);
   assert.deepEqual({ ran: second.ran, reason: second.reason }, { ran: false, reason: "not-yet" });
   assert.equal(calls.started.length, 1);

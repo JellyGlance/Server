@@ -2178,3 +2178,197 @@
 .bk-loc-form .bk-field {
   min-width: 0;
 }
+
+/* ---- Multiple schedules ---------------------------------------------------------------------- */
+.bk-sched-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--bk-line);
+}
+.bk-sched-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 2px;
+  border-bottom: 1px solid var(--bk-line);
+}
+.bk-sched-row.is-editing { background: color-mix(in srgb, var(--bk-red) 5%, transparent); }
+.bk-sched-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.bk-sched-main .bk-switch { margin-top: 2px; flex: none; }
+.bk-sched-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.bk-sched-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bk-sched-title strong {
+  overflow: hidden;
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.bk-sched-row.is-off .bk-sched-title strong,
+.bk-sched-row.is-off .bk-sched-summary { color: var(--bk-muted); }
+.bk-sched-off {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bk-surface-2);
+  color: var(--bk-muted);
+  font-size: 0.7rem;
+  font-style: normal;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.bk-sched-summary {
+  margin: 0;
+  color: var(--bk-text);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.bk-sched-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: var(--bk-text);
+  font-size: 0.78rem;
+}
+.bk-sched-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.bk-sched-confirm {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  max-width: 280px;
+  font-size: 0.84rem;
+  text-align: right;
+}
+.bk-sched-empty {
+  display: grid;
+  gap: 4px;
+  padding: 18px 2px;
+  border-top: 1px solid var(--bk-line);
+  border-bottom: 1px solid var(--bk-line);
+  color: var(--bk-muted);
+  font-size: 0.85rem;
+}
+.bk-sched-empty strong { color: var(--bk-text); }
+.bk-sched-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 16px;
+}
+.bk-sched-add .bk-form-status { min-width: 0; }
+.bk-sched-editor {
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid var(--bk-line);
+  border-radius: 14px;
+  background: var(--bk-surface);
+  min-width: 0;
+}
+.bk-sched-editor h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.bk-sched-editor .bk-targets {
+  margin-top: 0;
+  padding-left: 0;
+}
+.bk-sched-editor .bk-field,
+.bk-sched-editor .bk-fields { min-width: 0; }
+.bk-target.is-fixed span { color: var(--bk-text); }
+.bk-sched-keep {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bk-sched-keep legend {
+  float: none;
+  width: auto;
+  margin: 0 0 4px;
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.bk-sched-keep-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.bk-upcoming {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+}
+.bk-upcoming h3 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bk-muted);
+}
+.bk-upcoming ol {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--bk-line);
+}
+.bk-upcoming li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--bk-line);
+  font-size: 0.84rem;
+}
+.bk-upcoming time {
+  min-width: 9.5em;
+  font-variant-numeric: tabular-nums;
+}
+.bk-upcoming li span { min-width: 0; overflow-wrap: anywhere; }
+.bk-upcoming p { margin: 0; font-size: 0.84rem; }
+.bk-chip.is-schedule { color: var(--bk-text); background: color-mix(in srgb, var(--bk-red) 14%, transparent); max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
+.bk-chip.is-schedule.is-removed { color: var(--bk-muted); background: var(--bk-surface-2); font-style: italic; }
+.bk-chip.is-manual { color: var(--bk-muted); }
+
+@media (max-width: 760px) {
+  .bk-sched-row { flex-direction: column; gap: 10px; }
+  .bk-sched-main { width: 100%; }
+  .bk-sched-actions { justify-content: flex-start; padding-left: 52px; }
+  .bk-sched-confirm { justify-items: start; text-align: left; max-width: 100%; }
+  .bk-sched-editor { padding: 14px; }
+  .bk-sched-keep-grid { grid-template-columns: minmax(0, 1fr); }
+  .bk-upcoming time { min-width: 0; flex-basis: 100%; }
+}

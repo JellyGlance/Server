@@ -144,9 +144,12 @@ export const DEFAULT_RETENTION = { json: { keepLast: 5, keepDays: 0 }, database:
 // ---- Schedule form ------------------------------------------------------------------------------
 
 export const SCHEDULE_FREQUENCIES = ["daily", "weekly", "custom"];
-const SCHEDULE_FIELDS = ["enabled", "frequency", "time", "weekday", "cron", "type", "offbox", "destinations", "notifyOnSuccess", "notifyOnFailure"];
+const SCHEDULE_FIELDS = ["name", "enabled", "frequency", "time", "weekday", "cron", "type", "offbox", "destinations", "keepLast", "keepDays"];
+const NOTIFICATION_FIELDS = ["notifyOnSuccess", "notifyOnFailure"];
+export const MAX_SCHEDULE_NAME = 60;
 
 export const EMPTY_SCHEDULE = {
+  name: "",
   enabled: false,
   frequency: "daily",
   time: "03:00",
@@ -155,16 +158,21 @@ export const EMPTY_SCHEDULE = {
   type: "json",
   offbox: true,
   destinations: null,
-  notifyOnSuccess: false,
-  notifyOnFailure: true,
+  keepLast: 0,
+  keepDays: 0,
 };
 
-// Only the fields the form edits, with defaults filled in.
+export const EMPTY_NOTIFICATIONS = { notifyOnSuccess: false, notifyOnFailure: true };
+
+// Only the fields the form edits, with defaults filled in. A stored schedule keeps its retention in schedule.retention.
 export function scheduleForm(schedule = {}) {
   const form = { ...EMPTY_SCHEDULE };
-  for (const key of SCHEDULE_FIELDS) if (schedule?.[key] !== undefined && schedule[key] !== null) form[key] = schedule[key];
+  const source = { ...(schedule || {}), keepLast: schedule?.keepLast ?? schedule?.retention?.keepLast, keepDays: schedule?.keepDays ?? schedule?.retention?.keepDays };
+  for (const key of SCHEDULE_FIELDS) if (source[key] !== undefined && source[key] !== null) form[key] = source[key];
   form.weekday = Number(form.weekday) || 0;
   form.destinations = Array.isArray(form.destinations) ? [...form.destinations] : null;
+  form.keepLast = Number.isFinite(Number(form.keepLast)) && String(form.keepLast).trim() !== "" ? Number(form.keepLast) : form.keepLast;
+  form.keepDays = Number.isFinite(Number(form.keepDays)) && String(form.keepDays).trim() !== "" ? Number(form.keepDays) : form.keepDays;
   return form;
 }
 
@@ -178,12 +186,58 @@ export function isScheduleDirty(current, saved) {
 export function scheduleProblems(form = {}) {
   const value = scheduleForm(form);
   const problems = [];
+  if (String(value.name).trim().length > MAX_SCHEDULE_NAME) problems.push("name");
   if (value.frequency === "custom") {
     if (String(value.cron).trim().split(/\s+/).filter(Boolean).length !== 5) problems.push("cron");
   } else if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value.time))) {
     problems.push("time");
   }
+  const whole = (number, max) => Number.isInteger(Number(number)) && String(number).trim() !== "" && Number(number) >= 0 && Number(number) <= max;
+  if (!whole(value.keepLast, 365)) problems.push("keepLast");
+  if (!whole(value.keepDays, 3650)) problems.push("keepDays");
   return problems;
+}
+
+// The body the schedule API takes.
+export function scheduleBody(form = {}) {
+  const value = scheduleForm(form);
+  const { keepLast, keepDays, ...rest } = value;
+  return { ...rest, name: String(value.name).trim(), retention: { keepLast: Number(keepLast) || 0, keepDays: Number(keepDays) || 0 } };
+}
+
+export function notificationForm(notifications = {}) {
+  const form = { ...EMPTY_NOTIFICATIONS };
+  for (const key of NOTIFICATION_FIELDS) if (typeof notifications?.[key] === "boolean") form[key] = notifications[key];
+  return form;
+}
+
+export function isNotificationDirty(current, saved) {
+  const a = notificationForm(current);
+  const b = notificationForm(saved);
+  return NOTIFICATION_FIELDS.some((key) => a[key] !== b[key]);
+}
+
+// The checked "copy to" locations of a schedule form (this server is always kept, so it is not part of the list).
+export function pickedTargets(locations = [], form = {}) {
+  return form.offbox === false ? [] : resolveTargets(locations, form.destinations ?? null);
+}
+
+// Ticking or unticking one remote location: the new offbox and destinations values for the form.
+export function toggleScheduleTarget(locations = [], form = {}, id) {
+  const current = new Set(pickedTargets(locations, form));
+  if (current.has(id)) current.delete(id);
+  else current.add(id);
+  const picked = locations.map((location) => location.id).filter((value) => current.has(value));
+  if (!picked.length) return { offbox: false, destinations: null };
+  const enabled = resolveTargets(locations, null);
+  const all = picked.length === enabled.length && picked.every((value, index) => value === enabled[index]);
+  return { offbox: true, destinations: all ? null : picked };
+}
+
+// The names a schedule copies to, remote locations first; the caller adds "this server".
+export function targetNames(locations = [], schedule = {}) {
+  const ids = new Set(pickedTargets(locations, schedule));
+  return locations.filter((location) => ids.has(location.id)).map((location) => location.name);
 }
 
 export const NOTIFICATION_STATUSES = ["sent", "off", "disabled", "no-channel", "failed", "not-configured"];

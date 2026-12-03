@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { BACKUP_TYPES, EMPTY_SCHEDULE, isScheduleDirty, notificationStatusKey, scheduleForm, scheduleProblems, triggerKey, DEFAULT_RETENTION, ageInDays, canCopyOffbox, contentsOf, countByType, offboxStateOf, splitSafety, destinationProblems, formatFileSize, isDestinationDirty, normalizeDestination, sortNewestFirst, summarizeBackups } from "../src/lib/backups-view.js";
+import { BACKUP_TYPES, EMPTY_SCHEDULE, isNotificationDirty, notificationForm, pickedTargets, scheduleBody, targetNames, toggleScheduleTarget, isScheduleDirty, notificationStatusKey, scheduleForm, scheduleProblems, triggerKey, DEFAULT_RETENTION, ageInDays, canCopyOffbox, contentsOf, countByType, offboxStateOf, splitSafety, destinationProblems, formatFileSize, isDestinationDirty, normalizeDestination, sortNewestFirst, summarizeBackups } from "../src/lib/backups-view.js";
 
 describe("backups view helpers", () => {
   test("formats sizes", () => {
@@ -191,5 +191,50 @@ describe("backup locations helpers", () => {
     assert.deepEqual(scheduleForm({ destinations: ["a"] }).destinations, ["a"]);
     assert.equal(isScheduleDirty({ destinations: ["a"] }, { destinations: ["a"] }), false);
     assert.equal(isScheduleDirty({ destinations: ["a"] }, { destinations: null }), true);
+  });
+
+  test("a stored schedule fills the form, including its retention", () => {
+    const form = scheduleForm({ name: "Nightly", enabled: true, type: "full", retention: { keepLast: 7, keepDays: 30 }, id: "x" });
+    assert.deepEqual({ name: form.name, keepLast: form.keepLast, keepDays: form.keepDays }, { name: "Nightly", keepLast: 7, keepDays: 30 });
+    assert.equal("id" in form, false);
+    assert.equal(isScheduleDirty(form, { ...form, keepLast: 8 }), true);
+    assert.equal(isScheduleDirty(form, { ...form, name: "Other" }), true);
+  });
+
+  test("schedule problems cover the name and the retention numbers", () => {
+    assert.deepEqual(scheduleProblems({ name: "x".repeat(61) }), ["name"]);
+    assert.deepEqual(scheduleProblems({ keepLast: -1 }), ["keepLast"]);
+    assert.deepEqual(scheduleProblems({ keepLast: 366, keepDays: 3651 }), ["keepLast", "keepDays"]);
+    assert.deepEqual(scheduleProblems({ keepLast: "", keepDays: 1.5 }), ["keepLast", "keepDays"]);
+    assert.deepEqual(scheduleProblems({ keepLast: "7", keepDays: "30" }), []);
+  });
+
+  test("the schedule body nests retention as numbers and trims the name", () => {
+    const body = scheduleBody({ name: "  Weekly JSON ", enabled: true, frequency: "weekly", weekday: "1", time: "04:00", type: "json", keepLast: "4", keepDays: "", destinations: ["ftp"] });
+    assert.deepEqual(body, { name: "Weekly JSON", enabled: true, frequency: "weekly", time: "04:00", weekday: 1, cron: "0 3 * * *", type: "json", offbox: true, destinations: ["ftp"], retention: { keepLast: 4, keepDays: 0 } });
+  });
+
+  test("notification choices are their own form", () => {
+    assert.deepEqual(notificationForm({}), { notifyOnSuccess: false, notifyOnFailure: true });
+    assert.deepEqual(notificationForm({ notifyOnSuccess: true, extra: 1 }), { notifyOnSuccess: true, notifyOnFailure: true });
+    assert.equal(isNotificationDirty({ notifyOnSuccess: true }, {}), true);
+    assert.equal(isNotificationDirty({}, { notifyOnFailure: true }), false);
+  });
+
+  test("the copy-to list of a schedule and its one-line targets", () => {
+    const locations = [
+      { id: "nas", name: "NAS", enabled: true },
+      { id: "ftp", name: "FTP", enabled: true },
+      { id: "s3", name: "Cloud", enabled: false },
+    ];
+    assert.deepEqual(pickedTargets(locations, { offbox: true, destinations: null }), ["nas", "ftp"]);
+    assert.deepEqual(pickedTargets(locations, { offbox: false, destinations: null }), []);
+    assert.deepEqual(pickedTargets(locations, { offbox: true, destinations: ["ftp", "gone"] }), ["ftp"]);
+    assert.deepEqual(toggleScheduleTarget(locations, { offbox: true, destinations: null }, "ftp"), { offbox: true, destinations: ["nas"] });
+    assert.deepEqual(toggleScheduleTarget(locations, { offbox: true, destinations: ["nas"] }, "ftp"), { offbox: true, destinations: null });
+    assert.deepEqual(toggleScheduleTarget(locations, { offbox: true, destinations: ["nas"] }, "nas"), { offbox: false, destinations: null });
+    assert.deepEqual(toggleScheduleTarget(locations, { offbox: false, destinations: null }, "nas"), { offbox: true, destinations: ["nas"] });
+    assert.deepEqual(targetNames(locations, { offbox: true, destinations: ["ftp", "nas"] }), ["NAS", "FTP"]);
+    assert.deepEqual(targetNames(locations, { offbox: false }), []);
   });
 });

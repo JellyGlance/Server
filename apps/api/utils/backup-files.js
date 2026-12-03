@@ -46,12 +46,13 @@ function normalizeRetention(value = {}) {
 
 // Which files to delete. A file goes when it is beyond the newest keepLast of its type or older than keepDays.
 // The newest file of a type is never deleted, so a bad setting cannot empty the folder.
-function selectFilesToPrune(files, retention, now = Date.now()) {
+// exempt: names of files that follow another rule (a schedule's own retention) and are left out here.
+function selectFilesToPrune(files, retention, now = Date.now(), exempt = new Set()) {
   const rules = normalizeRetention(retention);
   const doomed = [];
   const byTime = (a, b) => new Date(b.datecreated || 0) - new Date(a.datecreated || 0);
   for (const type of BACKUP_TYPES) {
-    const group = files.filter((file) => file.type === type && !(type === "database" && isSafetyCopy(file.name))).sort(byTime);
+    const group = files.filter((file) => file.type === type && !exempt.has(file.name) && !(type === "database" && isSafetyCopy(file.name))).sort(byTime);
     group.forEach((file, index) => {
       if (index === 0) return;
       const { keepLast, keepDays } = rules[type];
@@ -113,6 +114,8 @@ async function scanJsonBackup(filePath) {
   let started = false;
   const source = fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 });
   const input = /\.gz$/i.test(filePath) ? source.pipe(zlib.createGunzip()) : source;
+  // pipe() does not pass errors on: a file deleted while it is being read (retention) must end the scan, not the process.
+  if (input !== source) source.on("error", (error) => input.destroy(error));
   for await (const chunk of input) {
     for (let i = 0; i < chunk.length; i++) {
       const byte = chunk[i];

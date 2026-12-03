@@ -16,6 +16,7 @@ const sanitizeFilename = require("../utils/sanitizer");
 const { getBackupDir } = require("../utils/storage-paths");
 const { listBackupFiles, classifyBackupFile, normalizeRetention, isSafetyCopy, settleScans } = require("../utils/backup-files");
 const backupRun = require("../classes/backup-run");
+const scheduleList = require("../classes/backup-schedule-list");
 const { verifyZip } = require("../classes/backup-zip");
 const { uploadBackupRemote } = require("../classes/command-center");
 const { store: locationStore } = require("../classes/backup-copy");
@@ -485,7 +486,8 @@ async function listWithDetails() {
   const options = { offbox, inspect: fullBackup.cachedInspection };
   listBackupFiles(directory, options);
   await settleScans();
-  return listBackupFiles(directory, options).map((file) => ({ ...file, copies: backupLocations.copiesForFile(copies, file.name, remotes) }));
+  const { schedules, origins } = await backupRun.originContext().catch(() => ({ schedules: [], origins: {} }));
+  return listBackupFiles(directory, options).map((file) => ({ ...file, copies: backupLocations.copiesForFile(copies, file.name, remotes), origin: scheduleList.originView(origins, file.name, schedules) }));
 }
 
 router.get("/files", async (req, res) => {
@@ -539,27 +541,92 @@ router.post("/retention", async (req, res) => {
 
 // ---- Schedule and notifications ----------------------------------------------------------------
 
-router.get("/schedule", async (req, res) => {
+// Every schedule with its next run and last run, the combined next runs, and the global notification choice.
+// /schedule is the older single-schedule address; it answers with the same overview.
+async function sendOverview(res) {
+  res.json(await backupRun.overview());
+}
+
+router.get(["/schedule", "/schedules"], async (req, res) => {
   try {
-    res.json(await backupRun.overview());
+    await sendOverview(res);
   } catch (error) {
     console.error(error);
-    res.status(500).send("Unable to load the backup schedule");
+    res.status(500).send("Unable to load the backup schedules");
   }
 });
 
+function scheduleAudit(schedule) {
+  return { id: schedule.id, name: schedule.name, enabled: schedule.enabled, frequency: schedule.frequency, type: schedule.type };
+}
+
+function rejectSchedule(res, result) {
+  if (result.notFound) {
+    res.status(404).json({ error: "That schedule no longer exists" });
+    return;
+  }
+  const error = result.errors?.includes("limit") ? "There is a limit on how many schedules can be set up" : "Some schedule settings are not valid";
+  res.status(400).json({ error, errors: result.errors });
+}
+
+// The older single-schedule call: edits the first schedule (or creates it); may also carry the notification toggles.
 router.post("/schedule", async (req, res) => {
   try {
     const result = await backupRun.saveSchedule(req.body);
-    if (!result.ok) {
-      res.status(400).json({ error: "Some schedule settings are not valid", errors: result.errors });
-      return;
-    }
-    await addAuditEntry(req, "backup.schedule_changed", { enabled: result.schedule.enabled, frequency: result.schedule.frequency, type: result.schedule.type }).catch(() => {});
-    res.json(await backupRun.overview());
+    if (!result.ok) return rejectSchedule(res, result);
+    await addAuditEntry(req, "backup.schedule_changed", scheduleAudit(result.schedule)).catch(() => {});
+    await sendOverview(res);
   } catch (error) {
     console.error(error);
     res.status(500).send("Unable to save the backup schedule");
+  }
+});
+
+router.post("/schedules", async (req, res) => {
+  try {
+    const result = await backupRun.createSchedule(req.body);
+    if (!result.ok) return rejectSchedule(res, result);
+    await addAuditEntry(req, "backup.schedule_added", scheduleAudit(result.schedule)).catch(() => {});
+    await sendOverview(res);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to add the backup schedule");
+  }
+});
+
+router.put("/schedules/:id", async (req, res) => {
+  try {
+    const result = await backupRun.updateSchedule(req.params.id, req.body);
+    if (!result.ok) return rejectSchedule(res, result);
+    await addAuditEntry(req, "backup.schedule_changed", scheduleAudit(result.schedule)).catch(() => {});
+    await sendOverview(res);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to save the backup schedule");
+  }
+});
+
+router.delete("/schedules/:id", async (req, res) => {
+  try {
+    const result = await backupRun.deleteSchedule(req.params.id);
+    if (!result.ok) return rejectSchedule(res, result);
+    await addAuditEntry(req, "backup.schedule_removed", scheduleAudit(result.schedule)).catch(() => {});
+    await sendOverview(res);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to remove the backup schedule");
+  }
+});
+
+// Success and failure notifications are one choice for all schedules.
+router.post("/notifications", async (req, res) => {
+  try {
+    const result = await backupRun.saveNotifications(req.body);
+    await addAuditEntry(req, "backup.notifications_changed", result.notifications).catch(() => {});
+    await sendOverview(res);
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to save the notification settings");
   }
 });
 

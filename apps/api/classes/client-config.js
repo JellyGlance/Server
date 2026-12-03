@@ -9,6 +9,7 @@ const CLIENT_HIDDEN_SETTINGS = [
   "BackupDestinations",
   "BackupCopies",
   "BackupOffbox",
+  "BackupOrigins",
   "Integrations",
   "IntegrationData",
   "IntegrationHealthHistory",

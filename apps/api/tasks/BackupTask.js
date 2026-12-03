@@ -40,7 +40,8 @@ async function runBackupTask(triggerType = triggertype.Automatic, options = {}) 
     console.log("Scheduled Backup Complete");
     parentPort.postMessage({ status: "complete", backup: result });
   } catch (error) {
-    parentPort.postMessage({ status: "error", message: error.message });
+    const backupInfo = { ok: false, error: error.message, type: options.type, trigger: options.trigger || null, scheduleId: options.scheduleId || null, scheduleName: options.scheduleName || null, files: [] };
+    parentPort.postMessage({ status: "error", message: error.message, backup: backupInfo });
 
     console.log(error);
     return [];

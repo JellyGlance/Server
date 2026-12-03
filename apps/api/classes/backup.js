@@ -12,9 +12,11 @@ const { uploadBackupRemote } = require("./command-center");
 const taskstate = require("../logging/taskstate");
 const { tables } = require("../global/backup_tables");
 const {
+  classifyBackupFile,
   listBackupFiles,
   selectFilesToPrune,
 } = require("../utils/backup-files");
+const scheduleList = require("./backup-schedule-list");
 const { createDatabaseDump, createFullZipBackup } = require("./full-backup");
 
 // Database connection parameters
@@ -47,10 +49,16 @@ function failRun(refLog, message) {
   refLog.logData.push({ color: "red", Message: "Backup Failed with errors" });
 }
 
-// Deletes files beyond the retention rules (per type) and returns how many were removed.
-function pruneBackups(directoryPath, retention, refLog) {
+// Deletes files beyond the retention rules and returns how many were removed. Backups made by a schedule that has its
+// own retention follow that schedule's rule; everything else follows the per-type rules.
+function pruneBackups(directoryPath, retention, refLog, { origins = {}, schedules = [] } = {}) {
   const files = listBackupFiles(directoryPath);
-  const doomed = selectFilesToPrune(files, retention);
+  const governed = scheduleList.governedNames(files, origins, schedules);
+  const byName = new Map();
+  for (const file of [...scheduleList.selectScheduleVictims(files, origins, schedules), ...selectFilesToPrune(files, retention, Date.now(), governed)]) {
+    byName.set(file.name, file);
+  }
+  const doomed = [...byName.values()];
   for (const file of doomed) {
     const target = path.join(directoryPath, file.name);
     fs.unlinkSync(target);
@@ -191,6 +199,8 @@ async function backup(refLog, options = {}) {
     ok: true,
     type,
     trigger: options.trigger || null,
+    scheduleId: options.scheduleId || null,
+    scheduleName: options.scheduleName || null,
     files: [],
     removed: 0,
     error: null,
@@ -230,6 +240,7 @@ async function backup(refLog, options = {}) {
 
   const wanted = [type];
   const errors = [];
+  const made = {};
   for (const kind of wanted) {
     try {
       const created =
@@ -246,6 +257,7 @@ async function backup(refLog, options = {}) {
         options.offbox === false
           ? { skipped: true }
           : await uploadBackupRemote(created.path, refLog, options.locations ?? null);
+      Object.assign(made, scheduleList.recordOrigin({}, created.name, { scheduleId: options.scheduleId, scheduleName: options.scheduleName, trigger: options.trigger }));
       summary.files.push({
         type: created.type,
         name: created.name,
@@ -265,11 +277,19 @@ async function backup(refLog, options = {}) {
       color: "dodgerblue",
       Message: "Removing old backups",
     });
+    // Schedules and the record of who made what are read fresh: they may have changed since the run started.
+    const admin = require("./admin-history");
+    const fresh = (await admin.getSettings().catch(() => null)) || config.settings || {};
+    const origins = { ...(fresh.BackupOrigins || {}), ...made };
     summary.removed = pruneBackups(
       backuppath,
       config.settings?.BackupRetention,
       refLog,
+      { origins, schedules: Array.isArray(fresh.BackupSchedules) ? fresh.BackupSchedules : [] },
     );
+    // Remember which schedule made each backup that is still there.
+    const remaining = fs.readdirSync(backuppath).filter((name) => classifyBackupFile(name));
+    await admin.mergeSettings({ BackupOrigins: scheduleList.tidyOrigins(origins, remaining) });
   } catch (error) {
     console.log(error);
     refLog.logData.push({

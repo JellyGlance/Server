@@ -240,11 +240,13 @@ function buildBackupNotification(summary = {}, { test = false } = {}) {
   const offbox = offboxState(files);
   const offboxError = files.map((file) => file.offbox?.error).find(Boolean) || null;
   const trigger = summary.trigger || "Manual";
+  const scheduleName = summary.scheduleName ? String(summary.scheduleName).slice(0, 60) : null;
+  const who = scheduleName ? `${trigger} "${scheduleName}"` : trigger;
   const typeLabel = TYPE_LABELS[summary.type] || TYPE_LABELS.json;
   const offboxText = offbox === "copied" ? "copied off-box" : offbox === "failed" ? `off-box copy failed${offboxError ? ` (${offboxError})` : ""}` : "no off-box copy";
   const parts = ok
-    ? [`Backup completed (${trigger}, ${typeLabel})`, size ? formatBytes(size) : null, formatDuration(summary.durationMs), offboxText]
-    : [`Backup failed (${trigger}, ${typeLabel})`, summary.error || "see the task log", formatDuration(summary.durationMs), files.length ? offboxText : null];
+    ? [`Backup completed (${who}, ${typeLabel})`, size ? formatBytes(size) : null, formatDuration(summary.durationMs), offboxText]
+    : [`Backup failed (${who}, ${typeLabel})`, summary.error || "see the task log", formatDuration(summary.durationMs), files.length ? offboxText : null];
   const message = `${test ? "Test notification. " : ""}${parts.filter(Boolean).join(" · ")}`;
   return {
     event: ok ? "task_completed" : "task_failed",
@@ -256,6 +258,8 @@ function buildBackupNotification(summary = {}, { test = false } = {}) {
       backupType: summary.type || "json",
       backupTypeLabel: typeLabel,
       trigger,
+      scheduleId: summary.scheduleId || null,
+      scheduleName,
       files: files.map((file) => file.name),
       sizeBytes: size,
       sizeText: formatBytes(size),

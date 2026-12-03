@@ -443,6 +443,19 @@ function BackupPage() {
     );
   }
 
+  // Which schedule made a backup, or that it was made by hand. Nothing is shown for older backups that were never tracked.
+  function renderOrigin(file) {
+    const origin = file.origin;
+    if (file.safety || !origin) return null;
+    if (origin.kind === "manual") return <span className="bk-chip is-manual">{t("BACKUPS_PAGE.FILES.ORIGIN_MANUAL")}</span>;
+    const name = origin.name || t("BACKUPS_PAGE.FILES.ORIGIN_UNKNOWN");
+    return (
+      <span className={`bk-chip is-schedule${origin.removed ? " is-removed" : ""}`} title={t(origin.removed ? "BACKUPS_PAGE.FILES.ORIGIN_REMOVED_TITLE" : "BACKUPS_PAGE.FILES.ORIGIN_TITLE", { name })}>
+        {name}
+      </span>
+    );
+  }
+
   function canCopy(file) {
     return Boolean(file) && !file.safety && !file.damaged && remoteLocations.length > 0;
   }
@@ -462,6 +475,7 @@ function BackupPage() {
                   <span>{formatWhen(file.datecreated)}</span>
                   <span title={file.type === "json" ? t(/\.gz$/i.test(file.name) ? "BACKUPS_PAGE.FILES.SIZE_JSON_GZ" : "BACKUPS_PAGE.FILES.SIZE_JSON") : undefined}>{formatFileSize(file.size)}</span>
                   {renderContents(file)}
+                  {renderOrigin(file)}
                   {renderCopies(file)}
                   {file.pg?.server ? <small className="bk-pg">{t("BACKUPS_PAGE.FILES.PG", { version: file.pg.server })}</small> : null}
                 </div>
@@ -622,7 +636,7 @@ function BackupPage() {
           <span>{t("BACKUPS_PAGE.STATS.NEXT")}</span>
           <strong>{nextRun ? formatWhen(nextRun) : t("BACKUPS_PAGE.STATS.NEXT_NONE")}</strong>
           <small>
-            {scheduleOverview?.timezone || (enabledLocations.length ? t("BACKUPS_PAGE.LOCATIONS.COUNT", { count: enabledLocations.length }) : t("BACKUPS_PAGE.STATS.OFFBOX_LOCAL"))}
+            {scheduleOverview?.upcoming?.[0]?.name ? `${scheduleOverview.upcoming[0].name} · ${scheduleOverview.timezone || ""}` : scheduleOverview?.timezone || (enabledLocations.length ? t("BACKUPS_PAGE.LOCATIONS.COUNT", { count: enabledLocations.length }) : t("BACKUPS_PAGE.STATS.OFFBOX_LOCAL"))}
           </small>
         </li>
         <li>
@@ -758,7 +772,7 @@ function BackupPage() {
       <section className="bk-section" aria-labelledby={`${uid}-retention`}>
         <div className="bk-section-head">
           <h2 id={`${uid}-retention`}>{t("BACKUPS_PAGE.RETENTION.TITLE")}</h2>
-          <span>{t("BACKUPS_PAGE.RETENTION.HINT")}</span>
+          <span>{t("BACKUPS_PAGE.RETENTION.HINT")} {t("BACKUPS_PAGE.RETENTION.SCHEDULE_NOTE")}</span>
         </div>
         <form className="bk-card bk-retention" onSubmit={saveRetention}>
           {BACKUP_TYPES.map((type) => (

@@ -130,3 +130,10 @@ test("list reports the contents for databases and full zips from their inspectio
   assert.equal(damaged.damaged, true);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("counting a gzipped JSON backup that was deleted meanwhile fails the scan instead of crashing the process", async () => {
+  const { scanJsonBackup } = require("../utils/backup-files");
+  const missing = require("path").join(require("os").tmpdir(), `jg-missing-${process.pid}.json.gz`);
+  await assert.rejects(scanJsonBackup(missing), { code: "ENOENT" });
+  await new Promise((resolve) => setImmediate(resolve));
+});
