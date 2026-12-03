@@ -130,6 +130,8 @@ const DEFAULT_SCHEDULE = {
   cron: "0 3 * * *",
   type: "json",
   offbox: true,
+  // null copies to every enabled backup location; a list of ids copies only to those.
+  destinations: null,
   notifyOnSuccess: false,
   notifyOnFailure: true,
   enabledAt: null,
@@ -166,6 +168,9 @@ function normalizeSchedule(input = {}, { now = new Date(), previous = null } = {
   if (source.type !== undefined && !TYPES.includes(source.type)) errors.push("type");
   else if (source.type) schedule.type = source.type;
   schedule.offbox = source.offbox === undefined ? DEFAULT_SCHEDULE.offbox : source.offbox === true || source.offbox === "true";
+  if (source.destinations === null || source.destinations === undefined) schedule.destinations = null;
+  else if (Array.isArray(source.destinations) && source.destinations.length <= 50) schedule.destinations = [...new Set(source.destinations.map((id) => String(id).trim()).filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)))];
+  else errors.push("destinations");
   schedule.notifyOnSuccess = source.notifyOnSuccess === true || source.notifyOnSuccess === "true";
   schedule.notifyOnFailure = source.notifyOnFailure === undefined ? DEFAULT_SCHEDULE.notifyOnFailure : source.notifyOnFailure === true || source.notifyOnFailure === "true";
 

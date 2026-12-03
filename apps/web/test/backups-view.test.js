@@ -132,3 +132,64 @@ describe("full backup helpers", () => {
     assert.equal(triggerKey("odd"), "MANUAL");
   });
 });
+
+import { LOCATION_TYPES, changeLocationType, copyChips, formatPercent, locationForm, locationPayload, locationProblems, locationTarget, resolveTargets, toggleTarget } from "../src/lib/backups-view.js";
+
+describe("backup locations helpers", () => {
+  test("builds forms and payloads without leaking secrets back", () => {
+    assert.deepEqual(LOCATION_TYPES, ["smb", "nfs", "ftp", "sftp", "webdav", "s3"]);
+    const form = locationForm({ id: "a", type: "ftp", name: "Box", host: "ftp.example.com", port: 990, security: "implicit", hasPassword: true, retention: { keepLast: 4, keepDays: 0 } });
+    assert.equal(form.password, "");
+    assert.equal(form.hasPassword, true);
+    const payload = locationPayload(form);
+    assert.equal(payload.password, undefined, "a blank password keeps the saved one");
+    assert.deepEqual(payload.retention, { keepLast: 4, keepDays: 0 });
+    assert.equal(payload.security, "implicit");
+    assert.equal(payload.share, undefined);
+    assert.equal(locationPayload({ ...form, password: "pw" }).password, "pw");
+    assert.equal(locationPayload({ ...locationForm({ type: "nfs" }), path: "/mnt/x", password: "pw" }).password, undefined);
+    assert.equal(changeLocationType(locationForm({ type: "smb" }), "sftp").port, 22);
+    assert.equal(locationForm({}).type, "smb");
+  });
+
+  test("flags missing fields per type", () => {
+    assert.deepEqual(locationProblems(locationForm({ type: "smb" })).sort(), ["host", "share", "username"]);
+    assert.deepEqual(locationProblems({ ...locationForm({ type: "smb" }), host: "nas", share: "b", username: "me", folder: "../x" }), ["folder"]);
+    assert.deepEqual(locationProblems({ ...locationForm({ type: "nfs" }), path: "/mnt/nas" }), []);
+    assert.deepEqual(locationProblems({ ...locationForm({ type: "nfs" }), path: "mnt" }), ["path"]);
+    assert.deepEqual(locationProblems({ ...locationForm({ type: "ftp" }), host: "ftp.example.com" }), []);
+    assert.deepEqual(locationProblems({ ...locationForm({ type: "sftp" }), host: "h", username: "u" }), ["password"]);
+    assert.deepEqual(locationProblems({ ...locationForm({ type: "sftp", hasPrivateKey: true }), host: "h", username: "u" }), []);
+    assert.deepEqual(locationProblems({ ...locationForm({ type: "s3" }), url: "https://s3.example.com" }).sort(), ["bucket", "password", "username"]);
+  });
+
+  test("describes where a location points", () => {
+    assert.equal(locationTarget({ type: "smb", host: "nas", share: "backups", folder: "jg/nightly" }), "\\\\nas\\backups\\jg\\nightly");
+    assert.equal(locationTarget({ type: "nfs", path: "/mnt/nas" }), "/mnt/nas");
+    assert.equal(locationTarget({ type: "ftp", host: "f", port: 21, security: "explicit", folder: "bk" }), "ftps://f/bk");
+    assert.equal(locationTarget({ type: "sftp", host: "h", port: 2222, username: "me" }), "sftp://me@h:2222");
+    assert.equal(locationTarget({ type: "s3", url: "https://s3.example.com", bucket: "b" }), "b · s3.example.com");
+    assert.equal(locationTarget({ type: "webdav", url: "https://dav/x" }), "https://dav/x");
+  });
+
+  test("lists copies and resolves which locations a run uses", () => {
+    const chips = copyChips({ copies: [{ id: "a", name: "NAS", type: "smb", ok: false, error: "denied" }] });
+    assert.deepEqual(chips.map((chip) => [chip.id, chip.ok]), [["local", true], ["a", false]]);
+    assert.equal(copyChips({}).length, 1);
+    const locations = [{ id: "a" }, { id: "b", enabled: false }, { id: "c" }];
+    assert.deepEqual(resolveTargets(locations, null), ["a", "c"]);
+    assert.deepEqual(resolveTargets(locations, ["b", "gone"]), ["b"]);
+    assert.deepEqual(toggleTarget(locations, null, "a"), ["c"]);
+    assert.equal(toggleTarget(locations, ["c"], "a"), null);
+    assert.deepEqual(toggleTarget(locations, null, "b"), ["a", "b", "c"]);
+    assert.equal(formatPercent(25, 100), 25);
+    assert.equal(formatPercent(1, 0), 0);
+  });
+
+  test("schedule form keeps the destination list and notices changes to it", () => {
+    assert.equal(scheduleForm({}).destinations, null);
+    assert.deepEqual(scheduleForm({ destinations: ["a"] }).destinations, ["a"]);
+    assert.equal(isScheduleDirty({ destinations: ["a"] }, { destinations: ["a"] }), false);
+    assert.equal(isScheduleDirty({ destinations: ["a"] }, { destinations: null }), true);
+  });
+});

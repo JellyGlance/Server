@@ -28,7 +28,7 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 wget fontconfig fonts-dejavu-core \
+  && apt-get install -y --no-install-recommends python3 wget fontconfig fonts-dejavu-core smbclient \
   && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /app/config /app/backups
 

@@ -1,6 +1,5 @@
 const { mediaServerAuthHeaders } = require("./server-type");
 const fs = require("fs");
-const path = require("path");
 const db = require("../db");
 const { catalogCountSql, catalogCounts } = require("./library-types");
 const { axios } = require("./axios");
@@ -970,11 +969,12 @@ async function buildDigestWidgets() {
 
 async function buildBackupWidgets() {
   const settings = await getSettings().catch(() => ({}));
-  const dest = settings.BackupDestination || {};
+  const remotes = await require("./backup-copy").store().list().then((result) => result.list.filter((item) => item.enabled !== false)).catch(() => []);
   return widgetPayload({
     backupAt: settings.lastBackup || null,
-    kind: String(dest.kind || "local").toLowerCase(),
-    configured: Boolean(dest.url || dest.kind),
+    kind: remotes.length === 0 ? "local" : remotes.length === 1 ? remotes[0].type : "multiple",
+    configured: remotes.length > 0,
+    locations: remotes.length,
   });
 }
 
@@ -1268,7 +1268,6 @@ async function getJellyfinStatus() {
   }
 }
 
-const OFFBOX_LOG_LIMIT = 60;
 const DESTINATION_TEST_FILE = "jellyglance-connection-test.txt";
 
 function contentTypeFor(filename) {
@@ -1349,19 +1348,6 @@ async function testBackupDestination(dest = {}) {
 }
 
 // Last results of the off-box copy, newest 60, keyed by file name. The list on the Backups page reads this.
-async function recordOffboxResult(filename, result) {
-  try {
-    const settings = await getSettings().catch(() => ({}));
-    const current = settings.BackupOffbox && typeof settings.BackupOffbox === "object" ? settings.BackupOffbox : {};
-    const entries = Object.entries({ ...current, [filename]: { ...result, at: new Date().toISOString() } })
-      .sort((a, b) => new Date(b[1].at) - new Date(a[1].at))
-      .slice(0, OFFBOX_LOG_LIMIT);
-    await mergeSettings({ BackupOffbox: Object.fromEntries(entries) });
-  } catch (error) {
-    console.error("Unable to record off-box copy result:", error.message);
-  }
-}
-
 function describeFile(filePath) {
   return new Promise((resolve, reject) => {
     const hash = require("crypto").createHash("sha256");
@@ -1376,22 +1362,9 @@ function describeFile(filePath) {
   });
 }
 
-async function uploadBackupRemote(filePath, refLog) {
-  const config = await new configClass().getConfig();
-  const dest = config.settings?.BackupDestination || {};
-  const kind = String(dest.kind || "local").toLowerCase();
-  if (kind === "local" || !dest.url) return { skipped: true };
-  const filename = path.basename(filePath);
-  try {
-    await sendToDestination(dest, filename, await describeFile(filePath));
-    refLog?.logData?.push({ color: "lawngreen", Message: `Copied backup to ${kind}` });
-    await recordOffboxResult(filename, { ok: true, kind });
-    return { ok: true };
-  } catch (error) {
-    refLog?.logData?.push({ color: "orange", Message: `Remote backup copy failed: ${error.message}` });
-    await recordOffboxResult(filename, { ok: false, kind, error: String(error.message || "Copy failed").slice(0, 200) });
-    return { ok: false, error: error.message };
-  }
+// Copies a finished backup to the backup locations (ids null = every enabled one). Kept here for older callers.
+async function uploadBackupRemote(filePath, refLog, ids = null) {
+  return require("./backup-copy").store().copyFile(filePath, { ids, refLog });
 }
 
 function integrationSlug(integration) {
@@ -1768,7 +1741,9 @@ module.exports = {
   rememberDevices,
   uploadBackupRemote,
   testBackupDestination,
-  recordOffboxResult,
+  sendToDestination,
+  deleteFromDestination,
+  describeFile,
   pingThirdParty,
   fetchAutobrrHits,
   retryFailedGrab,

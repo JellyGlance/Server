@@ -53,7 +53,7 @@ test("a due schedule starts one backup with its type, off-box choice and a Sched
   const { deps, calls, store } = harness({ settings: { BackupSchedule: enabled } });
   const first = await run.maybeRunScheduledBackup({}, deps);
   assert.equal(first.ran, true);
-  assert.deepEqual(calls.started, [{ task: "Backup", trigger: "Automatic", options: { type: "full", offbox: false, trigger: "Scheduled" } }]);
+  assert.deepEqual(calls.started, [{ task: "Backup", trigger: "Automatic", options: { type: "full", offbox: false, locations: null, trigger: "Scheduled" } }]);
   assert.ok(store.BackupScheduleState.lastSlot, "the slot is recorded before the run");
   const second = await run.maybeRunScheduledBackup({}, deps);
   assert.deepEqual({ ran: second.ran, reason: second.reason }, { ran: false, reason: "not-yet" });

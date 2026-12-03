@@ -49,3 +49,8 @@ test("publicAuth only exposes mode and label", () => {
   assert.equal(publicAuth(null), null);
   assert.equal(publicAuth({}), null);
 });
+
+test("backup location settings never reach the browser config", () => {
+  const out = clientSettings({ BackupDestination: { url: "https://dav" }, BackupDestinations: [{ password: "enc" }], BackupCopies: {}, BackupOffbox: {}, other: 1 });
+  assert.deepEqual(Object.keys(out), ["other"]);
+});

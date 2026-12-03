@@ -177,7 +177,7 @@ async function maybeRunScheduledBackup({ now, dryRun = false } = {}, deps) {
   const due = evaluateDue({ schedule, now: at, lastSlot: state.lastSlot || null });
   if (flags.automationDisabled) return { ran: false, reason: "automation-disabled", wouldRun: due.due, slot: due.slot ? due.slot.toISOString() : null };
   if (!due.due) return { ran: false, reason: due.reason, slot: due.slot ? due.slot.toISOString() : null };
-  const options = { type: schedule.type, offbox: schedule.offbox, trigger: "Scheduled" };
+  const options = { type: schedule.type, offbox: schedule.offbox, locations: schedule.destinations ?? null, trigger: "Scheduled" };
   if (dryRun) return { ran: false, dryRun: true, wouldRun: true, reason: "due", slot: due.slot.toISOString(), options };
 
   const manager = d.getTaskManager();

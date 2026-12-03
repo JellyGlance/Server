@@ -131,3 +131,10 @@ test("failure notification carries the error and a failed off-box copy", () => {
   const test = buildBackupNotification({ ok: true, files: [] }, { test: true });
   assert.match(test.payload.message, /^Test notification\. /);
 });
+
+test("schedule destinations default to every enabled location and accept a list of ids", () => {
+  assert.equal(normalizeSchedule({}).schedule.destinations, null);
+  assert.deepEqual(normalizeSchedule({ destinations: ["a1", "a1", "b-2", "bad id!"] }).schedule.destinations, ["a1", "b-2"]);
+  assert.deepEqual(normalizeSchedule({ destinations: [] }).schedule.destinations, []);
+  assert.deepEqual(normalizeSchedule({ destinations: "a1" }).errors, ["destinations"]);
+});

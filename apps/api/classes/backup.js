@@ -245,7 +245,7 @@ async function backup(refLog, options = {}) {
       const copy =
         options.offbox === false
           ? { skipped: true }
-          : await uploadBackupRemote(created.path, refLog);
+          : await uploadBackupRemote(created.path, refLog, options.locations ?? null);
       summary.files.push({
         type: created.type,
         name: created.name,

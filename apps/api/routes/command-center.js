@@ -59,7 +59,6 @@ const {
   runWidgetRequestAction,
   refreshWidgetItem,
   getJellyfinStatus,
-  testBackupDestination,
 } = require("../classes/command-center");
 const { canViewAllUsers } = require("../classes/stats-access");
 const { visibleSessions } = require("../classes/session-visibility");
@@ -366,41 +365,44 @@ router.post("/playback-retention", async (req, res) => {
   }
 });
 
+// Older single-destination endpoints, now backed by the backup locations list (the first WebDAV/S3 entry).
+function legacyLocationInput(body = {}) {
+  const kind = String(body.kind || "local").toLowerCase();
+  return {
+    type: kind === "s3" ? "s3" : "webdav",
+    url: String(body.url || "").trim(),
+    username: String(body.username || "").trim(),
+    password: String(body.secret || ""),
+    bucket: String(body.bucket || "").trim(),
+    region: String(body.region || "us-east-1").trim(),
+    prefix: String(body.prefix || "").trim(),
+  };
+}
+
 router.post("/setBackupDestination", async (req, res) => {
   try {
-    const dest = req.body || {};
-    await mergeSettings({
-      BackupDestination: {
-        kind: String(dest.kind || "local").toLowerCase(),
-        url: String(dest.url || "").trim(),
-        username: String(dest.username || "").trim(),
-        secret: String(dest.secret || "").trim(),
-        bucket: String(dest.bucket || "").trim(),
-        region: String(dest.region || "us-east-1").trim(),
-        prefix: String(dest.prefix || "").trim(),
-      },
-    });
-    res.send({ ok: true });
+    const store = require("../classes/backup-copy").store();
+    const kind = String(req.body?.kind || "local").toLowerCase();
+    const { list } = await store.list();
+    const existing = list.find((item) => item.type === "webdav" || item.type === "s3");
+    if (kind === "local") {
+      if (existing) await store.remove(existing.id);
+      return res.send({ ok: true });
+    }
+    const result = await store.save(legacyLocationInput(req.body), existing && existing.type === (kind === "s3" ? "s3" : "webdav") ? existing.id : null);
+    if (!result.ok) return res.status(result.status || 400).send({ error: "Check the destination details", fields: result.errors });
+    res.send({ ok: true, id: result.location.id });
   } catch (error) {
     res.status(500).send({ error: "Unable to save backup destination" });
   }
 });
 
-// Writes and removes a small marker file at the destination in the request (or the saved one for blank fields).
 router.post("/testBackupDestination", async (req, res) => {
   try {
-    const saved = (await getSettings().catch(() => ({}))).BackupDestination || {};
-    const body = req.body || {};
-    const dest = {
-      kind: String(body.kind || saved.kind || "local").toLowerCase(),
-      url: String(body.url ?? saved.url ?? "").trim(),
-      username: String(body.username ?? saved.username ?? "").trim(),
-      secret: String(body.secret || saved.secret || "").trim(),
-      bucket: String(body.bucket ?? saved.bucket ?? "").trim(),
-      region: String(body.region || saved.region || "us-east-1").trim(),
-      prefix: String(body.prefix ?? saved.prefix ?? "").trim(),
-    };
-    res.send(await testBackupDestination(dest));
+    const store = require("../classes/backup-copy").store();
+    const { list } = await store.list();
+    const existing = list.find((item) => item.type === "webdav" || item.type === "s3");
+    res.send(await store.test({ ...legacyLocationInput(req.body), id: existing?.id }));
   } catch (error) {
     res.status(500).send({ ok: false, message: "Unable to test the destination" });
   }

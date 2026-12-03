@@ -14,9 +14,6 @@ import FileTextLineIcon from "remixicon-react/FileTextLineIcon";
 import FileZipLineIcon from "remixicon-react/FileZipLineIcon";
 import InformationLineIcon from "remixicon-react/InformationLineIcon";
 import More2LineIcon from "remixicon-react/More2LineIcon";
-import EyeFillIcon from "remixicon-react/EyeFillIcon";
-import EyeOffFillIcon from "remixicon-react/EyeOffFillIcon";
-import PulseLineIcon from "remixicon-react/PulseLineIcon";
 import RefreshLineIcon from "remixicon-react/RefreshLineIcon";
 import UploadCloud2LineIcon from "remixicon-react/UploadCloud2LineIcon";
 import axios from "../../../lib/axios_instance";
@@ -24,23 +21,21 @@ import { formatDate as formatLocaleDate } from "../../../lib/format-date";
 import {
   BACKUP_TYPES,
   DEFAULT_RETENTION,
-  EMPTY_DESTINATION,
   ageInDays,
   canConfirmFullRestore,
-  canCopyOffbox,
   clampRetentionValue,
   compatItems,
   contentsOf,
-  destinationProblems,
+  copyChips,
   isRetentionDirty,
   formatFileSize,
-  isDestinationDirty,
-  normalizeDestination,
-  offboxStateOf,
+  resolveTargets,
   sortNewestFirst,
+  toggleTarget,
   splitSafety,
   summarizeBackups,
 } from "../../../lib/backups-view";
+import BackupLocations from "./backup_locations";
 import BackupSchedule from "./backup_schedule";
 import "../../css/settings/backups-page.css";
 
@@ -67,34 +62,10 @@ function StatusDot({ ok }) {
   return ok ? <CheckboxCircleFillIcon size={14} aria-hidden="true" /> : <ErrorWarningFillIcon size={14} aria-hidden="true" />;
 }
 
-function SecretInput({ id, value, onChange, placeholder, label, describedBy }) {
-  const { t } = useTranslation();
-  const [shown, setShown] = useState(false);
-  return (
-    <span className="bk-secret">
-      <input
-        id={id}
-        type={shown ? "text" : "password"}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        autoComplete="off"
-        spellCheck={false}
-        aria-label={label}
-        aria-describedby={describedBy}
-      />
-      <button type="button" onClick={() => setShown(!shown)} aria-pressed={shown} aria-label={shown ? t("BACKUPS_PAGE.FORM.HIDE") : t("BACKUPS_PAGE.FORM.REVEAL")} title={shown ? t("BACKUPS_PAGE.FORM.HIDE") : t("BACKUPS_PAGE.FORM.REVEAL")}>
-        {shown ? <EyeOffFillIcon size={16} aria-hidden="true" /> : <EyeFillIcon size={16} aria-hidden="true" />}
-      </button>
-    </span>
-  );
-}
-
 function BackupPage() {
   const { t } = useTranslation();
   const uid = useId();
   const fileInputRef = useRef(null);
-  const savedDestinationRef = useRef(EMPTY_DESTINATION);
   const savedRetentionRef = useRef(DEFAULT_RETENTION);
   const [tables, setTables] = useState([]);
   const [files, setFiles] = useState([]);
@@ -103,9 +74,8 @@ function BackupPage() {
   const [busyAction, setBusyAction] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
   const [pending, setPending] = useState(null);
-  const [destination, setDestination] = useState(EMPTY_DESTINATION);
-  const [savedDestination, setSavedDestination] = useState(EMPTY_DESTINATION);
-  const [destinationResult, setDestinationResult] = useState(null);
+  const [locData, setLocData] = useState(null);
+  const [createTargets, setCreateTargets] = useState(null);
   const [capabilities, setCapabilities] = useState(null);
   const [retention, setRetention] = useState(DEFAULT_RETENTION);
   const [savedRetention, setSavedRetention] = useState(DEFAULT_RETENTION);
@@ -123,20 +93,18 @@ function BackupPage() {
   const sortedFiles = useMemo(() => sortNewestFirst(realFiles), [realFiles]);
   const sortedSafety = useMemo(() => sortNewestFirst(safetyFiles), [safetyFiles]);
   const summary = useMemo(() => summarizeBackups(realFiles, tables), [realFiles, tables]);
-  const problems = destinationProblems(destination);
-  const dirty = isDestinationDirty(destination, savedDestination);
   const latestAge = ageInDays(summary.latest?.datecreated);
-  const lastCopy = sortedFiles.find((file) => file.offbox);
   const dumpsAvailable = Boolean(capabilities?.full?.available);
   const retentionDirty = isRetentionDirty(retention, savedRetention);
-  const kindLabel = (kind) => t(`BACKUPS_PAGE.DESTINATION.KIND_${String(kind || "local").toUpperCase()}`);
+  const remoteLocations = useMemo(() => locData?.locations || [], [locData]);
+  const enabledLocations = remoteLocations.filter((location) => location.enabled !== false);
 
   async function fetchData() {
     try {
-      const [tableResponse, fileResponse, configResponse, capabilityResponse, retentionResponse] = await Promise.all([
+      const [tableResponse, fileResponse, locationResponse, capabilityResponse, retentionResponse] = await Promise.all([
         axios.get("/api/getBackupTables", { headers: getHeaders() }),
         axios.get("/backup/files", { headers: getHeaders() }),
-        axios.get("/api/getconfig", { headers: getHeaders() }).catch(() => ({ data: {} })),
+        axios.get("/backup/locations", { headers: getHeaders() }).catch(() => ({ data: null })),
         axios.get("/backup/capabilities", { headers: getHeaders() }).catch(() => ({ data: null })),
         axios.get("/backup/retention", { headers: getHeaders() }).catch(() => ({ data: null })),
       ]);
@@ -148,10 +116,7 @@ function BackupPage() {
       }
       setTables(tableResponse.data || []);
       setFiles(fileResponse.data || []);
-      const dest = normalizeDestination(configResponse.data?.settings?.BackupDestination);
-      setSavedDestination(dest);
-      setDestination((current) => (isDestinationDirty(current, savedDestinationRef.current) ? current : dest));
-      savedDestinationRef.current = dest;
+      if (locationResponse.data) setLocData(locationResponse.data);
     } catch (error) {
       setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.LOAD_FAILED")) });
     } finally {
@@ -198,7 +163,9 @@ function BackupPage() {
       setMenuOpen(false);
       setBusyAction("create");
       setMessage(null);
-      await axios.get("/backup/beginBackup", { headers: getHeaders(), params: { type }, timeout: 0 });
+      // No "locations" parameter means every enabled location; an explicit pick sends the ids (or "" for none).
+      const params = createTargets === null ? { type } : { type, locations: resolveTargets(remoteLocations, createTargets).join(",") };
+      await axios.get("/backup/beginBackup", { headers: getHeaders(), params, timeout: 0 });
       await fetchData();
       setMessage({ type: "success", text: t("BACKUPS_PAGE.MESSAGES.CREATED_TYPE", { type: t(`BACKUPS_PAGE.TYPES.${type.toUpperCase()}_TITLE`) }) });
     } catch (error) {
@@ -278,11 +245,11 @@ function BackupPage() {
     }
   }
 
-  async function copyOffbox(filename) {
+  async function copyOffbox(filename, location = null) {
     try {
       setBusyAction(`offbox-${filename}`);
-      await axios.post(`/backup/files/${encodeURIComponent(filename)}/offbox`, {}, { headers: getHeaders(), timeout: 0 });
-      setMessage({ type: "success", text: t("BACKUPS_PAGE.MESSAGES.COPIED_OFFBOX", { name: filename }) });
+      await axios.post(`/backup/files/${encodeURIComponent(filename)}/offbox`, location ? { locations: [location.id] } : {}, { headers: getHeaders(), timeout: 0 });
+      setMessage({ type: "success", text: location ? t("BACKUPS_PAGE.MESSAGES.COPIED_TO", { name: filename, location: location.name }) : t("BACKUPS_PAGE.MESSAGES.COPIED_OFFBOX", { name: filename }) });
     } catch (error) {
       setMessage({ type: "danger", text: errorText(error, t("BACKUPS_PAGE.MESSAGES.COPY_FAILED")) });
     } finally {
@@ -353,43 +320,6 @@ function BackupPage() {
     }
   }
 
-  function changeDestination(field, value) {
-    setDestination((current) => ({ ...current, [field]: value }));
-    setDestinationResult(null);
-  }
-
-  async function saveDestination(event) {
-    event?.preventDefault();
-    if (problems.length) return;
-    try {
-      setBusyAction("save-destination");
-      await axios.post("/api/setBackupDestination", destination, { headers: getHeaders() });
-      savedDestinationRef.current = normalizeDestination(destination);
-      setSavedDestination(normalizeDestination(destination));
-      setDestinationResult({ ok: true, message: t("BACKUPS_PAGE.DESTINATION.SAVED") });
-    } catch (error) {
-      setDestinationResult({ ok: false, message: errorText(error, t("BACKUPS_PAGE.DESTINATION.SAVE_FAILED")) });
-    } finally {
-      setBusyAction("");
-    }
-  }
-
-  async function testDestination() {
-    if (problems.length) return;
-    try {
-      setBusyAction("test-destination");
-      setDestinationResult(null);
-      const response = await axios.post("/api/testBackupDestination", destination, { headers: getHeaders() });
-      setDestinationResult({ ok: Boolean(response.data?.ok), message: response.data?.message || "" });
-    } catch (error) {
-      setDestinationResult({ ok: false, message: errorText(error, t("BACKUPS_PAGE.DESTINATION.TEST_FAILED")) });
-    } finally {
-      setBusyAction("");
-    }
-  }
-
-  const kind = destination.kind;
-  const isS3 = kind === "s3";
   const busy = Boolean(busyAction);
 
   function renderFullRestoreConfirm(file) {
@@ -493,23 +423,28 @@ function BackupPage() {
     return <span title={t(`BACKUPS_PAGE.FILES.${key}_HELP`)}>{t(`BACKUPS_PAGE.FILES.${key}`, { count: contents.count })}</span>;
   }
 
-  function renderOffbox(file) {
-    const state = offboxStateOf(file, savedDestination.kind);
-    if (state === "copied" || state === "failed") {
-      const ok = state === "copied";
-      return (
-        <span className={`bk-copy ${ok ? "is-ok" : "is-error"}`} title={file.offbox.error || formatWhen(file.offbox.at)}>
-          <StatusDot ok={ok} />
-          {ok ? t("BACKUPS_PAGE.FILES.COPIED") : t("BACKUPS_PAGE.FILES.COPY_FAILED")}
-        </span>
-      );
-    }
-    if (state === "pending") return <span className="bk-muted">{t("BACKUPS_PAGE.FILES.NOT_COPIED")}</span>;
+  function renderCopies(file) {
+    if (file.safety) return null;
     return (
-      <span className="bk-muted bk-dash" title={t(state === "off" ? "BACKUPS_PAGE.FILES.OFFBOX_OFF_HELP" : "BACKUPS_PAGE.FILES.OFFBOX_SAFETY_HELP")} aria-label={t(state === "off" ? "BACKUPS_PAGE.FILES.OFFBOX_OFF_HELP" : "BACKUPS_PAGE.FILES.OFFBOX_SAFETY_HELP")}>
-        —
+      <span className="bk-chips" aria-label={t("BACKUPS_PAGE.FILES.STORED_IN")}>
+        {copyChips(file).map((chip) =>
+          chip.id === "local" ? (
+            <span key="local" className="bk-chip is-local" title={locData?.local?.path || undefined}>
+              {t("BACKUPS_PAGE.FILES.CHIP_LOCAL")}
+            </span>
+          ) : (
+            <span key={chip.id} className={`bk-chip ${chip.ok ? "is-ok" : "is-error"}`} title={chip.ok ? t("BACKUPS_PAGE.FILES.CHIP_OK", { date: formatWhen(chip.at) }) : t("BACKUPS_PAGE.FILES.CHIP_FAILED", { error: chip.error || "" })}>
+              <StatusDot ok={chip.ok} />
+              {chip.name}
+            </span>
+          )
+        )}
       </span>
     );
+  }
+
+  function canCopy(file) {
+    return Boolean(file) && !file.safety && !file.damaged && remoteLocations.length > 0;
   }
 
   function renderFilesList(list, safety) {
@@ -527,7 +462,7 @@ function BackupPage() {
                   <span>{formatWhen(file.datecreated)}</span>
                   <span title={file.type === "json" ? t(/\.gz$/i.test(file.name) ? "BACKUPS_PAGE.FILES.SIZE_JSON_GZ" : "BACKUPS_PAGE.FILES.SIZE_JSON") : undefined}>{formatFileSize(file.size)}</span>
                   {renderContents(file)}
-                  {renderOffbox(file)}
+                  {renderCopies(file)}
                   {file.pg?.server ? <small className="bk-pg">{t("BACKUPS_PAGE.FILES.PG", { version: file.pg.server })}</small> : null}
                 </div>
               </div>
@@ -554,12 +489,14 @@ function BackupPage() {
                   </button>
                   {rowMenu === file.name ? (
                     <div className="bk-menu" role="menu">
-                      {canCopyOffbox(file, savedDestination.kind) ? (
-                        <button type="button" role="menuitem" onClick={() => { setRowMenu(null); copyOffbox(file.name); }} disabled={busy}>
-                          {busyAction === `offbox-${file.name}` ? <span className="bk-spinner" aria-hidden="true" /> : <FileCopyLineIcon size={16} aria-hidden="true" />}
-                          <span>{t("BACKUPS_PAGE.ACTIONS.COPY_OFFBOX")}</span>
-                        </button>
-                      ) : null}
+                      {canCopy(file)
+                        ? remoteLocations.map((location) => (
+                            <button type="button" role="menuitem" key={location.id} onClick={() => { setRowMenu(null); copyOffbox(file.name, location); }} disabled={busy}>
+                              <FileCopyLineIcon size={16} aria-hidden="true" />
+                              <span>{t("BACKUPS_PAGE.ACTIONS.COPY_TO", { name: location.name })}</span>
+                            </button>
+                          ))
+                        : null}
                       <button type="button" role="menuitem" onClick={() => { setRowMenu(null); askRestore(file); }} disabled={busy || file.damaged}>
                         <RefreshLineIcon size={16} aria-hidden="true" />
                         <span>{t("BACKUPS_PAGE.ACTIONS.RESTORE")}</span>
@@ -632,6 +569,21 @@ function BackupPage() {
                     </button>
                   );
                 })}
+                {remoteLocations.length ? (
+                  <div className="bk-menu-targets" role="group" aria-label={t("BACKUPS_PAGE.LOCATIONS.COPY_TO")}>
+                    <span>{t("BACKUPS_PAGE.LOCATIONS.COPY_TO")}</span>
+                    <label className="bk-check is-static">
+                      <input type="checkbox" checked disabled />
+                      <span>{t("BACKUPS_PAGE.FILES.CHIP_LOCAL")}</span>
+                    </label>
+                    {remoteLocations.map((location) => (
+                      <label className="bk-check" key={location.id}>
+                        <input type="checkbox" checked={resolveTargets(remoteLocations, createTargets).includes(location.id)} onChange={() => setCreateTargets((current) => toggleTarget(remoteLocations, current, location.id))} />
+                        <span>{location.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -670,7 +622,7 @@ function BackupPage() {
           <span>{t("BACKUPS_PAGE.STATS.NEXT")}</span>
           <strong>{nextRun ? formatWhen(nextRun) : t("BACKUPS_PAGE.STATS.NEXT_NONE")}</strong>
           <small>
-            {scheduleOverview?.timezone || (savedDestination.kind === "local" ? t("BACKUPS_PAGE.STATS.OFFBOX_LOCAL") : kindLabel(savedDestination.kind))}
+            {scheduleOverview?.timezone || (enabledLocations.length ? t("BACKUPS_PAGE.LOCATIONS.COUNT", { count: enabledLocations.length }) : t("BACKUPS_PAGE.STATS.OFFBOX_LOCAL"))}
           </small>
         </li>
         <li>
@@ -690,6 +642,7 @@ function BackupPage() {
       <div className="bk-tabs" role="tablist" aria-label={t("BACKUPS_PAGE.TABS.LABEL")}>
         {[
           ["files", "FILES"],
+          ["locations", "LOCATIONS"],
           ["schedule", "SCHEDULE"],
           ["notifications", "NOTIFICATIONS"],
         ].map(([id, key]) => (
@@ -792,127 +745,16 @@ function BackupPage() {
         </div>
       ) : null}
 
-      <BackupSchedule pane={tab} onOverview={setScheduleOverview} destinationKind={savedDestination.kind} retention={savedRetention} busy={busy} />
+      {tab === "locations" ? (
+        <div className="bk-pane" role="tabpanel" id={`${uid}-panel-locations`} aria-labelledby={`${uid}-tab-locations`}>
+          <BackupLocations data={locData} loaded={loaded} onReload={fetchData} busy={busy} />
+        </div>
+      ) : null}
+
+      <BackupSchedule pane={tab} onOverview={setScheduleOverview} locations={remoteLocations} onManageLocations={() => setTab("locations")} retention={savedRetention} busy={busy} />
 
       {tab === "schedule" ? (
         <div className="bk-pane" role="tabpanel" id={`${uid}-panel-schedule`} aria-labelledby={`${uid}-tab-schedule`}>
-      <section className="bk-section" aria-labelledby={`${uid}-offbox`}>
-        <div className="bk-section-head">
-          <h2 id={`${uid}-offbox`}>{t("BACKUPS_PAGE.DESTINATION.TITLE")}</h2>
-          <span>{t("BACKUPS_PAGE.DESTINATION.HINT")}</span>
-        </div>
-        <form className="bk-card bk-destination" onSubmit={saveDestination} noValidate>
-          <div className="bk-kinds" role="radiogroup" aria-label={t("BACKUPS_PAGE.DESTINATION.KIND_LABEL")}>
-            {["local", "webdav", "s3"].map((option) => (
-              <button
-                type="button"
-                key={option}
-                role="radio"
-                aria-checked={kind === option}
-                className={kind === option ? "is-active" : ""}
-                onClick={() => changeDestination("kind", option)}
-              >
-                {kindLabel(option)}
-              </button>
-            ))}
-          </div>
-
-          {kind === "local" ? (
-            <p className="bk-local-note">{t("BACKUPS_PAGE.DESTINATION.LOCAL_HELP")}</p>
-          ) : (
-            <div className="bk-fields">
-              <div className="bk-field bk-field-wide">
-                <label htmlFor={`${uid}-url`}>{isS3 ? t("BACKUPS_PAGE.FORM.ENDPOINT") : t("BACKUPS_PAGE.FORM.URL")}</label>
-                <input
-                  id={`${uid}-url`}
-                  value={destination.url}
-                  onChange={(event) => changeDestination("url", event.target.value)}
-                  placeholder={isS3 ? "https://s3.amazonaws.com" : "https://files.example/backups"}
-                  inputMode="url"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  aria-invalid={problems.includes("url") && Boolean(destination.url)}
-                  aria-describedby={`${uid}-url-help`}
-                />
-                <small id={`${uid}-url-help`} className={problems.includes("url") && destination.url ? "is-error" : ""}>
-                  {problems.includes("url") && destination.url ? t("BACKUPS_PAGE.FORM.URL_ERROR") : isS3 ? t("BACKUPS_PAGE.FORM.ENDPOINT_HELP") : t("BACKUPS_PAGE.FORM.URL_HELP")}
-                </small>
-              </div>
-              {isS3 ? (
-                <>
-                  <div className="bk-field">
-                    <label htmlFor={`${uid}-bucket`}>{t("BACKUPS_PAGE.FORM.BUCKET")}</label>
-                    <input id={`${uid}-bucket`} value={destination.bucket} onChange={(event) => changeDestination("bucket", event.target.value)} placeholder="jellyglance-backups" spellCheck={false} autoCapitalize="off" />
-                  </div>
-                  <div className="bk-field">
-                    <label htmlFor={`${uid}-region`}>{t("BACKUPS_PAGE.FORM.REGION")}</label>
-                    <input id={`${uid}-region`} value={destination.region} onChange={(event) => changeDestination("region", event.target.value)} placeholder="us-east-1" spellCheck={false} autoCapitalize="off" />
-                  </div>
-                  <div className="bk-field">
-                    <label htmlFor={`${uid}-prefix`}>{t("BACKUPS_PAGE.FORM.PREFIX")}</label>
-                    <input id={`${uid}-prefix`} value={destination.prefix} onChange={(event) => changeDestination("prefix", event.target.value)} placeholder="optional/folder" spellCheck={false} autoCapitalize="off" />
-                  </div>
-                </>
-              ) : null}
-              <div className="bk-field">
-                <label htmlFor={`${uid}-user`}>{isS3 ? t("BACKUPS_PAGE.FORM.ACCESS_KEY") : t("BACKUPS_PAGE.FORM.USERNAME")}</label>
-                <input
-                  id={`${uid}-user`}
-                  value={destination.username}
-                  onChange={(event) => changeDestination("username", event.target.value)}
-                  placeholder={isS3 ? t("BACKUPS_PAGE.FORM.ACCESS_KEY_PLACEHOLDER") : t("BACKUPS_PAGE.FORM.USERNAME_PLACEHOLDER")}
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoCapitalize="off"
-                />
-              </div>
-              <div className="bk-field">
-                <label htmlFor={`${uid}-secret`}>{isS3 ? t("BACKUPS_PAGE.FORM.SECRET_KEY") : t("BACKUPS_PAGE.FORM.PASSWORD")}</label>
-                <SecretInput
-                  id={`${uid}-secret`}
-                  value={destination.secret}
-                  onChange={(event) => changeDestination("secret", event.target.value)}
-                  placeholder={isS3 ? t("BACKUPS_PAGE.FORM.SECRET_KEY_PLACEHOLDER") : t("BACKUPS_PAGE.FORM.PASSWORD_PLACEHOLDER")}
-                  label={isS3 ? t("BACKUPS_PAGE.FORM.SECRET_KEY") : t("BACKUPS_PAGE.FORM.PASSWORD")}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="bk-form-foot">
-            <div className="bk-actions">
-              <button type="submit" className="bk-btn is-primary" disabled={busy || !dirty || problems.length > 0}>
-                {busyAction === "save-destination" ? <span className="bk-spinner" aria-hidden="true" /> : null}
-                {t("BACKUPS_PAGE.DESTINATION.SAVE")}
-              </button>
-              {kind !== "local" ? (
-                <button type="button" className="bk-btn" onClick={testDestination} disabled={busy || problems.length > 0}>
-                  {busyAction === "test-destination" ? <span className="bk-spinner" aria-hidden="true" /> : <PulseLineIcon size={15} aria-hidden="true" />}
-                  {busyAction === "test-destination" ? t("BACKUPS_PAGE.DESTINATION.TESTING") : t("BACKUPS_PAGE.DESTINATION.TEST")}
-                </button>
-              ) : null}
-            </div>
-            <div className="bk-form-status" role="status">
-              {destinationResult ? (
-                <span className={destinationResult.ok ? "is-ok" : "is-error"}>
-                  <StatusDot ok={destinationResult.ok} />
-                  {destinationResult.message}
-                </span>
-              ) : dirty ? (
-                <span className="bk-muted">{t("BACKUPS_PAGE.DESTINATION.UNSAVED")}</span>
-              ) : lastCopy && savedDestination.kind !== "local" ? (
-                <span className={lastCopy.offbox.ok ? "is-ok" : "is-error"}>
-                  <StatusDot ok={lastCopy.offbox.ok} />
-                  {lastCopy.offbox.ok
-                    ? t("BACKUPS_PAGE.DESTINATION.LAST_OK", { name: lastCopy.name, date: formatWhen(lastCopy.offbox.at) })
-                    : t("BACKUPS_PAGE.DESTINATION.LAST_FAILED", { name: lastCopy.name, error: lastCopy.offbox.error || "" })}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        </form>
-      </section>
-
       <section className="bk-section" aria-labelledby={`${uid}-retention`}>
         <div className="bk-section-head">
           <h2 id={`${uid}-retention`}>{t("BACKUPS_PAGE.RETENTION.TITLE")}</h2>

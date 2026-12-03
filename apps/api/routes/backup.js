@@ -18,6 +18,8 @@ const { listBackupFiles, classifyBackupFile, normalizeRetention, isSafetyCopy, s
 const backupRun = require("../classes/backup-run");
 const { verifyZip } = require("../classes/backup-zip");
 const { uploadBackupRemote } = require("../classes/command-center");
+const { store: locationStore } = require("../classes/backup-copy");
+const backupLocations = require("../classes/backup-locations");
 const fullBackup = require("../classes/full-backup");
 const { getSettings, mergeSettings } = require("../classes/admin-history");
 const { assertPathInside, safeJoin, fileRateLimit } = require("../utils/security");
@@ -417,7 +419,9 @@ router.get("/beginBackup", async (req, res) => {
     }
 
     lastManualStart[backupType] = Date.now();
-    taskManager.startTask(taskManager.taskList.Backup, triggertype.Manual, { type: backupType, trigger: triggertype.Manual });
+    // locations: "" copies nowhere, a comma list copies to those, absent copies to every enabled location.
+    const locations = req.query.locations === undefined ? null : String(req.query.locations).split(",").map((id) => id.trim()).filter(Boolean);
+    taskManager.startTask(taskManager.taskList.Backup, triggertype.Manual, { type: backupType, trigger: triggertype.Manual, locations, offbox: locations && locations.length === 0 ? false : undefined });
     sendUpdate("BackupTask", { type: "Start", message: `Manual ${backupType === "json" ? "" : backupType === "full" ? "Full " : "Database "}Backup started`, triggerType: triggertype.Manual, taskName: taskName.backup });
   } catch (error) {
     console.error(error);
@@ -468,15 +472,20 @@ router.get("/restore/:filename", async (req, res) => {
 });
 
 async function listWithDetails() {
-  const settings = await getSettings().catch(() => ({}));
   const directory = getBackupDir();
   // Reading a dump's header or a zip's manifest is cached per file, so only new files cost a pg_restore call.
   const heavy = fs.existsSync(directory) ? fs.readdirSync(directory).filter((name) => ["database", "full"].includes(classifyBackupFile(name))) : [];
   await Promise.all(heavy.map((name) => fullBackup.inspectForList(path.join(directory, name)).catch(() => null)));
-  const options = { offbox: settings.BackupOffbox, inspect: fullBackup.cachedInspection };
+  const { list: remotes, copies } = await locationStore().list().catch(() => ({ list: [], copies: {} }));
+  const offbox = {};
+  for (const filename of Object.keys(copies)) {
+    const summary = backupLocations.summarizeCopies(backupLocations.copiesForFile(copies, filename, remotes));
+    if (summary) offbox[filename] = summary;
+  }
+  const options = { offbox, inspect: fullBackup.cachedInspection };
   listBackupFiles(directory, options);
   await settleScans();
-  return listBackupFiles(directory, options);
+  return listBackupFiles(directory, options).map((file) => ({ ...file, copies: backupLocations.copiesForFile(copies, file.name, remotes) }));
 }
 
 router.get("/files", async (req, res) => {
@@ -690,6 +699,66 @@ router.get("/files/:filename/ticket", (req, res) => {
   }
 });
 
+// ---- Backup locations: this server's backup folder plus any number of remote copies.
+function locationError(res, result) {
+  res.status(result.status || 400).json({ error: result.status === 404 ? "Location not found" : "Check the highlighted fields", fields: result.errors || [] });
+}
+
+router.get("/locations", async (req, res) => {
+  try {
+    res.json(await locationStore().overview());
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to read backup locations");
+  }
+});
+
+router.post("/locations", async (req, res) => {
+  try {
+    const result = await locationStore().save(req.body || {});
+    if (!result.ok) return locationError(res, result);
+    await addAuditEntry(req, "backup.location_created", { id: result.location.id, type: result.location.type, name: result.location.name }).catch(() => {});
+    res.json({ ok: true, location: backupLocations.publicLocation(result.location) });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to save the location");
+  }
+});
+
+router.put("/locations/:id", async (req, res) => {
+  try {
+    const result = await locationStore().save(req.body || {}, String(req.params.id));
+    if (!result.ok) return locationError(res, result);
+    await addAuditEntry(req, "backup.location_changed", { id: result.location.id, type: result.location.type, name: result.location.name }).catch(() => {});
+    res.json({ ok: true, location: backupLocations.publicLocation(result.location) });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to save the location");
+  }
+});
+
+router.delete("/locations/:id", async (req, res) => {
+  try {
+    const result = await locationStore().remove(String(req.params.id));
+    if (!result.ok) return locationError(res, result);
+    await addAuditEntry(req, "backup.location_removed", { id: String(req.params.id) }).catch(() => {});
+    res.json({ ok: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Unable to remove the location");
+  }
+});
+
+// Tests the form as typed (blank password = the saved one for body.id) by writing and removing a small file.
+router.post("/locations/test", async (req, res) => {
+  try {
+    res.json(await locationStore().test(req.body || {}));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ ok: false, message: "Unable to test the location" });
+  }
+});
+
 // Copies one existing backup to the off-box destination. Safety copies from restores are not offered unless asked for.
 router.post("/files/:filename/offbox", async (req, res) => {
   try {
@@ -703,16 +772,17 @@ router.post("/files/:filename/offbox", async (req, res) => {
       res.status(400).send("Safety copies are not copied off-box unless you ask for it explicitly");
       return;
     }
-    const result = await uploadBackupRemote(filePath, null);
+    const ids = Array.isArray(req.body?.locations) ? req.body.locations.map(String) : null;
+    const result = await uploadBackupRemote(filePath, null, ids);
     if (result.skipped) {
-      res.status(409).send("No off-box destination is set up");
+      res.status(409).send(ids ? "None of the chosen locations exist any more" : "No backup location is set up");
       return;
     }
     if (!result.ok) {
-      res.status(502).json({ error: result.error || "The off-box copy failed" });
+      res.status(502).json({ error: result.error || "The off-box copy failed", results: result.results || [] });
       return;
     }
-    res.json({ ok: true });
+    res.json({ ok: true, results: result.results || [] });
   } catch (error) {
     console.error(error);
     res.status(500).send("Unable to copy the backup off-box");

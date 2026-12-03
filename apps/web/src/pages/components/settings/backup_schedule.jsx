@@ -13,8 +13,10 @@ import {
   formatFileSize,
   isScheduleDirty,
   notificationStatusKey,
+  resolveTargets,
   scheduleForm,
   scheduleProblems,
+  toggleTarget,
   triggerKey,
 } from "../../../lib/backups-view";
 
@@ -51,7 +53,7 @@ function Switch({ checked, onChange, label, id, describedBy }) {
   );
 }
 
-function BackupSchedule({ destinationKind = "local", retention = null, busy = false, pane = "schedule", onOverview }) {
+function BackupSchedule({ locations = [], onManageLocations, retention = null, busy = false, pane = "schedule", onOverview }) {
   const { t } = useTranslation();
   const uid = useId();
   const [overview, setOverview] = useState(null);
@@ -64,7 +66,8 @@ function BackupSchedule({ destinationKind = "local", retention = null, busy = fa
   const dirty = isScheduleDirty(form, saved);
   const problems = scheduleProblems(form);
   const flags = overview?.flags || {};
-  const hasDestination = destinationKind && destinationKind !== "local";
+  const hasDestination = locations.length > 0;
+  const targets = resolveTargets(locations, form.destinations);
 
   function apply(data, { keepForm = false } = {}) {
     setOverview(data);
@@ -144,7 +147,7 @@ function BackupSchedule({ destinationKind = "local", retention = null, busy = fa
 
   const showSchedule = pane !== "notifications";
   const showNotify = pane !== "schedule";
-  if (pane === "files") return null;
+  if (pane !== "schedule" && pane !== "notifications") return null;
 
   return (
     <>
@@ -220,14 +223,33 @@ function BackupSchedule({ destinationKind = "local", retention = null, busy = fa
                   </select>
                   <small>{retentionText ? t("BACKUPS_PAGE.SCHEDULE.RETENTION_NOTE", { rule: retentionText }) : t(`BACKUPS_PAGE.TYPES.${form.type.toUpperCase()}_HELP`)}</small>
                 </div>
-                <div className="bk-field bk-toggle-field">
+                <div className="bk-field bk-toggle-field bk-field-wide">
                   <div className="bk-toggle-row is-compact">
-                    <Switch id={`${uid}-offbox`} checked={form.offbox} onChange={(value) => change("offbox", value)} label={t("BACKUPS_PAGE.SCHEDULE.OFFBOX")} describedBy={`${uid}-offbox-help`} />
+                    <Switch id={`${uid}-offbox`} checked={form.offbox && hasDestination} onChange={(value) => change("offbox", value)} label={t("BACKUPS_PAGE.SCHEDULE.OFFBOX")} describedBy={`${uid}-offbox-help`} />
                     <label htmlFor={`${uid}-offbox`}>
                       <strong>{t("BACKUPS_PAGE.SCHEDULE.OFFBOX")}</strong>
-                      <small id={`${uid}-offbox-help`}>{hasDestination ? t("BACKUPS_PAGE.SCHEDULE.OFFBOX_HELP", { kind: t(`BACKUPS_PAGE.DESTINATION.KIND_${String(destinationKind).toUpperCase()}`) }) : t("BACKUPS_PAGE.SCHEDULE.OFFBOX_NONE")}</small>
+                      <small id={`${uid}-offbox-help`}>
+                        {hasDestination ? t("BACKUPS_PAGE.SCHEDULE.COPY_TO_HELP") : t("BACKUPS_PAGE.SCHEDULE.OFFBOX_NONE")}{" "}
+                        {onManageLocations ? (
+                          <button type="button" className="bk-link" onClick={onManageLocations}>
+                            {t("BACKUPS_PAGE.SCHEDULE.MANAGE_LOCATIONS")}
+                          </button>
+                        ) : null}
+                      </small>
                     </label>
                   </div>
+                  {hasDestination && form.offbox ? (
+                    <div className="bk-targets" role="group" aria-label={t("BACKUPS_PAGE.LOCATIONS.COPY_TO")}>
+                      {locations.map((location) => (
+                        <label key={location.id} className={`bk-check bk-target${location.enabled === false ? " is-off" : ""}`}>
+                          <input type="checkbox" checked={targets.includes(location.id)} onChange={() => change("destinations", toggleTarget(locations, form.destinations, location.id))} />
+                          <span>{location.name}</span>
+                          <em className={`bk-loc-type is-${location.type}`}>{t(`BACKUPS_PAGE.LOCATIONS.TYPE_${String(location.type).toUpperCase()}`)}</em>
+                        </label>
+                      ))}
+                      <small className="bk-muted">{form.destinations === null ? t("BACKUPS_PAGE.SCHEDULE.TARGETS_ALL") : t("BACKUPS_PAGE.SCHEDULE.TARGETS_PICKED", { count: targets.length })}</small>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </div>
