@@ -33,7 +33,7 @@
     "react-dom": "^19.3.0",
     "react-helmet": "^6.1.0",
     "react-i18next": "^18.0.0",
-    "react-router-dom": "^7.18.4",
+    "react-router-dom": "^7.18.5",
     "react-toastify": "^11.1.0",
     "recharts": "^3.10.1",
     "remixicon-react": "^1.0.0",
