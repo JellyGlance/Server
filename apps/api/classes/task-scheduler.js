@@ -214,6 +214,13 @@ class TaskScheduler {
   mainSchedulerUpdateLoop() {
     timers.clear(this.loopTimer);
     this.loopTimer = timers.every(() => {
+      // JG_DISABLE_SERVER_AUTOMATION=1 (previews, tests) stops every automatic run. Tasks can still be
+      // started by hand from Settings > Tasks.
+      if (process.env.JG_DISABLE_SERVER_AUTOMATION === "1") {
+        if (!this.automationOffLogged) console.log("[TaskScheduler] Automatic task runs are switched off (JG_DISABLE_SERVER_AUTOMATION=1)");
+        this.automationOffLogged = true;
+        return;
+      }
       const currentTime = new Date().getTime();
 
       for (const taskEnumKey in this.defaultIntervals) {
@@ -240,7 +247,14 @@ class TaskScheduler {
         this.addFullSyncTask();
         break;
       case "Backup":
-        this.addBackupTask();
+        // The old fixed-interval backup stands down once a schedule is set up, and never runs where automation is switched off.
+        require("./backup-run")
+          .legacyBackupAllowed()
+          .then((allowed) => {
+            if (allowed) this.addBackupTask();
+            else this.defaultIntervals.Backup.NextRunTime = Date.now() + 10 * 60000;
+          })
+          .catch(() => this.addBackupTask());
         break;
       case "JellyfinPlaybackReportingPluginSync":
       case "RefreshDashboardStats":

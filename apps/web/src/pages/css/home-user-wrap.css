@@ -719,7 +719,6 @@
     linear-gradient(135deg, rgba(7, 10, 16, 0.94), rgba(10, 13, 20, 0.86)),
     rgba(7, 10, 16, 0.94);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(18px);
 }
 
 .user-profile-subnav button {

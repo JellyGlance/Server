@@ -1,7 +1,7 @@
 const { parentPort } = require("worker_threads");
 const { axios } = require("../classes/axios");
 const { getIntegrations, saveIntegrationData } = require("../classes/integration-store");
-const { arrLabel } = require("../classes/arr-instances");
+const { arrLabel, arrTags, isArrKind } = require("../classes/arr-instances");
 const WebhookManager = require("../classes/webhook-manager");
 const audiobookshelf = require("../classes/audiobookshelf");
 const { safeHttpGet, stripTrailingSlashes } = require("../utils/security");
@@ -104,6 +104,9 @@ async function normalizeRelease(app, item) {
     subtitle,
     date: item.airDateUtc || item.releaseDate || item.inCinemas || item.digitalRelease || new Date().toISOString(),
     service: app.name,
+    // Which instance it came from, so the calendar can tell "Radarr" from "Radarr 4K".
+    instanceId: app.instanceId || null,
+    instanceLabel: arrLabel(app),
     seriesTitle: !isMovie ? media?.title || "" : "",
     network: media?.network || media?.studio || "",
     runtime: Number(item.runtime || media?.runtime) || null,
@@ -233,10 +236,9 @@ async function fetchAudiobookshelfCalendar(integration, start, end) {
 async function runArrCalendarSyncTask() {
   try {
     const integrations = await getIntegrations();
-    const sources = (integrations.arrApps || []).filter((app) => {
-      const name = String(app.name || app.slug || "").toLowerCase();
-      return app.connected && (name.includes("sonarr") || name.includes("radarr") || name.includes("lidarr") || name.includes("readarr"));
-    });
+    const sources = (integrations.arrApps || []).filter(
+      (app) => app.connected && ["sonarr", "radarr", "lidarr", "readarr"].some((kind) => isArrKind(app, kind))
+    );
     const abs = await audiobookshelf.getConnectedAudiobookshelf().catch(() => null);
     if (abs) sources.push({ ...abs, name: "Audiobookshelf", slug: "audiobookshelf" });
     const results = await Promise.allSettled(
@@ -261,6 +263,8 @@ async function runArrCalendarSyncTask() {
         sources: sources.map((source, index) => ({
           name: arrLabel(source),
           slug: source.slug,
+          kind: source.kind || null,
+          tags: arrTags(source),
           instanceId: source.instanceId,
           connected: results[index]?.status === "fulfilled",
           count: results[index]?.status === "fulfilled" ? results[index].value.length : 0,

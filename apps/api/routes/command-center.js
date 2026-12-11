@@ -1,4 +1,5 @@
 const express = require("express");
+const { getIntegrationData } = require("../classes/integration-store");
 const cleanuparr = require("../classes/cleanuparr");
 const API = require("../classes/api-loader");
 const { getAuditLog, mergeSettings, addAuditEntry, getSettings } = require("../classes/admin-history");
@@ -86,7 +87,10 @@ router.get("/item-glance/:id", async (req, res) => {
 router.get("/downloads/stitched", async (req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Downloads with matching requests' */
   try {
-    res.send({ items: await stitchDownloads() });
+    const [items, integrationData] = await Promise.all([stitchDownloads(), getIntegrationData()]);
+    // clients/syncedAt: how each client answered the last queue sync, so the page does not show a
+    // green light for a client that failed.
+    res.send({ items, clients: integrationData.downloads?.clients || [], syncedAt: integrationData.downloads?.syncedAt || null });
   } catch (error) {
     console.error("Download stitch failed:", error);
     res.status(503).send({ error: "Unable to stitch downloads" });
@@ -365,23 +369,46 @@ router.post("/playback-retention", async (req, res) => {
   }
 });
 
+// Older single-destination endpoints, now backed by the backup locations list (the first WebDAV/S3 entry).
+function legacyLocationInput(body = {}) {
+  const kind = String(body.kind || "local").toLowerCase();
+  return {
+    type: kind === "s3" ? "s3" : "webdav",
+    url: String(body.url || "").trim(),
+    username: String(body.username || "").trim(),
+    password: String(body.secret || ""),
+    bucket: String(body.bucket || "").trim(),
+    region: String(body.region || "us-east-1").trim(),
+    prefix: String(body.prefix || "").trim(),
+  };
+}
+
 router.post("/setBackupDestination", async (req, res) => {
   try {
-    const dest = req.body || {};
-    await mergeSettings({
-      BackupDestination: {
-        kind: String(dest.kind || "local").toLowerCase(),
-        url: String(dest.url || "").trim(),
-        username: String(dest.username || "").trim(),
-        secret: String(dest.secret || "").trim(),
-        bucket: String(dest.bucket || "").trim(),
-        region: String(dest.region || "us-east-1").trim(),
-        prefix: String(dest.prefix || "").trim(),
-      },
-    });
-    res.send({ ok: true });
+    const store = require("../classes/backup-copy").store();
+    const kind = String(req.body?.kind || "local").toLowerCase();
+    const { list } = await store.list();
+    const existing = list.find((item) => item.type === "webdav" || item.type === "s3");
+    if (kind === "local") {
+      if (existing) await store.remove(existing.id);
+      return res.send({ ok: true });
+    }
+    const result = await store.save(legacyLocationInput(req.body), existing && existing.type === (kind === "s3" ? "s3" : "webdav") ? existing.id : null);
+    if (!result.ok) return res.status(result.status || 400).send({ error: "Check the destination details", fields: result.errors });
+    res.send({ ok: true, id: result.location.id });
   } catch (error) {
     res.status(500).send({ error: "Unable to save backup destination" });
+  }
+});
+
+router.post("/testBackupDestination", async (req, res) => {
+  try {
+    const store = require("../classes/backup-copy").store();
+    const { list } = await store.list();
+    const existing = list.find((item) => item.type === "webdav" || item.type === "s3");
+    res.send(await store.test({ ...legacyLocationInput(req.body), id: existing?.id }));
+  } catch (error) {
+    res.status(500).send({ ok: false, message: "Unable to test the destination" });
   }
 });
 

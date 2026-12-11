@@ -33,7 +33,7 @@ const { requireAdminSettings, isAdminSettingsPath } = require("./classes/route-g
 const { router: syncRouter } = require("./routes/sync");
 const statsRouter = require("./routes/stats");
 const backupRouter = require("./routes/backup");
-const { firstRunRestoreHandler, getFirstRunRestoreStatusHandler } = require("./routes/backup");
+const { firstRunRestoreHandler, getFirstRunRestoreStatusHandler, firstRunSettingsHandler } = require("./routes/backup");
 const tautulliRouter = require("./routes/tautulli");
 const externalImportsRouter = require("./routes/external-imports");
 const serverTasksRouter = require("./routes/server-tasks");
@@ -46,6 +46,7 @@ const newsletterRouter = require("./routes/newsletter");
 const insightsRouter = require("./routes/insights");
 const opsCopilotRouter = require("./routes/ops-copilot");
 const incompleteSeasonsRouter = require("./routes/incomplete-seasons");
+const arrInstancesRouter = require("./routes/arr-instances");
 const cleanupRulesRouter = require("./routes/cleanup-rules");
 const autoCollectionsRouter = require("./routes/auto-collections");
 const calendarFeedRoutes = require("./routes/calendar-feed");
@@ -400,6 +401,7 @@ app.use("/api/server-management/action", taskRateLimit);
 app.use("/sync", taskRateLimit);
 app.use("/backup/beginBackup", taskRateLimit);
 app.post("/backup/first-run/restore", taskRateLimit, firstRunRestoreHandler);
+app.post("/backup/first-run/settings", taskRateLimit, firstRunSettingsHandler);
 app.get("/backup/first-run/restore/status", getFirstRunRestoreStatusHandler);
 app.get("/webhook-cards/:id.jpg", fileRateLimit, (req, res) => {
   const card = getWebhookCard(req.params.id);
@@ -411,7 +413,7 @@ app.get("/webhook-cards/:id.jpg", fileRateLimit, (req, res) => {
   return res.end(card.buffer);
 });
 app.use("/cleanuparr", apiRateLimit, cleanuparrInboundRouter);
-app.use("/api", apiRateLimit, authenticate, restrictApiKeyScope, authorizeApiRoute, commandCenterRouter, apiRouter, () => {
+app.use("/api", apiRateLimit, authenticate, restrictApiKeyScope, authorizeApiRoute, commandCenterRouter, require("./routes/letterboxd"), apiRouter, () => {
   /*  #swagger.tags = ['API']*/
 }); // mount the API router at /api, with JWT middleware
 app.use("/sync", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), syncRouter, () => {
@@ -422,6 +424,7 @@ app.use("/insights-data/streams", apiRateLimit, authenticate, restrictApiKeyScop
 app.use("/insights-data", apiRateLimit, authenticate, restrictApiKeyScope, insightsRouter);
 app.use("/ops-copilot", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), opsCopilotRouter);
 app.use("/incomplete-seasons", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), incompleteSeasonsRouter);
+app.use("/arr-instances", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), arrInstancesRouter);
 app.use("/cleanup-rules", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), cleanupRulesRouter);
 app.use("/auto-collections", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), autoCollectionsRouter);
 app.use("/calendar-feed/admin", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), calendarFeedRoutes.adminRouter);
@@ -748,6 +751,10 @@ async function resolveTokenAccess(user) {
   return { user, permissions };
 }
 
+// Background jobs that act for one person (Letterboxd watchlist requests) resolve their access the
+// same way a signed-in request does.
+require("./classes/app-hooks").register("resolveAccess", resolveTokenAccess);
+
 function requirePermission(permission) {
   return (req, res, next) => {
     if (req.permissions?.[permission]) {
@@ -761,6 +768,11 @@ function requirePermission(permission) {
 
 function authorizeApiRoute(req, res, next) {
   const pathName = req.path.toLowerCase();
+
+  // Letterboxd is personal (each person's own link, diary and export): My Glance access is enough.
+  if (pathName.startsWith("/letterboxd")) {
+    return requirePermission("myGlance")(req, res, next);
+  }
 
   if (pathName === "/getconfig") {
     next();
@@ -922,7 +934,15 @@ function installShutdownHandlers(server) {
     const created = await createdb.createDatabase();
     console.log(created ? "[JellyGlance] Database created" : "[JellyGlance] Database exists. Skipping creation");
 
+    // On a new version: a database safety copy before the migrations change anything. Never blocks startup.
+    const upgradeBackup = require("./classes/upgrade-backup");
+    const upgrade = await upgradeBackup.beforeMigrations().catch((error) => {
+      console.error("[UPGRADE] Safety copy step failed:", error.message);
+      return null;
+    });
+
     await runLatestMigrations();
+    upgradeBackup.afterMigrations(upgrade);
 
     try {
       await bootstrapFromEnv({ afterTaskManager: false });
@@ -943,6 +963,16 @@ function installShutdownHandlers(server) {
       thresholdAlerts.start();
       require("./classes/status-page").startStatusChecks();
       require("./classes/background-jobs").start();
+      // Saved API keys that the current JWT_SECRET / INTEGRATION_SECRET_KEY cannot decrypt.
+      require("./classes/integration-store")
+        .getIntegrations()
+        .then((integrations) => {
+          const unreadable = [...(integrations.arrApps || []), ...(integrations.clients || []), ...(integrations.thirdParty || [])].filter((item) => item.secretUnreadable);
+          if (unreadable.length) {
+            console.warn(`[STARTUP] ${unreadable.length} saved API key(s) can't be read: ${unreadable.map((item) => item.name).join(", ")}. Has JWT_SECRET or INTEGRATION_SECRET_KEY changed? Re-enter them in Settings > Integrations.`);
+          }
+        })
+        .catch(() => {});
       try {
         await bootstrapFromEnv({ afterTaskManager: true });
       } catch (error) {

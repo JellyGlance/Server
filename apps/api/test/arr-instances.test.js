@@ -107,3 +107,45 @@ test("secret matching uses instanceId when two apps share a slug", () => {
   // A single Radarr can still be found by slug, as older saves did.
   assert.equal(matchExistingIntegration(current, { slug: "radarr", values: {} }, [{ slug: "radarr" }]).instanceId, "Radarr-2");
 });
+
+const { normalizeArrApps, arrAppsChanged, normalizeTags, hasTag, pairedArrApps, isArrKind } = require("../classes/arr-instances");
+
+test("a stored kind wins over the name, so a renamed app is never misread", () => {
+  const renamed = { name: "Movies 4K", slug: "", kind: "radarr", instanceId: "m4k", connected: true, values: { url: "http://x", secret: "k" } };
+  assert.equal(kindOf(renamed), "radarr");
+  assert.equal(isArrKind(renamed, "radarr"), true);
+  assert.equal(isArrKind(renamed, "sonarr"), false);
+  assert.equal(listArrApps({ arrApps: [renamed] }, { kind: "radarr" }).length, 1);
+});
+
+test("normalizeArrApps stamps kinds, cleans tags and pairings, and reports when ids or kinds changed", () => {
+  const before = {
+    arrApps: [
+      { name: "Radarr", slug: "radarr", instanceId: "r1", values: { tags: " 4K, Anime,4k " } },
+      { name: "Bazarr", slug: "bazarr", instanceId: "b1", values: { pairedWith: "r1, ,r1" } },
+      { name: "Jellyseerr", slug: "jellyseerr", instanceId: "s1", values: {} },
+    ],
+  };
+  const after = normalizeArrApps(before);
+  assert.equal(after.arrApps[0].kind, "radarr");
+  assert.deepEqual(after.arrApps[0].values.tags, ["4k", "anime"]);
+  assert.deepEqual(after.arrApps[1].values.pairedWith, ["r1"]);
+  assert.equal(after.arrApps[2].kind, undefined, "Seerr is not an *arr kind");
+  assert.equal(arrAppsChanged(before, after), true);
+  assert.equal(normalizeArrApps(after), after, "already clean input comes back unchanged");
+  assert.equal(arrAppsChanged(after, normalizeArrApps(after)), false);
+});
+
+test("tags filter instances", () => {
+  assert.deepEqual(normalizeTags(["Kids TV", "kids-tv", "!!"]), ["kids-tv"]);
+  const tagged = { ...radarrB, values: { ...radarrB.values, tags: ["4k"] } };
+  assert.equal(hasTag(tagged, "4K"), true);
+  assert.equal(listArrApps({ arrApps: [radarrA, tagged] }, { kind: "radarr", tag: "4k" })[0].instanceId, "Radarr-extra");
+});
+
+test("a Bazarr pairs only with Sonarr/Radarr instances that still exist", () => {
+  const bazarr = { name: "Bazarr", slug: "bazarr", instanceId: "b", values: { pairedWith: ["Radarr-extra", "gone", "Sonarr-0"] } };
+  const paired = pairedArrApps({ arrApps: [radarrA, radarrB, sonarr, bazarr] }, bazarr);
+  assert.deepEqual(paired.map((app) => app.instanceId), ["Radarr-extra", "Sonarr-0"]);
+  assert.deepEqual(pairedArrApps({ arrApps: [bazarr] }, { values: {} }), []);
+});

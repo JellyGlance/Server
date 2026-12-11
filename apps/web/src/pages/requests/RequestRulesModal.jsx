@@ -43,7 +43,70 @@ function outcomeLabel(entry) {
   return entry.outcome || "—";
 }
 
-function RoutingRules({ routes, users, onChange }) {
+function targetKey(target) {
+  return target ? [target.mediaType, target.sourceId || "", target.serverId, target.rootFolder || ""].join("|") : "";
+}
+
+function folderTargets(folders) {
+  return ["movie", "tv"].flatMap((mediaType) =>
+    (folders?.[mediaType] || []).map((option) => ({
+      mediaType,
+      sourceId: option.sourceId || null,
+      serverId: option.serverId,
+      serverName: option.serverName || null,
+      rootFolder: option.path,
+      label: option.label || option.path,
+    }))
+  );
+}
+
+// "Send to": one Seerr server (a Radarr or Sonarr instance) and root folder for matching requests.
+function RouteTarget({ route, targets, onChange }) {
+  const usable = targets.filter((target) => route.mediaType === "any" || target.mediaType === route.mediaType);
+  const current = targetKey(route.target);
+  const known = usable.some((target) => targetKey(target) === current);
+  const groups = [
+    ["movie", "Movies (Radarr)"],
+    ["tv", "TV shows (Sonarr)"],
+  ].filter(([type]) => usable.some((target) => target.mediaType === type));
+  return (
+    <>
+      <label className="request-routing-target">
+        <span>Send to</span>
+        <select
+          value={current}
+          onChange={(event) => {
+            const picked = usable.find((target) => targetKey(target) === event.target.value);
+            onChange(picked ? { ...picked, label: undefined, is4k: Boolean(route.target?.is4k) } : null);
+          }}
+          title="Which Radarr or Sonarr in Seerr gets the request. Only applies to requests of that type."
+        >
+          <option value="">Seerr default</option>
+          {route.target && !known ? <option value={current}>{route.target.serverName || `Server ${route.target.serverId}`} · {route.target.rootFolder || "default folder"} (not found)</option> : null}
+          {groups.map(([type, label]) => (
+            <optgroup key={type} label={label}>
+              {usable
+                .filter((target) => target.mediaType === type)
+                .map((target) => (
+                  <option key={targetKey(target)} value={targetKey(target)}>
+                    {target.label}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {route.target ? (
+        <label className="request-routing-4k">
+          <input type="checkbox" checked={Boolean(route.target.is4k)} onChange={(event) => onChange({ ...route.target, is4k: event.target.checked })} />
+          <span>4K request</span>
+        </label>
+      ) : null}
+    </>
+  );
+}
+
+function RoutingRules({ routes, users, targets = [], onChange }) {
   const update = (index, patch) => onChange(routes.map((route, i) => (i === index ? { ...route, ...patch } : route)));
   const move = (index, delta) => {
     const next = [...routes];
@@ -56,7 +119,8 @@ function RoutingRules({ routes, users, onChange }) {
     <div className="request-routing">
       <p className="request-routing-help">
         Rules run top to bottom and the first match decides. <strong>Approve</strong> sends the request straight on to Sonarr/Radarr; <strong>Hold</strong> keeps it waiting for
-        an admin. Requests that match no rule use the settings above, which hold them unless auto-approve is on.
+        an admin. Requests that match no rule use the settings above, which hold them unless auto-approve is on. <strong>Send to</strong> picks which Radarr or Sonarr
+        (for example a 4K or anime one) and folder gets the request; a person&apos;s own folder still wins.
       </p>
       {routes.length === 0 ? <p className="request-routing-empty">No routing rules yet.</p> : null}
       {routes.map((route, index) => (
@@ -75,7 +139,15 @@ function RoutingRules({ routes, users, onChange }) {
           <div className="request-routing-row">
             <label>
               <span>Type</span>
-              <select value={route.mediaType} onChange={(event) => update(index, { mediaType: event.target.value })}>
+              <select
+                value={route.mediaType}
+                onChange={(event) => {
+                  const mediaType = event.target.value;
+                  // A Radarr target cannot take TV requests (and the other way round), so drop it.
+                  const keep = route.target && (mediaType === "any" || route.target.mediaType === mediaType);
+                  update(index, { mediaType, target: keep ? route.target : null });
+                }}
+              >
                 <option value="any">Movies and TV</option>
                 <option value="movie">Movies</option>
                 <option value="tv">TV shows</option>
@@ -106,6 +178,7 @@ function RoutingRules({ routes, users, onChange }) {
                 onBlur={() => update(index, { genres: route.genres.map((genre) => genre.trim()).filter(Boolean) })}
               />
             </label>
+            <RouteTarget route={route} targets={targets} onChange={(target) => update(index, { target })} />
           </div>
         </div>
       ))}
@@ -131,6 +204,7 @@ function RoutingLog({ entries }) {
           <th>Person</th>
           <th>Title</th>
           <th>Rule</th>
+          <th>Sent to</th>
           <th>Result</th>
         </tr>
       </thead>
@@ -141,6 +215,7 @@ function RoutingLog({ entries }) {
             <td>{entry.user_name}</td>
             <td>{entry.title || `${entry.media_type} ${entry.media_id}`}</td>
             <td>{entry.route_name || "Default"}</td>
+            <td>{entry.target_name || "Seerr default"}</td>
             <td className={`request-routing-outcome is-${entry.outcome}`}>{outcomeLabel(entry)}</td>
           </tr>
         ))}
@@ -156,6 +231,7 @@ export default function RequestRulesModal({ show, onHide }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [log, setLog] = useState([]);
+  const [targets, setTargets] = useState([]);
 
   useEffect(() => {
     if (!show) return;
@@ -171,6 +247,10 @@ export default function RequestRulesModal({ show, onHide }) {
       .get("/api/requests/routing-log", { headers: authHeader() })
       .then((response) => setLog(response.data.entries || []))
       .catch(() => {});
+    axios
+      .get("/api/requests/folder-options", { headers: authHeader() })
+      .then((response) => setTargets(folderTargets(response.data)))
+      .catch(() => setTargets([]));
     axios
       .get("/insights-data/wrapped/years", { headers: authHeader() })
       .then((response) => setUsers((response.data.users || []).map((user) => ({ value: user.id, label: user.name }))))
@@ -287,7 +367,7 @@ export default function RequestRulesModal({ show, onHide }) {
             </table>
 
             <h4>Smart routing</h4>
-            <RoutingRules routes={rules.routes || []} users={knownUsers} onChange={(routes) => set({ routes })} />
+            <RoutingRules routes={rules.routes || []} users={knownUsers} targets={targets} onChange={(routes) => set({ routes })} />
 
             <h4>Routing log</h4>
             <RoutingLog entries={log} />

@@ -9,6 +9,7 @@ export const NOTIFICATION_CATEGORIES = [
   { key: "tasks", title: "Tasks and maintenance", text: `Scheduled jobs, ${mediaServerName()} tasks, purges and repairs.`, defaultOn: true },
   { key: "downloads", title: "Downloads", text: "Items queued to your download clients.", defaultOn: true },
   { key: "errors", title: "Task errors", text: "Failures reported by any background task.", defaultOn: true },
+  { key: "apps", title: "App outages", text: "An app such as Sonarr or qBittorrent stops answering, and when it is back.", defaultOn: true },
   { key: "playback", title: "Playback started", text: `Someone starts watching something on ${mediaServerName()}.`, defaultOn: false },
 ];
 
@@ -53,6 +54,7 @@ export function normalizeNotificationSettings(value) {
 }
 
 export function notificationCategory(task, message) {
+  if (message?.category === "apps") return "apps";
   if (task === "FullSyncTask" || task === "PartialSyncTask") return "librarySync";
   if (task === "PlaybackSyncTask") return "playbackSync";
   if (task === "BackupTask" || task === "BackupRestore") return "backups";

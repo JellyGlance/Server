@@ -5,7 +5,7 @@
 //   - a live read of the Sonarr and Radarr calendar endpoints when they are connected
 // Only titles somebody has requested are listed. Everything here is read-only.
 const { axios } = require("./axios");
-const { arrLabel } = require("./arr-instances");
+const { arrLabel, kindOf } = require("./arr-instances");
 const { getIntegrations, getIntegrationData } = require("./integration-store");
 
 const MAX_DAYS = 31;
@@ -148,9 +148,9 @@ function buildCalendar(requests, { window, arrReleases = [], liveReleases = [], 
 // ---- live reads -----------------------------------------------------------------------
 
 function arrService(app) {
-  const name = String(app?.name || app?.slug || "").toLowerCase();
-  if (name.includes("sonarr")) return "Sonarr";
-  if (name.includes("radarr")) return "Radarr";
+  const kind = kindOf(app);
+  if (kind === "sonarr") return "Sonarr";
+  if (kind === "radarr") return "Radarr";
   return null;
 }
 

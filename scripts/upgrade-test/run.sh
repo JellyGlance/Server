@@ -122,6 +122,13 @@ SET settings = jsonb_set(
 WHERE "ID" = 1;
 SQL
 
+log "seed an Arr integration with an API key through the old release"
+OLD_TOKEN="$(login)" || fail "admin login on the old release"
+ARR_KEY="upgrade-test-sonarr-key"
+curl -fsS -X POST "${APP_URL}/api/integrations" -H "authorization: Bearer ${OLD_TOKEN}" -H 'content-type: application/json' \
+  -d "{\"arrApps\":[{\"name\":\"Sonarr\",\"slug\":\"sonarr\",\"instanceId\":\"Sonarr-0\",\"connected\":true,\"values\":{\"url\":\"http://sonarr.invalid:8989\",\"secret\":\"${ARR_KEY}\"}}],\"clients\":[],\"thirdParty\":[]}" \
+  >/dev/null || fail "saving an integration on the old release"
+
 log "upgrade to ${NEW_IMAGE} on the same database (no bootstrap env)"
 docker stop "${APP}" >/dev/null
 # Only look at requests made by the new release.
@@ -159,4 +166,36 @@ DECRYPTED="$(docker exec -w /app/apps/api -e STORED="${STORED}" "${APP}" \
   node -e 'const {decryptPassword}=require("./classes/smtp-mailer");process.stdout.write(decryptPassword(process.env.STORED));process.exit(0)')"
 [ "${DECRYPTED}" = "${SMTP_PASS}" ] || fail "SMTP password did not decrypt after upgrade"
 
-log "upgrade ${OLD_VERSION} -> ${NEW_VERSION}: all checks passed"
+log "check: a database safety copy was taken before the migrations"
+BACKUP_DIR_IN_APP="$(docker exec -w /app/apps/api "${APP}" node -e 'process.stdout.write(require("./utils/storage-paths").getBackupDir())')"
+docker exec "${APP}" sh -c "ls \"${BACKUP_DIR_IN_APP}\"" | grep -q '^pre-upgrade_.*\.dump$' \
+  || { docker logs "${APP}" 2>&1 | grep -i upgrade || true; fail "no pre-upgrade safety copy in ${BACKUP_DIR_IN_APP}"; }
+curl -fsS "${APP_URL}/backup/upgrade" -H "authorization: Bearer ${TOKEN}" >"${WORK}/upgrade.json" || fail "GET /backup/upgrade"
+node -e '
+  const u = require(process.argv[1]).lastUpgrade;
+  if (!u || !u.backup || !/^pre-upgrade_/.test(u.backup.name) || u.error) { console.error(JSON.stringify(u)); process.exit(1); }
+' "${WORK}/upgrade.json" || fail "the Backups page does not report the safety copy"
+
+log "check: API keys saved by the old release still decrypt"
+curl -fsS "${APP_URL}/api/integrations" -H "authorization: Bearer ${TOKEN}" >"${WORK}/integrations.json" || fail "GET /api/integrations"
+node -e '
+  const sonarr = (require(process.argv[1]).arrApps || []).find((app) => app.instanceId === "Sonarr-0");
+  if (!sonarr || sonarr.values?.secret !== process.argv[2] || sonarr.secretUnreadable) { console.error("Sonarr key not readable after upgrade"); process.exit(1); }
+' "${WORK}/integrations.json" "${ARR_KEY}" || fail "integration key after upgrade"
+
+log "check: restarting on the same version takes no second safety copy"
+docker restart "${APP}" >/dev/null
+wait_for_app
+COPIES="$(docker exec "${APP}" sh -c "ls \"${BACKUP_DIR_IN_APP}\"" | grep -c '^pre-upgrade_' || true)"
+[ "${COPIES}" = "1" ] || fail "expected one pre-upgrade copy after a restart, found ${COPIES}"
+
+log "check: rolling back puts the database back for the old release"
+curl -fsS -X POST "${APP_URL}/backup/rollback" -H "authorization: Bearer ${TOKEN}" -H 'content-type: application/json' \
+  -d '{"confirm":"ROLLBACK"}' >"${WORK}/rollback.json" || fail "POST /backup/rollback"
+docker stop "${APP}" >/dev/null
+start_app "${OLD_IMAGE}"
+ROLLED_VERSION="$(node -p "require('${WORK}/configured.json').version")"
+[ "${ROLLED_VERSION}" = "${OLD_VERSION}" ] || fail "after the rollback the old image reports ${ROLLED_VERSION}"
+login >/dev/null || fail "admin login on the old release after the rollback"
+
+log "upgrade ${OLD_VERSION} -> ${NEW_VERSION}: all checks passed (and back to ${OLD_VERSION})"

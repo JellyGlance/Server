@@ -420,6 +420,7 @@ export const HOME_WIDGET_BLURBS = {
   clock: "A big clock and date, handy on a wall display.",
   appHealth: "One status light for Jellyfin and every connected app, with the last failure when one is red.",
   nowListening: "Who is listening on Audiobookshelf and what was just added.",
+  letterboxd: "What the household logged, rated and reviewed on Letterboxd this week.",
   autoCollections: "Each auto collection's poster, size and when it last refreshed.",
   spaceToFree: "Extra copies of duplicated movies and current cleanup rule matches.",
   seasonGaps: "Shows with whole seasons missing.",
@@ -445,7 +446,7 @@ export const HOME_WIDGET_INTEGRATIONS = {
 
 // Groups for the Add widget drawer. Anything not listed falls under "More".
 export const HOME_WIDGET_CATEGORIES = [
-  { label: "Right now", ids: ["sessions", "streamCapacity", "nowListening", "upNext", "watchTonight", "watchParty"] },
+  { label: "Right now", ids: ["sessions", "streamCapacity", "nowListening", "letterboxd", "upNext", "watchTonight", "watchParty"] },
   { label: "Stats", ids: ["overview", "hall", "week", "trends", "milestones", "peakHours", "playbackQuality", "topClients"] },
   { label: "Library", ids: ["recentlyAdded", "library", "catalog", "issues", "seasonGaps", "diskRunway", "autoCollections", "spaceToFree"] },
   { label: "Requests and downloads", ids: ["requests", "downloadQueue"] },

@@ -12,6 +12,25 @@ function cleanList(value, max = 50) {
   return [...new Set(list.map((item) => String(item ?? "").trim()).filter(Boolean))].slice(0, max);
 }
 
+// Where a matching request goes: one Seerr server (a Radarr or Sonarr instance as Seerr knows it)
+// and root folder, picked from /requests/folder-options. Movie and TV servers differ, so a target
+// only applies to requests of its own media type.
+function normalizeTarget(target) {
+  if (!target || typeof target !== "object") return null;
+  const mediaType = target.mediaType === "tv" ? "tv" : target.mediaType === "movie" ? "movie" : null;
+  const serverId = Number.parseInt(target.serverId, 10);
+  if (!mediaType || !Number.isFinite(serverId) || serverId < 0) return null;
+  const rootFolder = String(target.rootFolder || "").trim().slice(0, 512);
+  return {
+    mediaType,
+    sourceId: String(target.sourceId || "").trim().slice(0, 120) || null,
+    serverId,
+    serverName: String(target.serverName || "").trim().slice(0, 120) || null,
+    rootFolder: rootFolder || null,
+    is4k: target.is4k === true,
+  };
+}
+
 function normalizeRoute(route = {}, index = 0) {
   const id = String(route.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || `route-${index + 1}`;
   return {
@@ -22,7 +41,17 @@ function normalizeRoute(route = {}, index = 0) {
     genres: cleanList(route.genres),
     mediaType: MEDIA_TYPES.has(route.mediaType) ? route.mediaType : "any",
     action: ACTIONS.has(route.action) ? route.action : "hold",
+    target: normalizeTarget(route.target),
   };
+}
+
+// Pure: the target to use for this request, or null. Seerr ids are per Seerr app, so a target
+// saved against another Seerr than the one filing the request is ignored.
+function targetFor(route, { mediaType, sourceId } = {}) {
+  const target = route?.target;
+  if (!target || target.mediaType !== mediaType) return null;
+  if (target.sourceId && sourceId && String(target.sourceId) !== String(sourceId)) return null;
+  return target;
 }
 
 function normalizeRoutes(routes) {
@@ -60,4 +89,13 @@ function decide(routes, ctx) {
   return { action: null, route: null };
 }
 
-module.exports = { normalizeRoute, normalizeRoutes, routeMatches, decide, MAX_ROUTES };
+// Pure: should a matched target place this request? A server picked by hand wins. The requests
+// page says so with placementChosen (its form is prefilled, so a serverId alone means nothing);
+// other callers count as choosing when they name a server.
+function useTarget(target, body = {}) {
+  if (!target) return false;
+  const chosen = typeof body.placementChosen === "boolean" ? body.placementChosen : body.serverId != null && body.serverId !== "";
+  return !chosen;
+}
+
+module.exports = { useTarget, normalizeTarget, normalizeRoute, normalizeRoutes, routeMatches, decide, targetFor, MAX_ROUTES };

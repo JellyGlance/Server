@@ -10,6 +10,7 @@ import { OPEN_BLOBBO_CHAT_EVENT, OPEN_WHATS_NEW_EVENT } from "../../../lib/event
 import { fetchActiveSessions, getCachedActiveSessions, subscribeActiveSessions } from "../../../lib/session-cache";
 import { BLOBBO_REACT_DURATION_MS, decideSessionReaction, sessionKeys } from "../../../lib/blobbo-session-react";
 import BlobboLook from "./BlobboLook";
+import { useReducedEffects } from "../../../lib/use-reduced-effects";
 import "../../css/blobbo.css";
 
 const isTypingTarget = (el) => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
@@ -94,7 +95,9 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
-  const reducedMotion = usePrefersReducedMotion();
+  const systemReduced = usePrefersReducedMotion();
+  const effectsReduced = useReducedEffects();
+  const reducedMotion = systemReduced || effectsReduced;
   const [hidden, setHidden] = useState(isBlobboHidden);
   const [open, setOpen] = useState(defaultOpen);
   const [tip, setTip] = useState(() => Math.floor(Date.now() / 86400000) % TIPS.length);

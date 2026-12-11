@@ -140,14 +140,15 @@ function getCachedCalendarNavAvailable() {
   return localStorage.getItem(CALENDAR_NAV_AVAILABLE_KEY) === "true";
 }
 
+// The nav rules below need a saved address and a connection. "Connected" already proves the key
+// worked; the key itself may not come back readable (for example after JWT_SECRET changed).
 function isConfiguredCalendarApp(app) {
   const name = String(app?.name || app?.slug || "").toLowerCase();
   const values = app?.values || {};
   return (
     (name.includes("sonarr") || name.includes("radarr") || name.includes("lidarr") || name.includes("readarr")) &&
-    Boolean(app?.connected) &&
-    Boolean(String(values.url || "").trim()) &&
-    Boolean(String(values.secret || "").trim())
+    Boolean(app?.connected && !app?.secretUnreadable) &&
+    Boolean(String(values.url || "").trim())
   );
 }
 
@@ -160,9 +161,8 @@ function isConfiguredSeerrApp(app) {
   const values = app?.values || {};
   return (
     (name === "seerr" || name.includes("jellyseerr") || name.includes("overseerr")) &&
-    Boolean(app?.connected) &&
-    Boolean(String(values.url || "").trim()) &&
-    Boolean(String(values.secret || "").trim())
+    Boolean(app?.connected && !app?.secretUnreadable) &&
+    Boolean(String(values.url || "").trim())
   );
 }
 
@@ -173,10 +173,9 @@ function getRequestAvailabilityFromIntegrations(integrations) {
 function isConfiguredDownloadClient(client) {
   const values = client?.values || {};
   return (
-    Boolean(client?.connected) &&
+    Boolean(client?.connected && !client?.secretUnreadable) &&
     (client?.protocol === "Torrent" || client?.protocol === "Usenet") &&
-    Boolean(String(values.url || "").trim()) &&
-    Boolean(String(values.secret || "").trim())
+    Boolean(String(values.url || "").trim())
   );
 }
 
@@ -187,7 +186,7 @@ function getDownloadAvailabilityFromIntegrations(integrations) {
 function isConfiguredWizarrApp(app) {
   const name = String(app?.name || app?.slug || "").toLowerCase();
   const values = app?.values || {};
-  return name.includes("wizarr") && Boolean(app?.connected) && Boolean(String(values.url || "").trim()) && Boolean(String(values.secret || "").trim());
+  return name.includes("wizarr") && Boolean(app?.connected && !app?.secretUnreadable) && Boolean(String(values.url || "").trim());
 }
 
 function getWizarrAvailabilityFromIntegrations(integrations) {
@@ -197,7 +196,7 @@ function getWizarrAvailabilityFromIntegrations(integrations) {
 function isConfiguredTdarrApp(app) {
   const name = String(app?.name || app?.slug || "").toLowerCase();
   const values = app?.values || {};
-  return name.includes("tdarr") && Boolean(app?.connected) && Boolean(String(values.url || "").trim());
+  return name.includes("tdarr") && Boolean(app?.connected && !app?.secretUnreadable) && Boolean(String(values.url || "").trim());
 }
 
 function getTdarrAvailabilityFromIntegrations(integrations) {
@@ -207,7 +206,7 @@ function getTdarrAvailabilityFromIntegrations(integrations) {
 function isConfiguredMaintainerrApp(app) {
   const name = String(app?.name || app?.slug || "").toLowerCase();
   const values = app?.values || {};
-  return name.includes("maintainerr") && Boolean(app?.connected) && Boolean(String(values.url || "").trim());
+  return name.includes("maintainerr") && Boolean(app?.connected && !app?.secretUnreadable) && Boolean(String(values.url || "").trim());
 }
 
 function getMaintainerrAvailabilityFromIntegrations(integrations) {
@@ -218,7 +217,7 @@ function getAudiobookshelfAvailabilityFromIntegrations(integrations) {
   return (
     Array.isArray(integrations?.thirdParty) &&
     integrations.thirdParty.some(
-      (app) => String(app?.name || app?.slug || "").toLowerCase().includes("audiobookshelf") && Boolean(app?.connected) && Boolean(String(app?.values?.url || "").trim())
+      (app) => String(app?.name || app?.slug || "").toLowerCase().includes("audiobookshelf") && Boolean(app?.connected && !app?.secretUnreadable) && Boolean(String(app?.values?.url || "").trim())
     )
   );
 }
@@ -226,7 +225,7 @@ function getAudiobookshelfAvailabilityFromIntegrations(integrations) {
 function isConfiguredAutomationHealthApp(app) {
   const name = String(app?.name || app?.slug || "").toLowerCase();
   const values = app?.values || {};
-  return (name.includes("bazarr") || name.includes("prowlarr")) && Boolean(app?.connected) && Boolean(String(values.url || "").trim()) && Boolean(String(values.secret || "").trim());
+  return (name.includes("bazarr") || name.includes("prowlarr")) && Boolean(app?.connected && !app?.secretUnreadable) && Boolean(String(values.url || "").trim());
 }
 
 function getAutomationHealthAvailabilityFromIntegrations(integrations) {
@@ -290,10 +289,10 @@ function isNavItemActive(item, location) {
     return pathname === "/settings" || pathname.startsWith("/settings/");
   }
 
-  return (
-    pathname.includes(("/" + navPath).toLocaleLowerCase()) &&
-    ((pathname.length > 0 && navPath.length > 0) || (pathname.length === 1 && navPath.length === 0))
-  );
+  if (!navPath) return pathname === "/";
+  // Whole path segments only, so /settings/activity-monitor does not light up Activity.
+  const base = `/${navPath}`;
+  return pathname === base || pathname.startsWith(`${base}/`);
 }
 
 export default function Navbar() {

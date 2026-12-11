@@ -1,4 +1,153 @@
 {
+  "1.4.4-beta.1": [
+    {
+      "icon": "rocket",
+      "title": "You're On The 1.4.4 Beta",
+      "body": "This is the first beta of 1.4.4. JellyGlance saves a database safety copy before it upgrades, and Backups offers Roll back if you need to go back to 1.4.3. Most worth trying: backups and backup locations, several Sonarrs or Radarrs, Letterboxd and the Integrations page. Report anything odd on Discord or GitHub."
+    },
+    {
+      "icon": "upload",
+      "title": "Backups, Rebuilt",
+      "body": "Backups now come in three kinds: Portable JSON, Database and Full (a zip with the database and settings). Copies can go to SMB, NFS, FTP/FTPS or SFTP as well as this server, and you can have several schedules, each with its own type, places and retention. The Retention section now lists the backups the next run will remove before it removes them."
+    },
+    {
+      "icon": "shield",
+      "title": "A Safety Copy Before Every Upgrade",
+      "body": "When JellyGlance starts on a new version it saves a database copy before changing anything. The Backups page then offers Roll back: it puts that copy back so you can start the previous version again. Set JG_UPGRADE_BACKUP=0 to turn the copy off."
+    },
+    {
+      "icon": "upload",
+      "title": "Move Your Settings Between Servers",
+      "body": "Save your configuration and saved keys as one passphrase-protected settings file from Backups, or have every Full backup include one with JG_SETTINGS_PASSPHRASE. Restore it from Backups or straight from first-run setup on a new server; keys work there even with a different JWT_SECRET."
+    },
+    {
+      "icon": "shield",
+      "title": "Backups That Are Tested",
+      "body": "Once a week JellyGlance restores the newest Database or Full backup into a throwaway database to make sure it really works, and shows the result on the Backups and Health pages. Test restore now runs one straight away."
+    },
+    {
+      "icon": "movie",
+      "title": "Letterboxd, Properly",
+      "body": "Link your Letterboxd profile on My Glance to see your diary, the household's ratings and your friends' reviews on every film page, add a Letterboxd this week widget to Home, have your Letterboxd watchlist requested through the normal request rules, and export your Jellyfin film history in Letterboxd's import format."
+    },
+    {
+      "icon": "magic",
+      "title": "Several Sonarrs And Radarrs, Properly",
+      "body": "Request rules can send matching requests to a chosen Radarr or Sonarr (say a 4K or anime one) and folder. Automation Health lists every Arr instance with its version, health warnings and free space, and compares two Radarrs or Sonarrs: titles in both, titles in only one, and titles monitored in one but not the other. Tag instances (4k, anime) to filter the calendar, tell each Bazarr which Sonarr and Radarr it serves, and ratings and subtitle searches now check every instance, not just the first."
+    },
+    {
+      "icon": "magic",
+      "title": "Integrations, Redesigned",
+      "body": "Integrations is a compact list with search, status filters and a health strip for each app, and you can add more than one Sonarr, Radarr or other Arr app. Apps whose last check failed now show as needing attention instead of keeping an old Connected badge."
+    },
+    {
+      "icon": "chat",
+      "title": "Know When An App Goes Down",
+      "body": "If Sonarr, qBittorrent or any other app stops answering for two checks in a row you get one alert, and another when it is back; several apps going down together is one message. Alerts appear in JellyGlance (App outages in Settings > Notifications) and go to webhooks set up for integration health. Each app's health details now show its uptime and outages over the last 30 days."
+    },
+    {
+      "icon": "shield",
+      "title": "Keys That Can No Longer Be Read",
+      "body": "If JWT_SECRET changes, saved API keys can no longer be decrypted. JellyGlance now says so on the Health page and in Integrations, never overwrites those keys, and lets you enter every affected key again from one form."
+    },
+    {
+      "icon": "users",
+      "title": "My Glance, Tidied",
+      "body": "My Glance now opens on your rails: Continue watching, Up next, Arriving soon and Coming up come first, and rails with nothing in them are folded into one line. Your four counts sit in the header and jump to their rails, Now playing only shows while something plays, and the search box filters every rail."
+    },
+    {
+      "icon": "speed",
+      "title": "Statistics Compare Periods",
+      "body": "Total plays, direct play and transcode now show the change against the previous period of the same length, with a trend line of the last 12 periods. Total plays counts every play in the window, which it previously undercounted."
+    },
+    {
+      "icon": "movie",
+      "title": "Clearer When An App Is Down",
+      "body": "Active Transcodes, Requests, Downloads and Automation Health say when Tdarr, Seerr, a download client, Bazarr or Prowlarr cannot be reached, instead of showing an empty list. JellyGlance also waits longer between retries while an app is down."
+    },
+    {
+      "icon": "palette",
+      "title": "Smaller Fixes",
+      "body": "Pages fill the full width again, the right sidebar item is highlighted on every settings page, dropdown lists stay readable on every theme, durations are shorter (85 days ago), genres are counted once whatever their capitals, Timeline opens on your own history, and a Reduce motion & effects setting lowers GPU use."
+    },
+    {
+      "icon": "shield",
+      "title": "Security Fixes",
+      "body": "Live sessions are sent in full to admins only, socket connections check sign-in and role, and a missing or wrong API key gets a clear 401 reason. Dependencies are updated past the open advisories."
+    }
+  ],
+  "1.4.4": [
+    {
+      "icon": "upload",
+      "title": "Backups, Rebuilt",
+      "body": "Backups now come in three kinds: Portable JSON, Database and Full (a zip with the database and settings). Copies can go to SMB, NFS, FTP/FTPS or SFTP as well as this server, and you can have several schedules, each with its own type, places and retention. The Retention section now lists the backups the next run will remove before it removes them."
+    },
+    {
+      "icon": "shield",
+      "title": "A Safety Copy Before Every Upgrade",
+      "body": "When JellyGlance starts on a new version it saves a database copy before changing anything. The Backups page then offers Roll back: it puts that copy back so you can start the previous version again. Set JG_UPGRADE_BACKUP=0 to turn the copy off."
+    },
+    {
+      "icon": "upload",
+      "title": "Move Your Settings Between Servers",
+      "body": "Save your configuration and saved keys as one passphrase-protected settings file from Backups, or have every Full backup include one with JG_SETTINGS_PASSPHRASE. Restore it from Backups or straight from first-run setup on a new server; keys work there even with a different JWT_SECRET."
+    },
+    {
+      "icon": "shield",
+      "title": "Backups That Are Tested",
+      "body": "Once a week JellyGlance restores the newest Database or Full backup into a throwaway database to make sure it really works, and shows the result on the Backups and Health pages. Test restore now runs one straight away."
+    },
+    {
+      "icon": "movie",
+      "title": "Letterboxd, Properly",
+      "body": "Link your Letterboxd profile on My Glance to see your diary, the household's ratings and your friends' reviews on every film page, add a Letterboxd this week widget to Home, have your Letterboxd watchlist requested through the normal request rules, and export your Jellyfin film history in Letterboxd's import format."
+    },
+    {
+      "icon": "magic",
+      "title": "Several Sonarrs And Radarrs, Properly",
+      "body": "Request rules can send matching requests to a chosen Radarr or Sonarr (say a 4K or anime one) and folder. Automation Health lists every Arr instance with its version, health warnings and free space, and compares two Radarrs or Sonarrs: titles in both, titles in only one, and titles monitored in one but not the other. Tag instances (4k, anime) to filter the calendar, tell each Bazarr which Sonarr and Radarr it serves, and ratings and subtitle searches now check every instance, not just the first."
+    },
+    {
+      "icon": "magic",
+      "title": "Integrations, Redesigned",
+      "body": "Integrations is a compact list with search, status filters and a health strip for each app, and you can add more than one Sonarr, Radarr or other Arr app. Apps whose last check failed now show as needing attention instead of keeping an old Connected badge."
+    },
+    {
+      "icon": "chat",
+      "title": "Know When An App Goes Down",
+      "body": "If Sonarr, qBittorrent or any other app stops answering for two checks in a row you get one alert, and another when it is back; several apps going down together is one message. Alerts appear in JellyGlance (App outages in Settings > Notifications) and go to webhooks set up for integration health. Each app's health details now show its uptime and outages over the last 30 days."
+    },
+    {
+      "icon": "shield",
+      "title": "Keys That Can No Longer Be Read",
+      "body": "If JWT_SECRET changes, saved API keys can no longer be decrypted. JellyGlance now says so on the Health page and in Integrations, never overwrites those keys, and lets you enter every affected key again from one form."
+    },
+    {
+      "icon": "users",
+      "title": "My Glance, Tidied",
+      "body": "My Glance now opens on your rails: Continue watching, Up next, Arriving soon and Coming up come first, and rails with nothing in them are folded into one line. Your four counts sit in the header and jump to their rails, Now playing only shows while something plays, and the search box filters every rail."
+    },
+    {
+      "icon": "speed",
+      "title": "Statistics Compare Periods",
+      "body": "Total plays, direct play and transcode now show the change against the previous period of the same length, with a trend line of the last 12 periods. Total plays counts every play in the window, which it previously undercounted."
+    },
+    {
+      "icon": "movie",
+      "title": "Clearer When An App Is Down",
+      "body": "Active Transcodes, Requests, Downloads and Automation Health say when Tdarr, Seerr, a download client, Bazarr or Prowlarr cannot be reached, instead of showing an empty list. JellyGlance also waits longer between retries while an app is down."
+    },
+    {
+      "icon": "palette",
+      "title": "Smaller Fixes",
+      "body": "Pages fill the full width again, the right sidebar item is highlighted on every settings page, dropdown lists stay readable on every theme, durations are shorter (85 days ago), genres are counted once whatever their capitals, Timeline opens on your own history, and a Reduce motion & effects setting lowers GPU use."
+    },
+    {
+      "icon": "shield",
+      "title": "Security Fixes",
+      "body": "Live sessions are sent in full to admins only, socket connections check sign-in and role, and a missing or wrong API key gets a clear 401 reason. Dependencies are updated past the open advisories."
+    }
+  ],
   "1.4.3": [
     {
       "icon": "rocket",

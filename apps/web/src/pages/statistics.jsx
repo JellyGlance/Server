@@ -20,6 +20,8 @@ import LibraryHeatmap from "./components/statistics/library-heatmap";
 import HomeStatisticCards from "./components/HomeStatisticCards";
 import { Trans } from "react-i18next";
 import { readAuth } from "./components/general/PageTabs";
+import { comparePeriods, signed } from "../lib/stats-compare";
+import PeriodSparkline from "./components/statistics/period-sparkline";
 
 function getStatValue(item = {}) {
   return Number(item.Plays ?? item.Count ?? item.unique_viewers ?? 0);
@@ -102,9 +104,13 @@ function StatsOverview({ days }) {
           axios.post("/stats/getMostActiveUsers", { days }, { headers }),
           axios.post("/stats/getMostUsedClient", { days }, { headers }),
           axios.post("/stats/getPlaybackMethodStats", { days }, { headers }),
+          // Twice the window, for "compared with the previous period" (see lib/stats-compare).
+          axios.post("/stats/getPlaybackMethodStats", { days: Number(days) * 2 }, { headers }).catch(() => ({ data: null })),
+          // The last 12 windows, for the sparkline under Total plays.
+          axios.post("/stats/getPlaysPerPeriod", { days: Number(days), periods: 12 }, { headers }).catch(() => ({ data: null })),
         ];
 
-        const [movies, series, libraries, users, clients, methods] = await Promise.all(requests);
+        const [movies, series, libraries, users, clients, methods, methodsDoubled, perPeriod] = await Promise.all(requests);
 
         if (!ignore) {
           setOverview({
@@ -114,6 +120,8 @@ function StatsOverview({ days }) {
             users: users.data || [],
             clients: clients.data || [],
             methods: methods.data || [],
+            methodsDoubled: methodsDoubled.data,
+            perPeriod: perPeriod.data?.periods || null,
           });
           setStatus("loaded");
         }
@@ -145,7 +153,9 @@ function StatsOverview({ days }) {
       .reduce((sum, item) => sum + getStatValue(item), 0);
 
     return {
-      totalPlays: totalMovies + totalSeries,
+      // Every play in the window, from the playback-method stats. The movie and series lists are
+      // top-N rankings, so adding them up undercounts.
+      totalPlays: totalMethods || totalMovies + totalSeries,
       topLibrary: overview.libraries[0],
       topUser: overview.users[0],
       topClient: overview.clients[0],
@@ -154,6 +164,8 @@ function StatsOverview({ days }) {
     };
   }, [overview]);
 
+  const compared = Array.isArray(overview.methodsDoubled) ? comparePeriods(overview.methods, overview.methodsDoubled) : null;
+  const comparedLabel = `vs previous ${days} days`;
   const methodTotal = overview.methods.reduce((sum, item) => sum + getStatValue(item), 0);
   const topCards = [
     { label: "Top library", value: metrics.topLibrary?.Name || "No data", detail: `${formatNumber(getStatValue(metrics.topLibrary))} plays`, icon: <BarChartFillIcon /> },
@@ -174,16 +186,28 @@ function StatsOverview({ days }) {
           <FilmLineIcon />
           <span>Total plays</span>
           <strong>{status === "loading" ? "..." : formatNumber(metrics.totalPlays)}</strong>
+          {status !== "loading" && overview.perPeriod ? <PeriodSparkline values={overview.perPeriod.map((period) => period.plays)} days={Number(days)} label="Total plays per period" /> : null}
+          {status !== "loading" && compared ? (
+            <small className={`stats-compare ${compared.totalChange > 0 ? "is-up" : compared.totalChange < 0 ? "is-down" : ""}`}>
+              {compared.totalChange == null ? `${formatNumber(compared.previousTotal)} ${comparedLabel}` : `${signed(compared.totalChange)}% ${comparedLabel}`}
+            </small>
+          ) : null}
         </article>
         <article>
           <TvLineIcon />
           <span>Direct play</span>
           <strong>{status === "loading" ? "..." : `${metrics.directPercent}%`}</strong>
+          {status !== "loading" && compared?.directChange != null ? (
+            <small className="stats-compare">{`${signed(compared.directChange)} pts ${comparedLabel}`}</small>
+          ) : null}
         </article>
         <article>
           <PulseLineIcon />
           <span>Transcode</span>
           <strong>{status === "loading" ? "..." : `${metrics.transcodePercent}%`}</strong>
+          {status !== "loading" && compared?.transcodeChange != null ? (
+            <small className="stats-compare">{`${signed(compared.transcodeChange)} pts ${comparedLabel}`}</small>
+          ) : null}
         </article>
         <article>
           <TimeLineIcon />
@@ -247,16 +271,17 @@ function StatsOverview({ days }) {
 
 function Statistics() {
   const presets = [7, 30, 90];
-  const [days, setDays] = useState(
-    localStorage.getItem("PREF_STATISTICS_STAT_DAYS_INPUT") != undefined
-      ? localStorage.getItem("PREF_STATISTICS_STAT_DAYS_INPUT")
-      : localStorage.getItem("PREF_STATISTICS_STAT_DAYS") ?? 20
-  );
-  const [input, setInput] = useState(localStorage.getItem("PREF_STATISTICS_STAT_DAYS_INPUT") ?? 20);
+  // The window is the last one applied. A number typed into the box but never applied is not kept:
+  // it used to come back as the window on the next visit while the box showed something else.
+  // Installs from before this change only had the _INPUT key, so it is read once as a fallback.
+  const [days, setDays] = useState(() => {
+    const stored = parseInt(localStorage.getItem("PREF_STATISTICS_STAT_DAYS") ?? localStorage.getItem("PREF_STATISTICS_STAT_DAYS_INPUT"), 10);
+    return stored > 0 ? stored : 30;
+  });
+  const [input, setInput] = useState(days);
 
   const handleOnChange = (event) => {
     setInput(event.target.value);
-    localStorage.setItem("PREF_STATISTICS_STAT_DAYS_INPUT", event.target.value);
   };
 
   const storedTab = localStorage.getItem(`PREF_STATISTICS_LAST_SELECTED_TAB`);
@@ -272,6 +297,7 @@ function Statistics() {
     setInput(nextDays);
     setDays(nextDays);
     localStorage.setItem("PREF_STATISTICS_STAT_DAYS", nextDays);
+    // Still written so an older version opened in this browser shows the same window.
     localStorage.setItem("PREF_STATISTICS_STAT_DAYS_INPUT", nextDays);
   };
 

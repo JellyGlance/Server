@@ -68,3 +68,24 @@ test("queues Bazarr searches and reports misses", async () => {
   assert.deepEqual(calls[1][1], { seriesid: 3, action: "search-missing" });
   await assert.rejects(gap.searchInBazarr([{ kind: "movie", title: "x" }], { bazarr: null }), /not connected/);
 });
+
+test("tries the paired Bazarr first and skips one paired only with the other kind", async () => {
+  const hd = { url: "http://bazarr-hd", key: "hd", name: "Bazarr HD", instanceId: "hd", serves: { movie: true, series: true }, pairedWith: [] };
+  const uhd = { url: "http://bazarr-4k", key: "4k", name: "Bazarr 4K", instanceId: "4k", serves: { movie: true, series: false }, pairedWith: ["Radarr 4K"] };
+  const tv = { url: "http://bazarr-tv", key: "tv", name: "Bazarr TV", instanceId: "tv", serves: { movie: false, series: true }, pairedWith: ["Sonarr"] };
+  assert.deepEqual(gap.bazarrsFor("movie", [hd, uhd, tv]).map((b) => b.name), ["Bazarr 4K", "Bazarr HD"]);
+  assert.deepEqual(gap.bazarrsFor("series", [hd, uhd, tv]).map((b) => b.name), ["Bazarr TV", "Bazarr HD"]);
+
+  const calls = [];
+  const http = {
+    get: async (url) => ({ data: url === "http://bazarr-4k/api/movies" ? [] : [{ title: "Dune", year: 2021, radarrId: 3 }] }),
+    patch: async (url, _body, options) => {
+      calls.push([url, options.params.radarrid]);
+      return {};
+    },
+  };
+  const { results } = await gap.searchInBazarr([{ key: "m", kind: "movie", title: "Dune", year: 2021 }], { bazarrs: [hd, uhd, tv], http });
+  // Not in the 4K Bazarr's library, so it falls through to the unpaired HD one.
+  assert.deepEqual(calls, [["http://bazarr-hd/api/movies", 3]]);
+  assert.equal(results[0].message, "Search started in Bazarr HD");
+});

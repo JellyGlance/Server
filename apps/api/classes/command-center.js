@@ -1,7 +1,5 @@
-const crypto = require("crypto");
 const { mediaServerAuthHeaders } = require("./server-type");
 const fs = require("fs");
-const path = require("path");
 const db = require("../db");
 const { catalogCountSql, catalogCounts } = require("./library-types");
 const { axios } = require("./axios");
@@ -17,6 +15,8 @@ const { setDownloadPaused } = require("./download-client");
 const { joinSafeHttpUrl, stripTrailingSlashes, toSafeHttpUrl, safeHttpGet, safeHttpPost} = require("../utils/security");
 
 const cleanuparr = require("./cleanuparr");
+const { buildS3Request } = require("./s3-sign");
+const { arrLabel, kindOf } = require("./arr-instances");
 
 let lastJellyfinSeenWrite = 0;
 
@@ -87,6 +87,10 @@ async function loadItem(id) {
   return episode || null;
 }
 
+// Seerr instances that just failed are skipped for a while (30 s, doubling to 5 min) instead of being
+// asked again on every Home or Downloads poll. Keyed by instance and address, so a fix is retried at once.
+const seerrBackoff = new Map();
+
 async function fetchSeerrSnapshot() {
   const integrations = await getIntegrations();
   const seerrApps = (integrations.arrApps || []).filter((app) => {
@@ -95,6 +99,10 @@ async function fetchSeerrSnapshot() {
   });
   const requests = [];
   for (const app of seerrApps) {
+    const backoffKey = `${app.instanceId}|${cleanUrl(app.values.url)}`;
+    const waiting = seerrBackoff.get(backoffKey);
+    if (waiting && Date.now() < waiting.until) continue;
+    if (!app.values?.secret) continue; // no usable key (for example one that can no longer be decrypted)
     try {
       const response = await axios.get(`${cleanUrl(app.values.url)}/api/v1/request`, {
         timeout: 12000,
@@ -119,8 +127,11 @@ async function fetchSeerrSnapshot() {
           sourceId: app.instanceId,
         });
       }
+      seerrBackoff.delete(backoffKey);
     } catch (error) {
-      console.warn("[command-center] Seerr snapshot failed:", error.message);
+      if (!waiting) console.warn("[command-center] Seerr snapshot failed:", error.message, "- retrying with backoff");
+      const wait = Math.min(waiting ? waiting.wait * 2 : 30000, 300000);
+      seerrBackoff.set(backoffKey, { wait, until: Date.now() + wait });
     }
   }
   return requests;
@@ -970,11 +981,12 @@ async function buildDigestWidgets() {
 
 async function buildBackupWidgets() {
   const settings = await getSettings().catch(() => ({}));
-  const dest = settings.BackupDestination || {};
+  const remotes = await require("./backup-copy").store().list().then((result) => result.list.filter((item) => item.enabled !== false)).catch(() => []);
   return widgetPayload({
     backupAt: settings.lastBackup || null,
-    kind: String(dest.kind || "local").toLowerCase(),
-    configured: Boolean(dest.url || dest.kind),
+    kind: remotes.length === 0 ? "local" : remotes.length === 1 ? remotes[0].type : "multiple",
+    configured: remotes.length > 0,
+    locations: remotes.length,
   });
 }
 
@@ -1268,91 +1280,103 @@ async function getJellyfinStatus() {
   }
 }
 
-function hmacSha256(key, data) {
-  return crypto.createHmac("sha256", key).update(data, "utf8").digest();
+const DESTINATION_TEST_FILE = "jellyglance-connection-test.txt";
+
+function contentTypeFor(filename) {
+  if (/\.json$/i.test(filename)) return "application/json";
+  if (/\.gz$/i.test(filename)) return "application/gzip";
+  if (/\.zip$/i.test(filename)) return "application/zip";
+  return "application/octet-stream";
 }
 
-function sha256Hex(data) {
-  return crypto.createHash("sha256").update(data).digest("hex");
-}
-
-async function putS3CompatibleObject(dest, filename, body) {
-  const endpoint = cleanUrl(dest.url || dest.endpoint || "");
-  const bucket = String(dest.bucket || "").trim();
-  const region = String(dest.region || "us-east-1").trim() || "us-east-1";
-  const accessKey = String(dest.username || dest.accessKey || "").trim();
-  const secretKey = String(dest.secret || dest.secretKey || "").trim();
-  const prefix = String(dest.prefix || "").replace(/^\/+|\/+$/g, "");
-  const objectKey = [prefix, filename].filter(Boolean).join("/");
-  if (!endpoint || !bucket || !accessKey || !secretKey) {
-    throw new Error("S3 destination needs endpoint, bucket, access key, and secret");
+// Sends one object to the configured destination (WebDAV/HTTP PUT or S3-compatible PUT).
+// body is a string or Buffer, or { filePath, size, sha256 } to stream a large file without loading it.
+async function sendToDestination(dest, filename, body) {
+  const kind = String(dest.kind || "local").toLowerCase();
+  const isFile = Boolean(body && typeof body === "object" && body.filePath);
+  const data = isFile ? fs.createReadStream(body.filePath) : body;
+  const sizeHeaders = isFile ? { "Content-Length": body.size } : {};
+  const timeout = isFile ? 0 : 120000;
+  if (kind === "webdav" || kind === "http") {
+    const target = joinSafeHttpUrl(cleanUrl(dest.url), encodeURIComponent(filename));
+    await axios.put(target, data, {
+      timeout,
+      auth: dest.username ? { username: dest.username, password: dest.secret || "" } : undefined,
+      headers: {
+        "Content-Type": contentTypeFor(filename),
+        ...sizeHeaders,
+        ...(dest.secret && !dest.username ? { Authorization: dest.secret } : {}),
+      },
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+    });
+  } else if (kind === "s3") {
+    const request = buildS3Request("PUT", dest, filename, isFile ? { sha256: body.sha256 } : body);
+    await axios.put(toSafeHttpUrl(request.url), data, {
+      timeout,
+      headers: { "Content-Type": "application/octet-stream", ...sizeHeaders, ...request.headers },
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+    });
+  } else {
+    throw new Error("No off-box destination is configured");
   }
+}
 
-  const parsed = new URL(/^[a-z]+:\/\//i.test(endpoint) ? endpoint : `https://${endpoint}`);
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  const dateStamp = amzDate.slice(0, 8);
-  const payloadHash = sha256Hex(body);
-  const hostIsAws = /\.amazonaws\.com$/i.test(parsed.host);
-  const usePathStyle = dest.pathStyle === true || dest.pathStyle === "true" || !hostIsAws;
-  const host = usePathStyle ? parsed.host : `${bucket}.${parsed.host}`;
-  const encodedKey = objectKey
-    .split("/")
-    .map((part) => encodeURIComponent(part))
-    .join("/");
-  const basePath = parsed.pathname.replace(/\/+$/, "") || "";
-  const canonicalUri = usePathStyle ? `${basePath}/${encodeURIComponent(bucket)}/${encodedKey}` : `${basePath}/${encodedKey}`;
-  const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
-  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
-  const canonicalRequest = ["PUT", canonicalUri || "/", "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
-  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
-  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, credentialScope, sha256Hex(canonicalRequest)].join("\n");
-  const kDate = hmacSha256(`AWS4${secretKey}`, dateStamp);
-  const kRegion = hmacSha256(kDate, region);
-  const kService = hmacSha256(kRegion, "s3");
-  const kSigning = hmacSha256(kService, "aws4_request");
-  const signature = crypto.createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
-  const target = toSafeHttpUrl(`${parsed.protocol}//${host}${canonicalUri}`);
-  await axios.put(target, body, {
-    timeout: 120000,
-    headers: {
-      "Content-Type": "application/octet-stream",
-      "x-amz-content-sha256": payloadHash,
-      "x-amz-date": amzDate,
-      Authorization: `AWS4-HMAC-SHA256 Credential=${accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-    },
-    maxBodyLength: Infinity,
-    maxContentLength: Infinity,
+async function deleteFromDestination(dest, filename) {
+  const kind = String(dest.kind || "local").toLowerCase();
+  if (kind === "webdav" || kind === "http") {
+    const target = joinSafeHttpUrl(cleanUrl(dest.url), encodeURIComponent(filename));
+    await axios.delete(target, {
+      timeout: 30000,
+      auth: dest.username ? { username: dest.username, password: dest.secret || "" } : undefined,
+      headers: dest.secret && !dest.username ? { Authorization: dest.secret } : {},
+    });
+  } else if (kind === "s3") {
+    const request = buildS3Request("DELETE", dest, filename, "");
+    await axios.delete(toSafeHttpUrl(request.url), { timeout: 30000, headers: request.headers });
+  }
+}
+
+// Writes a tiny marker file and removes it again, so a wrong URL or key shows up before the first real copy.
+async function testBackupDestination(dest = {}) {
+  const kind = String(dest.kind || "local").toLowerCase();
+  if (kind === "local") return { ok: true, local: true, message: "Backups stay on this server." };
+  if (!String(dest.url || "").trim()) return { ok: false, message: "Enter the destination address first." };
+  const startedAt = Date.now();
+  try {
+    await sendToDestination(dest, DESTINATION_TEST_FILE, `JellyGlance connection test ${new Date().toISOString()}\n`);
+    let cleanedUp = true;
+    try {
+      await deleteFromDestination(dest, DESTINATION_TEST_FILE);
+    } catch {
+      cleanedUp = false;
+    }
+    return { ok: true, ms: Date.now() - startedAt, cleanedUp, message: cleanedUp ? "Connected. A test file was written and removed." : "Connected. The test file could not be removed." };
+  } catch (error) {
+    const status = error?.response?.status;
+    return { ok: false, ms: Date.now() - startedAt, status: status || null, message: status ? `The destination answered ${status}.` : error?.code || error?.message || "Unable to reach the destination." };
+  }
+}
+
+// Last results of the off-box copy, newest 60, keyed by file name. The list on the Backups page reads this.
+function describeFile(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = require("crypto").createHash("sha256");
+    let size = 0;
+    fs.createReadStream(filePath)
+      .on("data", (chunk) => {
+        size += chunk.length;
+        hash.update(chunk);
+      })
+      .on("error", reject)
+      .on("end", () => resolve({ filePath, size, sha256: hash.digest("hex") }));
   });
 }
 
-async function uploadBackupRemote(filePath, refLog) {
-  const config = await new configClass().getConfig();
-  const dest = config.settings?.BackupDestination || {};
-  const kind = String(dest.kind || "local").toLowerCase();
-  if (kind === "local" || !dest.url) return;
-  const body = fs.readFileSync(filePath);
-  const filename = path.basename(filePath);
-  try {
-    if (kind === "webdav" || kind === "http") {
-      const target = joinSafeHttpUrl(cleanUrl(dest.url), encodeURIComponent(filename));
-      await axios.put(target, body, {
-        timeout: 120000,
-        auth: dest.username ? { username: dest.username, password: dest.secret || "" } : undefined,
-        headers: {
-          "Content-Type": "application/json",
-          ...(dest.secret && !dest.username ? { Authorization: dest.secret } : {}),
-        },
-        maxBodyLength: Infinity,
-        maxContentLength: Infinity,
-      });
-    } else if (kind === "s3") {
-      await putS3CompatibleObject(dest, filename, body);
-    }
-    refLog?.logData?.push({ color: "lawngreen", Message: `Copied backup to ${kind}` });
-  } catch (error) {
-    refLog?.logData?.push({ color: "orange", Message: `Remote backup copy failed: ${error.message}` });
-  }
+// Copies a finished backup to the backup locations (ids null = every enabled one). Kept here for older callers.
+async function uploadBackupRemote(filePath, refLog, ids = null) {
+  return require("./backup-copy").store().copyFile(filePath, { ids, refLog });
 }
 
 function integrationSlug(integration) {
@@ -1602,8 +1626,8 @@ async function retryFailedGrab(payload = {}) {
   const wantSeries = explicitSeries || Boolean(tvdb) || !wantMovie;
 
   for (const app of arrApps) {
-    const slug = integrationSlug(app);
-    if (wantMovie && slug.includes("radarr")) {
+    const kind = kindOf(app);
+    if (wantMovie && kind === "radarr") {
       const movie = await findArrMovie(app, { title, tmdb });
       if (movie?.id) {
         try {
@@ -1612,13 +1636,13 @@ async function retryFailedGrab(payload = {}) {
             { name: "MoviesSearch", movieIds: [movie.id] },
             { timeout: 15000, headers: arrHeaders(app) }
           );
-          steps.push({ ok: true, service: app.name, action: "MoviesSearch", id: movie.id, title: movie.title });
+          steps.push({ ok: true, service: arrLabel(app), action: "MoviesSearch", id: movie.id, title: movie.title });
         } catch (error) {
-          steps.push({ ok: false, service: app.name, action: "MoviesSearch", error: error.message });
+          steps.push({ ok: false, service: arrLabel(app), action: "MoviesSearch", error: error.message });
         }
       }
     }
-    if (wantSeries && slug.includes("sonarr")) {
+    if (wantSeries && kind === "sonarr") {
       const series = await findArrSeries(app, { title, tvdb });
       if (series?.id) {
         try {
@@ -1627,9 +1651,9 @@ async function retryFailedGrab(payload = {}) {
             { name: "MissingEpisodeSearch", seriesId: series.id },
             { timeout: 15000, headers: arrHeaders(app) }
           );
-          steps.push({ ok: true, service: app.name, action: "MissingEpisodeSearch", id: series.id, title: series.title });
+          steps.push({ ok: true, service: arrLabel(app), action: "MissingEpisodeSearch", id: series.id, title: series.title });
         } catch (error) {
-          steps.push({ ok: false, service: app.name, action: "MissingEpisodeSearch", error: error.message });
+          steps.push({ ok: false, service: arrLabel(app), action: "MissingEpisodeSearch", error: error.message });
         }
       }
     }
@@ -1637,7 +1661,7 @@ async function retryFailedGrab(payload = {}) {
 
   const ok = steps.some((step) => step.ok);
   if (!ok && wantSeries && !wantMovie) {
-    const sonarrApps = arrApps.filter((app) => integrationSlug(app).includes("sonarr"));
+    const sonarrApps = arrApps.filter((app) => kindOf(app) === "sonarr");
     if (!sonarrApps.length) {
       return { ok: false, error: "Sonarr is not connected", steps, title };
     }
@@ -1728,6 +1752,10 @@ module.exports = {
   buildJellyfinJobWidgets,
   rememberDevices,
   uploadBackupRemote,
+  testBackupDestination,
+  sendToDestination,
+  deleteFromDestination,
+  describeFile,
   pingThirdParty,
   fetchAutobrrHits,
   retryFailedGrab,

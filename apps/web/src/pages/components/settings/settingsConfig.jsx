@@ -23,6 +23,8 @@ import { FONT_WEIGHT_OPTIONS, getStoredFontWeight, saveFontWeightPreference } fr
 import { languages } from "../../../lib/languages.js";
 import { navData } from "../../../lib/navdata";
 import { isBlobboHidden, setBlobboHidden } from "../../../lib/blobbo-settings";
+import { setEffectsMode } from "../../../lib/effects-mode";
+import { useEffectsMode } from "../../../lib/use-reduced-effects";
 import { BLOBBO_PREFS_EVENT, getPrefs, setPref } from "../../../lib/blobbo-prefs";
 import { BLOBBO_LOOKS, getLook, lookAssets, resolveLook } from "../../../lib/blobbo-looks";
 import { DEFAULT_THEME, THEME_GROUPS, THEME_PRESETS, filterThemePresets, findMatchingThemePreset, getStoredTheme, resetTheme, saveTheme, themeColorFields } from "../../../lib/theme";
@@ -336,6 +338,7 @@ export default function SettingsConfig() {
     setBlobboHidden(next);
     setBlobboHiddenState(next);
   };
+  const effectsMode = useEffectsMode();
   const [blobboPrefs, setBlobboPrefs] = useState(getPrefs);
   useEffect(() => {
     const sync = () => setBlobboPrefs(getPrefs());
@@ -536,6 +539,17 @@ export default function SettingsConfig() {
                   <option value="shown">Show Blobbo (Shift+A to say hello)</option>
                   <option value="hidden">Hide Blobbo</option>
                 </Form.Select>
+              </Col>
+            </Form.Group>
+            <Form.Group as={Row} className="mb-3">
+              <Form.Label column htmlFor="reduce-effects"><Trans i18nKey="SETTINGS_PAGE.REDUCE_EFFECTS" /></Form.Label>
+              <Col sm="10">
+                <Form.Select id="reduce-effects" value={effectsMode} onChange={(event) => setEffectsMode(event.target.value)}>
+                  <option value="auto">{t("SETTINGS_PAGE.REDUCE_EFFECTS_AUTO")}</option>
+                  <option value="on">{t("SETTINGS_PAGE.REDUCE_EFFECTS_ON")}</option>
+                  <option value="off">{t("SETTINGS_PAGE.REDUCE_EFFECTS_OFF")}</option>
+                </Form.Select>
+                <Form.Text muted><Trans i18nKey="SETTINGS_PAGE.REDUCE_EFFECTS_HINT" /></Form.Text>
               </Col>
             </Form.Group>
             <Form.Group as={Row} className="mb-3">

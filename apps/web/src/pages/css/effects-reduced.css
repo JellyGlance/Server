@@ -1,0 +1,22 @@
+/* "Reduce motion & effects" (Settings > General). <html data-fx="reduced"> is set by lib/effects-mode.js when the
+   setting is on, or when it is on Auto and the system asks for reduced motion. It drops the effects that keep the
+   GPU busy: blur behind panels, soft glows, shimmering placeholders and hints at animation. Layout and colours stay put.
+   Spinners keep turning so that loading still reads as loading. */
+html[data-fx="reduced"] *,
+html[data-fx="reduced"] *::before,
+html[data-fx="reduced"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  scroll-behavior: auto !important;
+  will-change: auto !important;
+}
+html[data-fx="reduced"] .blobbo-avatar,
+html[data-fx="reduced"] .blobbo-avatar img,
+html[data-fx="reduced"] .blobbo-avatar .blobbo-look-svg {
+  filter: none !important;
+}
+html[data-fx="reduced"] [class*="skeleton"],
+html[data-fx="reduced"] [class*="shimmer"],
+html[data-fx="reduced"] [class*="pulse"] {
+  animation: none !important;
+}

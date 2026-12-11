@@ -20,6 +20,8 @@
     transform: scale(var(--jg-content-scale, 0.82));
     transform-origin: top left;
     width: calc(100% / var(--jg-content-scale, 0.82)) !important;
+    /* A page's own max-width: 100% would cap the widening and leave it at 82% of the screen. */
+    max-width: none !important;
   }
 
   .app-shell-main > :is(.libraries, .calendar-dashboard, .downloads-page, .transcodes-page, .watch-stats, .my-glance-page, .about-page, .users-page, .swagger-page, .Home) {
@@ -40,15 +42,6 @@
   max-width: 100%;
   min-height: 0;
   align-self: start;
-}
-
-/* Pages drawn at --jg-content-scale are widened to 100% / scale so they still fill
-   the screen (top of this file). The max-width: 100% above capped that widening for
-   these four, so they rendered at 82% and left the right fifth of the screen empty. */
-@media (min-width: 901px) and (hover: hover) {
-  .app-shell-main > :is(.integrations-page, .repair-hub, .settings, .user-profile-page) {
-    max-width: none;
-  }
 }
 
 .app-shell-main > :is(.about-page, .downloads-page, .integrations-page, .settings) > * {
@@ -251,7 +244,8 @@ select optgroup {
 select option:checked,
 select option:hover {
   background-color: var(--primary-color) !important;
-  color: #ffffff !important;
+  /* Set by lib/theme from the primary colour: dark text on light primaries. */
+  color: var(--on-primary-color, #ffffff) !important;
 }
 
 .dropdown-menu {
@@ -261,7 +255,7 @@ select option:hover {
   --bs-dropdown-link-color: var(--text-color);
   --bs-dropdown-link-hover-color: #ffffff;
   --bs-dropdown-link-hover-bg: rgba(var(--primary-rgb), 0.42);
-  --bs-dropdown-link-active-color: #ffffff;
+  --bs-dropdown-link-active-color: var(--on-primary-color, #ffffff);
   --bs-dropdown-link-active-bg: var(--primary-color);
   --bs-dropdown-header-color: var(--muted-text-color);
   --bs-dropdown-divider-bg: var(--surface-border-color);
@@ -323,7 +317,6 @@ select option:hover {
   background: rgba(17, 22, 30, 0.98) !important;
   color: #f8fafc !important;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
-  backdrop-filter: blur(14px);
 }
 
 .jellyglance-toast::before {
@@ -638,6 +631,18 @@ select option:hover {
   align-items: center;
   max-width: min(420px, calc(100vw - 32px));
   padding: 12px 14px;
+}
+
+/* While the install banner or a Blobbo tip floats bottom-right, leave room under the page so its
+   last rows and buttons can always be scrolled clear of them. */
+:root:has(.pwa-install-banner, .blobbo-teaser) .app-shell-main {
+  padding-bottom: 180px;
+}
+
+@media (max-width: 900px), (max-width: 1024px) and (hover: none) and (pointer: coarse) {
+  :root:has(.pwa-install-banner, .blobbo-teaser) .app-shell-main {
+    padding-bottom: calc(var(--jg-tabbar-h, 64px) + var(--jg-safe-bottom, 0px) + 180px);
+  }
 }
 
 /* Blobbo publishes --jg-blobbo-strip-w while mounted; sit beside its bottom strip rather than under it. */

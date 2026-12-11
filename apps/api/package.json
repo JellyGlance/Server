@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "axios": "^1.20.0",
+    "basic-ftp": "^6.2.6",
     "cacheable-lookup": "^7.0.0",
     "compare-versions": "^6.0.0-rc.1",
     "compression": "^1.8.2",
@@ -35,9 +36,12 @@
     "sharp": "^0.35.5",
     "socket.io": "^4.7.2",
     "socket.io-client": "^4.8.1",
+    "ssh2-sftp-client": "^13.0.1",
     "swagger-autogen": "^2.23.5",
     "swagger-ui-express": "^5.0.0",
-    "ws": "^8.23.1"
+    "ws": "^8.23.1",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

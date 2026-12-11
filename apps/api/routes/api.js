@@ -35,6 +35,7 @@ const { buildOpsDigest, buildLibraryStorage, rememberDevices, pingThirdParty } =
 const { sendConfiguredMail, validateEmail } = require("../classes/smtp-mailer");
 const { createConnectionTestHandler } = require("../classes/connection-test");
 const { getBackupDir } = require("../utils/storage-paths");
+const { classifyBackupFile, isSafetyCopy } = require("../utils/backup-files");
 const { buildJellyfinPluginsResponse } = require("../utils/jellyfin-plugins");
 const {
   getIntegrations,
@@ -46,7 +47,7 @@ const {
   saveIntegrationHealthResults,
   encryptSecret,
 } = require("../classes/integration-store");
-const { arrLabel, listArrApps } = require("../classes/arr-instances");
+const { arrLabel, listArrApps, firstArrMatch } = require("../classes/arr-instances");
 const authRouter = require("./auth");
 
 const dayjs = require("dayjs");
@@ -92,6 +93,18 @@ const TDARR_TRANSCODE_CACHE_TTL_MS = 15000;
 const requestCache = new Map();
 const seerrMediaDetailCache = new Map();
 const tdarrTranscodeCache = new Map();
+// An app that cannot be reached is not asked again on every poll. After a failure the same error is
+// served for a while (30 s, doubling to 5 min); a success, a forced refresh or a settings change resets it.
+const unreachableBackoff = new Map();
+function activeBackoff(key) {
+  const entry = unreachableBackoff.get(key);
+  return entry && Date.now() < entry.until ? entry : null;
+}
+function noteUnreachable(key, error) {
+  const previous = unreachableBackoff.get(key);
+  const wait = Math.min(previous ? previous.wait * 2 : 30000, 300000);
+  unreachableBackoff.set(key, { wait, until: Date.now() + wait, error });
+}
 function roleExists(settings = {}, role) {
   return normalizeAccessRoles(settings).includes(role);
 }
@@ -227,7 +240,7 @@ function getBackupSummary() {
 
   const backupFiles = fs
     .readdirSync(directoryPath)
-    .filter((file) => file.endsWith(".json"))
+    .filter((file) => classifyBackupFile(file) && !isSafetyCopy(file))
     .map((file) => {
       const filePath = path.join(directoryPath, file);
       const stats = fs.statSync(filePath);
@@ -298,6 +311,20 @@ async function buildHealthStatus() {
     message: `${allIntegrations.length} configured${latestFailures.length ? `, ${latestFailures.length} failing` : ""}`,
   });
 
+  // Keys saved under a different JWT_SECRET / INTEGRATION_SECRET_KEY cannot be decrypted, so those apps
+  // stop working even though they still look set up.
+  const unreadableKeys = [...(integrations.arrApps || []), ...(integrations.clients || []), ...(integrations.thirdParty || [])].filter(
+    (integration) => integration.secretUnreadable
+  );
+  checks.push({
+    key: "secrets",
+    label: "Saved API keys",
+    ok: unreadableKeys.length === 0,
+    message: unreadableKeys.length
+      ? `${unreadableKeys.length} can't be read (${unreadableKeys.map((item) => item.values?.label || item.name).join(", ")}). JWT_SECRET or INTEGRATION_SECRET_KEY probably changed; enter them again in Integrations.`
+      : "All readable",
+  });
+
   const webhookDeliveries = await getWebhookDeliveryHistory().catch(() => []);
   const recentWebhookFailures = webhookDeliveries.slice(0, 20).filter((entry) => !entry.ok);
   checks.push({
@@ -313,6 +340,41 @@ async function buildHealthStatus() {
     label: "Backups",
     ok: backup.writable && Boolean(backup.latestBackup),
     message: backup.latestBackup ? `Latest ${new Date(backup.latestBackup.datecreated).toISOString()}` : "No backups found",
+  });
+
+  // Each enabled backup schedule: when it last ran, how it went and how big the backup was.
+  const scheduleOverview = await require("../classes/backup-run").overview().catch(() => null);
+  const enabledSchedules = (scheduleOverview?.schedules || []).filter((schedule) => schedule.enabled);
+  if (enabledSchedules.length) {
+    const sizeText = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((bytes || 0) / 1024))} KB`);
+    checks.push({
+      key: "backup-schedules",
+      label: "Backup schedules",
+      ok: enabledSchedules.every((schedule) => schedule.lastRun?.ok !== false),
+      message: enabledSchedules
+        .map((schedule) => {
+          const last = schedule.lastRun;
+          if (!last) return `${schedule.name}: not run yet`;
+          const when = new Date(last.at).toISOString().slice(0, 16).replace("T", " ");
+          return last.ok ? `${schedule.name}: ok ${when}${last.sizeBytes ? ` (${sizeText(last.sizeBytes)})` : ""}` : `${schedule.name}: failed ${when}`;
+        })
+        .join(" · "),
+    });
+  }
+
+  // The weekly restore test of the newest Database or Full backup.
+  const verification = await require("../classes/backup-verify").lastResult().catch(() => null);
+  checks.push({
+    key: "backup-restore",
+    label: "Backup restore test",
+    ok: verification ? verification.ok !== false : true,
+    message: !verification
+      ? "Not run yet"
+      : verification.ok
+        ? `Passed ${new Date(verification.at).toISOString()} (${verification.file})`
+        : verification.ok === null
+          ? verification.error
+          : `Failed ${new Date(verification.at).toISOString()}: ${verification.error}`,
   });
 
   const taskScheduler = new TaskScheduler().getInstance();
@@ -1012,6 +1074,7 @@ function normalizeTdarrControlNodes(nodesData, nodeDirectory = []) {
 
 function clearTdarrTranscodeCache() {
   tdarrTranscodeCache.clear();
+  for (const key of unreachableBackoff.keys()) if (key.startsWith("tdarr:")) unreachableBackoff.delete(key);
 }
 
 function postTdarrApi(integration, path, data) {
@@ -1788,6 +1851,7 @@ function extractTdarrWorkersFromNodes(nodesData, nodeDirectory = []) {
 
 async function fetchTdarrBundle(integration, { activeOnly = false } = {}) {
   const url = cleanIntegrationUrl(integration.values?.url);
+  let statusError = null;
   const [statusResponse, statistics, queuedSearchRows, healthQueuedRows, historySuccessRows, historyErrorRows, nodesData, nodeDirectory, globalSettings] = await Promise.all([
     axios
       .get(`${url}/api/v2/status`, {
@@ -1795,7 +1859,7 @@ async function fetchTdarrBundle(integration, { activeOnly = false } = {}) {
         headers: getTdarrHeaders(integration),
       })
       .catch((error) => {
-        console.log("Tdarr status load failed:", getAxiosErrorMessage(error));
+        statusError = error;
         return { data: {} };
       }),
     fetchTdarrStatistics(integration),
@@ -1817,6 +1881,15 @@ async function fetchTdarrBundle(integration, { activeOnly = false } = {}) {
     fetchTdarrNodeDirectory(integration),
     fetchTdarrGlobalSettings(integration),
   ]);
+
+  // The status call is the cheapest one; when it fails Tdarr is not answering, and an empty bundle
+  // would read as "nothing transcoding".
+  if (statusError) {
+    const reason = getAxiosErrorMessage(statusError);
+    const error = new Error(`Tdarr can't be reached at ${url} (${reason}).`);
+    error.unreachable = true;
+    throw error;
+  }
 
   const workerRows = extractTdarrWorkersFromNodes(nodesData, nodeDirectory);
   const stagedWithProgress = mergeNodeProgressIntoStaged(workerRows, nodesData);
@@ -2332,6 +2405,14 @@ function toStatusText(value) {
   return value.message || value.errorMessage || value.error || JSON.stringify(value);
 }
 
+// The status call answers whenever the app is up and the key works. When it does not, the other
+// optional calls come back empty too, which would read as "healthy, nothing missing".
+function assertAnswered(status, integration, url) {
+  if (status != null) return;
+  const name = integration.name || "The app";
+  throw new Error(`${name} can't be reached at ${url}, or its API key was refused.`);
+}
+
 async function fetchOptionalJson(url, options) {
   try {
     const response = await axios.get(url, options);
@@ -2365,13 +2446,14 @@ async function fetchBazarrHealth(integration) {
     fetchOptionalJson(`${url}/api/movies/wanted`, options),
     fetchOptionalJson(`${url}/api/history`, options),
   ]);
+  assertAnswered(status, integration, url);
   const episodeItems = Array.isArray(episodesWanted) ? episodesWanted : episodesWanted?.data || episodesWanted?.results || [];
   const movieItems = Array.isArray(moviesWanted) ? moviesWanted : moviesWanted?.data || moviesWanted?.results || [];
   const issues = Array.isArray(health) ? health : health?.issues || health?.data || [];
 
   return {
     id: integration.instanceId,
-    name: integration.name || "Bazarr",
+    name: arrLabel(integration) || "Bazarr",
     type: "bazarr",
     version: extractIntegrationVersion(status) || status?.version || "",
     ok: issues.length === 0,
@@ -2384,7 +2466,8 @@ async function fetchBazarrHealth(integration) {
     issues: issues.map((issue, index) => ({
       id: issue.id || index,
       source: issue.source || issue.type || "Bazarr",
-      message: toStatusText(issue.message || issue.error || issue.warning || issue),
+      // Bazarr reports { object, issue }: the path or setting, then what is wrong with it.
+      message: issue.issue ? `${issue.object ? `${issue.object}: ` : ""}${issue.issue}` : toStatusText(issue.message || issue.error || issue.warning || issue),
       level: issue.type || issue.level || "warning",
     })),
     wanted: [...episodeItems, ...movieItems].slice(0, 20).map((item, index) => ({
@@ -2408,6 +2491,7 @@ async function fetchProwlarrHealth(integration) {
     fetchOptionalJson(`${url}/api/v1/indexerstatus`, options),
     fetchOptionalJson(`${url}/api/v1/applications`, options),
   ]);
+  assertAnswered(status, integration, url);
   const indexerRows = Array.isArray(indexers) ? indexers : [];
   const statusRows = Array.isArray(indexerStatus) ? indexerStatus : [];
   const issueRows = Array.isArray(health) ? health : [];
@@ -2419,7 +2503,7 @@ async function fetchProwlarrHealth(integration) {
 
   return {
     id: integration.instanceId,
-    name: integration.name || "Prowlarr",
+    name: arrLabel(integration) || "Prowlarr",
     type: "prowlarr",
     version: extractIntegrationVersion(status) || status?.version || "",
     ok: issueRows.length === 0 && failedIndexers.length === 0,
@@ -2470,7 +2554,14 @@ async function fetchAutomationHealth() {
   const integrations = await getIntegrations();
   const apps = (integrations.arrApps || []).filter((integration) => integration.connected && (isBazarrIntegration(integration) || isProwlarrIntegration(integration)));
   const results = await Promise.allSettled(
-    apps.map((integration) => (isBazarrIntegration(integration) ? fetchBazarrHealth(integration) : fetchProwlarrHealth(integration)))
+    apps.map((integration) => {
+      if (!integration.values?.secret) {
+        return Promise.reject(
+          new Error(integration.secretUnreadable ? "The saved API key can't be read. Enter it again in Settings > Integrations." : "No API key is saved.")
+        );
+      }
+      return isBazarrIntegration(integration) ? fetchBazarrHealth(integration) : fetchProwlarrHealth(integration);
+    })
   );
 
   const services = results.map((result, index) => {
@@ -2478,11 +2569,11 @@ async function fetchAutomationHealth() {
     const integration = apps[index];
     return {
       id: integration.instanceId,
-      name: integration.name,
+      name: arrLabel(integration),
       type: isBazarrIntegration(integration) ? "bazarr" : "prowlarr",
       ok: false,
       stats: {},
-      issues: [{ id: "load-error", source: integration.name, message: getAxiosErrorMessage(result.reason), level: "error" }],
+      issues: [{ id: "load-error", source: integration.name, message: getAxiosErrorMessage(result.reason) || result.reason?.message, level: "error" }],
     };
   });
 
@@ -2697,7 +2788,9 @@ async function fetchSeerrRatings(app, request) {
   return {};
 }
 
-function findArrMediaMatch(items, request) {
+// allowFirst: a lookup by id returns the title itself, so its first row is a fair answer. A
+// whole-library list is not, or every unmatched title would borrow another title's ratings.
+function findArrMediaMatch(items, request, { allowFirst = false } = {}) {
   const list = Array.isArray(items) ? items : items ? [items] : [];
   const tmdbId = String(request.externalIds?.tmdbId || "");
   const tvdbId = String(request.externalIds?.tvdbId || "");
@@ -2709,47 +2802,46 @@ function findArrMediaMatch(items, request) {
     list.find((item) => tvdbId && String(item.tvdbId || item.tvdbId === 0 ? item.tvdbId : "") === tvdbId) ||
     list.find((item) => imdbId && String(item.imdbId || "") === imdbId) ||
     list.find((item) => title && String(item.title || item.sortTitle || "").trim().toLowerCase() === title) ||
-    list[0] ||
+    (allowFirst ? list[0] : null) ||
     null
   );
 }
 
+// Ratings from whichever Sonarr/Radarr knows the title, so a film that only lives in a second
+// (4K, anime) instance still gets them.
 async function fetchArrRatings(request) {
   const integrations = await getIntegrations().catch(() => ({ arrApps: [] }));
   const mediaType = String(request.mediaType || "").toLowerCase();
-  const app = (mediaType === "movie" ? listArrApps(integrations, { kind: "radarr" }) : listArrApps(integrations, { kind: "sonarr" }))[0];
-
-  if (!app) return {};
-
-  const url = cleanIntegrationUrl(app.values?.url);
-  const apiKey = app.values?.secret;
-  const headers = { "X-Api-Key": apiKey };
-
   const attempts =
     mediaType === "movie"
       ? [
           request.externalIds?.tmdbId && { path: `/api/v3/movie/lookup/tmdb?tmdbId=${encodeURIComponent(request.externalIds.tmdbId)}` },
           request.externalIds?.tmdbId && { path: `/api/v3/movie/lookup?term=${encodeURIComponent(`tmdb:${request.externalIds.tmdbId}`)}` },
-          { path: "/api/v3/movie", find: true },
+          { path: "/api/v3/movie", library: true },
         ].filter(Boolean)
       : [
           request.externalIds?.tvdbId && { path: `/api/v3/series/lookup?term=${encodeURIComponent(`tvdb:${request.externalIds.tvdbId}`)}` },
           request.externalIds?.imdbId && { path: `/api/v3/series/lookup?term=${encodeURIComponent(`imdb:${request.externalIds.imdbId}`)}` },
-          { path: "/api/v3/series", find: true },
+          { path: "/api/v3/series", library: true },
         ].filter(Boolean);
 
-  for (const attempt of attempts) {
-    try {
-      const response = await axios.get(`${url}${attempt.path}`, { timeout: 10000, headers });
-      const match = attempt.find ? findArrMediaMatch(response.data, request) : findArrMediaMatch(response.data, request);
-      const ratings = normalizeArrRatings(match?.ratings || {});
-      if (Object.values(ratings).some(Boolean)) return ratings;
-    } catch (error) {
-      console.log(`[REQUESTS] ${app.name} ratings lookup failed for ${request.title}:`, error.response?.status || error.message);
+  const hit = await firstArrMatch(integrations, mediaType === "movie" ? "radarr" : "sonarr", async (app) => {
+    const url = cleanIntegrationUrl(app.values?.url);
+    const headers = { "X-Api-Key": app.values?.secret };
+    for (const attempt of attempts) {
+      try {
+        const response = await axios.get(`${url}${attempt.path}`, { timeout: 10000, headers });
+        const match = findArrMediaMatch(response.data, request, { allowFirst: !attempt.library });
+        const ratings = normalizeArrRatings(match?.ratings || {});
+        if (Object.values(ratings).some(Boolean)) return ratings;
+      } catch (error) {
+        console.log(`[REQUESTS] ${arrLabel(app)} ratings lookup failed for ${request.title}:`, error.response?.status || error.message);
+      }
     }
-  }
+    return null;
+  });
 
-  return {};
+  return hit?.result || {};
 }
 
 function getNestedValue(source, paths = []) {
@@ -3517,11 +3609,15 @@ async function buildSeerrRequests(options = {}) {
   const integrations = await getIntegrations();
   const seerrApps = (integrations.arrApps || []).filter((integration) => integration.connected && isSeerrIntegration(integration));
   const results = [];
+  const sourceErrors = new Map();
   const { repairSeerrRequestFolders } = require("../classes/request-provider");
 
   for (const app of seerrApps) {
     const url = cleanIntegrationUrl(app.values?.url);
     const apiKey = app.values?.secret;
+    if (url && !apiKey) {
+      sourceErrors.set(app.instanceId, app.secretUnreadable ? "The saved API key can't be read. Enter it again in Settings > Integrations." : "No API key is saved. Add it in Settings > Integrations.");
+    }
     if (!url || !apiKey) continue;
 
     try {
@@ -3543,6 +3639,7 @@ async function buildSeerrRequests(options = {}) {
       }
       results.push(...(await Promise.all(requests.map((item) => normalizeSeerrRequest(item, app, options)))));
     } catch (error) {
+      sourceErrors.set(app.instanceId, getAxiosErrorMessage(error));
       results.push({
         id: `${app.instanceId}-error`,
         source: app.name,
@@ -3561,7 +3658,8 @@ async function buildSeerrRequests(options = {}) {
   }
 
   return {
-    sources: seerrApps.map((app) => ({ name: app.name, instanceId: app.instanceId, connected: app.connected })),
+    // error: this source could not be read on this sync, so an empty queue is not the real answer.
+    sources: seerrApps.map((app) => ({ name: app.name, instanceId: app.instanceId, connected: app.connected, ...(sourceErrors.has(app.instanceId) ? { error: sourceErrors.get(app.instanceId) } : {}) })),
     requests: sortedRequests,
     stats: buildRequestStats(sortedRequests),
     syncedAt: new Date().toISOString(),
@@ -4935,12 +5033,15 @@ router.get("/requests/:requestId/detail", async (req, res) => {
   }
 });
 
-router.post("/requests/media", async (req, res) => {
-  try {
+// Files one Seerr request for `user` with the request rules applied (quota, routing, hold or
+// auto-approve, logging). Used by POST /requests/media and by Letterboxd watchlist requests.
+// Resolves to { status, body } so callers decide how to answer.
+async function fileMediaRequest(user, body = {}) {
+  const req = { user, body };
+  {
     // A setup with read-only access to Seerr cannot file requests; say so without trying.
     if (requestDiscover.isReadOnlySeerr()) {
-      res.status(403).send({ error: "Demo: request blocked. This Seerr connection is read-only.", readOnly: true });
-      return;
+      return { status: 403, body: { error: "Demo: request blocked. This Seerr connection is read-only.", readOnly: true } };
     }
     const { getRequestPreferences, getUserRequestFolders, applyUserFolderOverride } = require("../classes/request-provider");
     const preferences = await getRequestPreferences();
@@ -4954,8 +5055,7 @@ router.post("/requests/media", async (req, res) => {
     const mediaType = String(req.body?.mediaType || "").toLowerCase();
     const quota = await requestRules.checkQuota(req.user, mediaType);
     if (!quota.allowed) {
-      res.status(429).send({ error: quota.message, quota: quota.usage });
-      return;
+      return { status: 429, body: { error: quota.message, quota: quota.usage } };
     }
     // Smart routing: genres come from Seerr so rules can match on them. If the lookup fails,
     // genre rules simply don't match and the request falls through to the safer defaults.
@@ -4967,33 +5067,49 @@ router.post("/requests/media", async (req, res) => {
       routeTitle = detail?.title || null;
     }
     const routing = requestRules.routeRequest(quota.rules, req.user, { mediaType, genres: routeGenres });
+    // A matching rule with a target picks the Seerr server (a Radarr/Sonarr instance) and root
+    // folder. A server and folder someone picked by hand still win, and so does a person's own
+    // folder.
+    const requestRouting = require("../classes/request-routing");
+    const target = requestRouting.targetFor(routing.route, { mediaType, sourceId: override.sourceId });
+    const routed = requestRouting.useTarget(target, req.body || {});
+    const placement = routed
+      ? applyUserFolderOverride(userFolders, req.body?.mediaType, {
+          sourceId: req.body?.sourceId || target.sourceId || undefined,
+          serverId: target.serverId,
+          rootFolder: target.rootFolder || undefined,
+        })
+      : override;
+    const is4k = routed ? target.is4k : req.body?.is4k ?? preferences.is4k;
     let seerrUserId = null;
     // A hold needs the request filed under the person's own Seerr account, otherwise Seerr
     // treats the JellyGlance API key as admin and approves it immediately.
     if ((quota.rules.requestAsSeerrUser || (routing.decision === "hold" && routing.source === "rule")) && !requestRules.isAdmin(req.user)) {
-      seerrUserId = await findSeerrUserId(override.sourceId, req.user).catch((error) => {
+      seerrUserId = await findSeerrUserId(placement.sourceId, req.user).catch((error) => {
         console.log("[REQUESTS] Seerr user lookup failed:", error.message);
         return null;
       });
     }
     const created = await createSeerrMediaRequest({
         userId: seerrUserId,
-        sourceId: override.sourceId,
+        sourceId: placement.sourceId,
         mediaType: req.body?.mediaType,
         mediaId: req.body?.mediaId,
         seasons: req.body?.seasons,
-        serverId: override.serverId,
-        profileId: req.body?.profileId ?? preferences.defaultProfileId,
-        rootFolder: override.rootFolder,
-        languageProfileId: req.body?.languageProfileId ?? preferences.defaultLanguageProfileId,
-        tags: req.body?.tags ?? preferences.defaultTags,
-        is4k: req.body?.is4k ?? preferences.is4k,
+        serverId: placement.serverId,
+        // Profiles and tags are per server, so a routed request leaves them to the target
+        // server's own defaults in Seerr.
+        profileId: routed ? undefined : req.body?.profileId ?? preferences.defaultProfileId,
+        rootFolder: placement.rootFolder,
+        languageProfileId: routed ? undefined : req.body?.languageProfileId ?? preferences.defaultLanguageProfileId,
+        tags: routed ? undefined : req.body?.tags ?? preferences.defaultTags,
+        is4k,
       });
     const seerrRequest = created?.request || {};
     let status = seerrRequest.status === 1 ? "pending" : seerrRequest.status === 2 ? "approved" : null;
     if (status === "pending" && routing.approve && seerrRequest.id) {
       try {
-        await runSeerrRequestAction({ requestId: seerrRequest.id, sourceId: override.sourceId, action: "approve" });
+        await runSeerrRequestAction({ requestId: seerrRequest.id, sourceId: placement.sourceId, action: "approve" });
         status = "approved";
         created.autoApproved = true;
       } catch (error) {
@@ -5003,7 +5119,7 @@ router.post("/requests/media", async (req, res) => {
     await requestRules.logRequest(req.user, mediaType, req.body?.mediaId, { seerrRequestId: seerrRequest.id, status }).catch((error) => {
       console.log("[REQUESTS] Could not log request for quotas:", error.message);
     });
-    created.routing = { decision: routing.decision, rule: routing.route?.name || null };
+    created.routing = { decision: routing.decision, rule: routing.route?.name || null, target: routed ? target.serverName || `Server ${target.serverId}` : null };
     await requestRules
       .logRouting(req.user, {
         mediaType,
@@ -5011,13 +5127,23 @@ router.post("/requests/media", async (req, res) => {
         title: routeTitle,
         genres: routeGenres,
         route: routing.route,
+        target: routed ? target : null,
         decision: routing.decision,
         // "held" = waiting in Seerr; "approved" = sent on to Sonarr/Radarr; "approved-by-seerr" = a hold Seerr overrode.
         outcome: status === "approved" ? (routing.decision === "hold" ? "approved-by-seerr" : "approved") : status === "pending" ? "held" : status || "unknown",
         seerrRequestId: seerrRequest.id,
       })
       .catch((error) => console.log("[REQUESTS] Could not write routing log:", error.message));
-    res.send({ ...created, quota: await requestRules.usage(req.user, quota.rules).catch(() => null) });
+    return { status: 200, body: { ...created, quota: await requestRules.usage(req.user, quota.rules).catch(() => null) } };
+  }
+}
+require("../classes/app-hooks").register("fileMediaRequest", fileMediaRequest);
+require("../classes/app-hooks").register("searchSeerrMedia", searchSeerrMedia);
+
+router.post("/requests/media", async (req, res) => {
+  try {
+    const result = await fileMediaRequest(req.user, req.body || {});
+    res.status(result.status).send(result.body);
   } catch (error) {
     console.error("Seerr media request failed:", error);
     res.status(error.statusCode || 503).send({ error: error.message || "Unable to request media" });
@@ -7643,9 +7769,22 @@ router.get("/integrations", async (req, res) => {
   }
 });
 
+// Uptime and outages per integration from the status checks (see classes/status-page).
+router.get("/integrations/outages", async (req, res) => {
+  try {
+    res.json(await require("../classes/status-page").outageHistory(req.query?.days));
+  } catch (error) {
+    console.error("Outage history failed:", error);
+    res.status(503).send({ error: "Unable to load outage history" });
+  }
+});
+
 router.post("/integrations", async (req, res) => {
   try {
     const saved = await saveIntegrations(req.body || {});
+    // A changed address or key gets a fresh try straight away.
+    unreachableBackoff.clear();
+    clearTdarrTranscodeCache();
     await addAuditEntry(req, "integrations.updated", {
       arrApps: saved.arrApps?.length || 0,
       clients: saved.clients?.length || 0,
@@ -8105,11 +8244,24 @@ router.get("/tdarr/transcodes", async (req, res) => {
     const activeOnly = req.query?.activeOnly === "true";
     const cacheKey = `${integration.instanceId || integration.name || cleanIntegrationUrl(integration.values?.url) || "tdarr"}:${activeOnly ? "active" : "full"}`;
     const cached = tdarrTranscodeCache.get(cacheKey);
-    if (req.query?.force !== "true" && cached && Date.now() - cached.cachedAt < TDARR_TRANSCODE_CACHE_TTL_MS) {
+    const force = req.query?.force === "true";
+    if (!force && cached && Date.now() - cached.cachedAt < TDARR_TRANSCODE_CACHE_TTL_MS) {
       return res.send(cached.data);
     }
+    const backoffKey = `tdarr:${cacheKey}`;
+    const waiting = !force && activeBackoff(backoffKey);
+    if (waiting) return res.status(503).send({ error: waiting.error, unreachable: true });
 
-    const bundle = await fetchTdarrBundle(integration, { activeOnly });
+    let bundle;
+    try {
+      bundle = await fetchTdarrBundle(integration, { activeOnly });
+    } catch (error) {
+      if (!error.unreachable) throw error;
+      if (!unreachableBackoff.has(backoffKey)) console.warn("[tdarr]", error.message);
+      noteUnreachable(backoffKey, error.message);
+      return res.status(503).send({ error: error.message, unreachable: true });
+    }
+    unreachableBackoff.delete(backoffKey);
     tdarrTranscodeCache.set(cacheKey, { cachedAt: Date.now(), data: bundle });
     res.send(bundle);
   } catch (error) {

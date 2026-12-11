@@ -354,6 +354,8 @@ export default function Settings() {
     if (!allowedTabItems.some((item) => item.key === tabName)) {
       tabName = allowedTabItems[0]?.key || "tabGeneral";
     }
+    // A new section starts at its top, not wherever the previous one was scrolled to.
+    if (tabName !== activeTab) window.scrollTo(0, 0);
     setActiveTab(tabName);
     localStorage.setItem(`PREF_SETTINGS_LAST_SELECTED_TAB`, tabName);
     navigate(getSettingsPath(tabName, activeIntegrationTab), { replace: updateMode === "replace" });

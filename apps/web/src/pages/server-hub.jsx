@@ -34,9 +34,9 @@ export default function ServerHub() {
     { id: "collections", label: "Collections", icon: StackLineIcon, visible: isAdmin, render: () => <AutoCollections /> },
     { id: "duplicates", label: "Duplicates", icon: FileCopy2LineIcon, visible: isAdmin, render: () => <LibraryTools mode="duplicates" /> },
     { id: "upgrades", label: "Upgrades", icon: ArrowUpCircleLineIcon, visible: isAdmin, render: () => <LibraryTools mode="upgrades" /> },
-    { id: "automation", label: "Automation Health", icon: RadarLineIcon, visible: readNavAvailability("jellyglance_automation_health_nav_available"), render: () => <AutomationHealth /> },
-    { id: "maintainerr", label: "Maintainerr", icon: Database2LineIcon, visible: readNavAvailability("jellyglance_maintainerr_nav_available"), render: () => <Maintainerr /> },
-    { id: "audiobooks", label: "Audiobooks", icon: HeadphoneLineIcon, visible: readNavAvailability("jellyglance_audiobookshelf_nav_available"), render: () => <Audiobookshelf /> },
+    { id: "automation", label: "Automation Health", icon: RadarLineIcon, visible: readNavAvailability("jellyglance_automation_health_nav_available"), linkable: isAdmin, render: () => <AutomationHealth /> },
+    { id: "maintainerr", label: "Maintainerr", icon: Database2LineIcon, visible: readNavAvailability("jellyglance_maintainerr_nav_available"), linkable: isAdmin, render: () => <Maintainerr /> },
+    { id: "audiobooks", label: "Audiobooks", icon: HeadphoneLineIcon, visible: readNavAvailability("jellyglance_audiobookshelf_nav_available"), linkable: isAdmin, render: () => <Audiobookshelf /> },
   ];
   return <PageTabs title="Server" tabs={tabs} />;
 }

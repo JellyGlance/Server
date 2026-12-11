@@ -49,9 +49,8 @@
   overflow: hidden;
   border: 1px solid var(--surface-border-color);
   border-radius: 8px;
-  background: rgba(17, 22, 30, 0.86);
+  background: rgba(17, 22, 30, 0.94);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(14px);
 }
 
 .home-glass-card::before {
@@ -1785,7 +1784,6 @@
   background:
     linear-gradient(90deg, rgba(26, 22, 34, 0.9), rgba(10, 11, 16, 0.74)),
     rgba(10, 10, 16, 0.8);
-  backdrop-filter: blur(14px);
 }
 
 .home-runner-row > span:first-child {

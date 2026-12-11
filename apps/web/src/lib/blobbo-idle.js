@@ -35,22 +35,33 @@ export function idleTransforms(frame) {
   };
 }
 
-// Apply one frame to an inline look SVG. Tentacles each sway about their root point.
-export function applyIdle(svg, frame, sizePx = 72) {
-  if (!svg) return;
-  const t = idleTransforms(frame);
+// Looks the nodes up once, so the animation loop only sets attributes.
+export function prepareIdle(svg, sizePx = 72) {
+  if (!svg) return null;
   const q = (id) => svg.querySelector(`#${id}`);
-  q("blobbo-root")?.setAttribute("transform", t.root);
-  q("canopy-squash")?.setAttribute("transform", t.squash);
-  q("costume-attach-back")?.setAttribute("transform", t.squash);
-  q("ground-shadow")?.setAttribute("transform", t.shadowT);
-  q("face")?.setAttribute("transform", t.face);
-  const amb = q("costume-ambient");
-  if (amb) amb.style.display = sizePx < AMBIENT_MIN_PX ? "none" : "";
+  const ambient = q("costume-ambient");
+  if (ambient) ambient.style.display = sizePx < AMBIENT_MIN_PX ? "none" : "";
+  const tentacles = [];
   svg.querySelectorAll("#tentacles path").forEach((path, i) => {
     const m = /M\s*([-\d.]+)[ ,]([-\d.]+)/.exec(path.getAttribute("d") || "");
-    if (!m) return;
-    const dir = i % 2 ? -1 : 1;
-    path.setAttribute("transform", `rotate(${(t.sway * dir).toFixed(2)} ${m[1]} ${m[2]})`);
+    if (m) tentacles.push({ path, x: m[1], y: m[2], dir: i % 2 ? -1 : 1 });
   });
+  return { root: q("blobbo-root"), squash: q("canopy-squash"), back: q("costume-attach-back"), shadow: q("ground-shadow"), face: q("face"), tentacles };
+}
+
+// Apply one frame to prepared nodes.
+export function applyPrepared(nodes, frame) {
+  if (!nodes) return;
+  const t = idleTransforms(frame);
+  nodes.root?.setAttribute("transform", t.root);
+  nodes.squash?.setAttribute("transform", t.squash);
+  nodes.back?.setAttribute("transform", t.squash);
+  nodes.shadow?.setAttribute("transform", t.shadowT);
+  nodes.face?.setAttribute("transform", t.face);
+  for (const tentacle of nodes.tentacles) tentacle.path.setAttribute("transform", `rotate(${(t.sway * tentacle.dir).toFixed(2)} ${tentacle.x} ${tentacle.y})`);
+}
+
+// Apply one frame to an inline look SVG.
+export function applyIdle(svg, frame, sizePx = 72) {
+  applyPrepared(prepareIdle(svg, sizePx), frame);
 }

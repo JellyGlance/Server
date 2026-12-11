@@ -1,0 +1,1941 @@
+/* Integrations page, list layout. Scoped to the settings (non first-run) page so the first-run
+   wizard keeps its own layout. Colours, radii and focus come from the app theme tokens, so the
+   page follows the chosen theme and accent like other Settings pages. Status colours stay semantic. */
+
+.integrations-page:not(.is-first-run) {
+  --jg-int-accent: var(--primary-color);
+  --jg-int-accent-hover: var(--primary-dark-color);
+  --jg-int-accent-text: var(--primary-light-color);
+  --jg-int-on-accent: #080a0f;
+  --jg-int-danger: #c62828;
+  --jg-int-danger-hover: #e53935;
+  --jg-int-danger-text: #ff8a80;
+  --jg-int-red: var(--jg-int-accent);
+  --jg-int-red-hover: var(--jg-int-accent-hover);
+  --jg-int-red-text: var(--jg-int-accent-text);
+  --jg-int-surface: var(--secondary-background-color);
+  --jg-int-surface-2: var(--tertiary-background-color);
+  --jg-int-line: var(--surface-border-color);
+  --jg-int-line-strong: color-mix(in srgb, var(--text-color) 18%, transparent);
+  --jg-int-text: var(--text-color);
+  --jg-int-muted: var(--muted-text-color);
+  --jg-int-ok: #4cc27a;
+  --jg-int-warn: #e5a93d;
+  --jg-int-control-radius: var(--jg-control-radius, 12px);
+  --jg-int-card-radius: var(--jg-card-radius, 14px);
+  --jg-int-input-bg: color-mix(in srgb, var(--background-color) 78%, transparent);
+  --jg-int-focus: 0 0 0 3px rgba(var(--primary-rgb), 0.18);
+  --jg-int-cols: 36px minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 196px;
+  gap: 12px;
+  background: none;
+}
+
+.jg-int-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Header: title left, counts right, one line */
+.integrations-page:not(.is-first-run) .jg-int-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 4px 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.jg-int-hero-copy p {
+  margin: 0 0 2px;
+  color: var(--jg-int-red-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.jg-int-hero-copy h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+.jg-int-hero-copy span {
+  display: block;
+  max-width: 64ch;
+  margin-top: 4px;
+  color: var(--jg-int-muted);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.jg-int-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-stats li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+}
+
+.jg-int-stats strong {
+  color: var(--jg-int-text);
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.jg-int-stats i {
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-color) 35%, transparent);
+}
+
+.jg-int-stats .is-connected i {
+  background: var(--jg-int-ok);
+}
+
+.jg-int-stats .is-attention i {
+  background: var(--jg-int-red-text);
+}
+
+.jg-int-stats .is-total {
+  padding-left: 18px;
+  border-left: 1px solid var(--jg-int-line);
+}
+
+/* Tabs: flat underline, single scrolling row */
+.integrations-page:not(.is-first-run) .jg-int-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 5px;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid color-mix(in srgb, var(--primary-light-color) 18%, transparent);
+  border-radius: var(--jg-int-card-radius);
+  background: color-mix(in srgb, var(--background-color) 60%, transparent);
+  scrollbar-width: none;
+}
+
+.jg-int-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.integrations-page:not(.is-first-run) .jg-int-tabs button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--jg-int-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.integrations-page:not(.is-first-run) .jg-int-tabs button:hover {
+  color: var(--jg-int-text);
+  background: color-mix(in srgb, var(--text-color) 6%, transparent);
+}
+
+.integrations-page:not(.is-first-run) .jg-int-tabs button.is-active {
+  background: rgba(var(--primary-rgb), 0.28);
+  box-shadow: inset 0 0 0 1px rgba(var(--primary-light-rgb), 0.35);
+  color: var(--jg-int-text);
+}
+
+.jg-int-tabs button:focus-visible,
+.jg-int-adder select:focus-visible,
+.jg-int-btn:focus-visible,
+.jg-int-field input:focus-visible,
+.jg-int-secret button:focus-visible {
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
+  outline-offset: 2px;
+}
+
+.jg-int-tab-count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-color) 9%, transparent);
+  color: var(--jg-int-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.jg-int-tab-count.has-attention {
+  background: var(--jg-int-accent);
+  color: var(--jg-int-on-accent);
+}
+
+/* Section header with the action bar on the right */
+.integrations-page:not(.is-first-run) .jg-int-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 14px;
+  padding: 4px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.jg-int-group {
+  min-width: 0;
+}
+
+.jg-int-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.jg-int-section-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.jg-int-section-head p {
+  margin: 2px 0 0;
+  max-width: 70ch;
+  color: var(--jg-int-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.jg-int-actionbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.jg-int-toolbar,
+.jg-int-adder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jg-int-adder select {
+  min-height: 38px;
+  max-width: 190px;
+  padding: 0 28px 0 12px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: var(--jg-int-control-radius);
+  background-color: var(--jg-int-input-bg);
+  color: var(--jg-int-text);
+  font-size: 0.82rem;
+}
+.jg-int-adder select:focus {
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
+  outline: none;
+  box-shadow: var(--jg-int-focus);
+}
+
+/* Buttons */
+.integrations-page .jg-int-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: var(--jg-int-control-radius);
+  background: transparent;
+  color: var(--jg-int-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.integrations-page .jg-int-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-color) 34%, transparent);
+  background: color-mix(in srgb, var(--text-color) 6%, transparent);
+}
+
+.integrations-page .jg-int-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.integrations-page .jg-int-btn.is-primary {
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--jg-int-on-accent);
+  font-weight: 800;
+}
+
+.integrations-page .jg-int-btn.is-primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  filter: brightness(1.07);
+}
+
+.integrations-page .jg-int-btn.is-quiet {
+  border-color: transparent;
+}
+
+.integrations-page .jg-int-btn.is-icon {
+  width: 34px;
+  padding: 0;
+}
+
+.integrations-page .jg-int-btn.is-danger {
+  color: var(--jg-int-danger-text);
+}
+
+.integrations-page .jg-int-btn.is-danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--jg-int-danger-text) 50%, transparent);
+  background: color-mix(in srgb, var(--jg-int-danger) 14%, transparent);
+}
+
+.integrations-page .jg-int-btn.is-danger-solid {
+  border-color: var(--jg-int-danger);
+  background: var(--jg-int-danger);
+  color: #fff;
+}
+
+.jg-int-file {
+  position: relative;
+  overflow: hidden;
+}
+
+.jg-int-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Groups */
+.jg-int-group {
+  display: grid;
+  gap: 0;
+}
+
+.jg-int-group + .jg-int-group {
+  margin-top: 2px;
+}
+
+.jg-int-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--jg-int-line);
+  background: var(--jg-int-surface-2);
+}
+
+.jg-int-group-head h3 {
+  margin: 0;
+  color: var(--jg-int-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.jg-int-group-head p {
+  margin: 0;
+  color: var(--jg-int-muted);
+  font-size: 0.78rem;
+}
+
+.jg-int-count {
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Column header and rows */
+.jg-int-colhead {
+  display: grid;
+  grid-template-columns: var(--jg-int-cols);
+  gap: 0 14px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--jg-int-line);
+  color: var(--jg-int-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.jg-int-colhead span:first-child {
+  grid-column: 1 / 3;
+}
+
+.jg-int-card {
+  overflow: hidden;
+  border: 1px solid var(--jg-int-line);
+  border-radius: 10px;
+  background: var(--jg-int-surface);
+}
+
+.jg-int-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-row + .jg-int-row {
+  border-top: 1px solid var(--jg-int-line);
+}
+
+.jg-int-row-main {
+  display: grid;
+  grid-template-columns: var(--jg-int-cols);
+  align-items: center;
+  gap: 0 14px;
+  min-height: 56px;
+  padding: 8px 14px;
+}
+
+.jg-int-row.is-attention {
+  box-shadow: inset 3px 0 0 var(--jg-int-danger);
+}
+
+.jg-int-row.is-unset .jg-int-row-main {
+  min-height: 44px;
+}
+
+.jg-int-row.is-unset .jg-int-name strong {
+  color: var(--jg-int-muted);
+  font-weight: 600;
+}
+
+.jg-int-row.is-unset .jg-int-logo {
+  opacity: 0.55;
+}
+
+.jg-int-row.is-editing {
+  background: var(--jg-int-surface-2);
+}
+
+.jg-int-logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.jg-int-logo img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.jg-int-logo .integration-fallback-icon {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.jg-int-name,
+.jg-int-addr,
+.jg-int-status,
+.jg-int-health {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.jg-int-name strong,
+.jg-int-addr > span:not(.jg-int-sr),
+.jg-int-status small,
+.jg-int-health small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jg-int-name strong {
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.jg-int-name > span,
+.jg-int-addr small,
+.jg-int-status small,
+.jg-int-health small,
+.jg-int-muted {
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+}
+
+.jg-int-name > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.jg-int-addr > span:not(.jg-int-sr) {
+  color: var(--jg-int-text);
+  font-size: 0.84rem;
+}
+
+.jg-int-chip {
+  padding: 0 6px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 4px;
+  color: var(--jg-int-muted);
+  font-size: 0.68rem;
+}
+
+.is-warn {
+  color: var(--jg-int-warn) !important;
+}
+
+.is-error {
+  color: var(--jg-int-danger-text) !important;
+}
+
+/* Status pill */
+.jg-int-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  padding: 2px 9px 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.jg-int-pill.is-connected {
+  border-color: rgba(76, 194, 122, 0.35);
+  background: rgba(76, 194, 122, 0.1);
+  color: var(--jg-int-ok);
+}
+
+.jg-int-pill.is-attention,
+.jg-int-pill.is-error {
+  border-color: color-mix(in srgb, var(--jg-int-danger-text) 40%, transparent);
+  background: color-mix(in srgb, var(--jg-int-danger) 16%, transparent);
+  color: var(--jg-int-danger-text);
+}
+
+.jg-int-pill.is-unset {
+  border-color: var(--jg-int-line);
+  color: var(--jg-int-muted);
+}
+
+.jg-int-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+/* Health: uptime strip plus one line */
+.jg-int-health-cell {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.jg-int-spark {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.jg-int-spark i {
+  width: 4px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--jg-int-ok);
+}
+
+.jg-int-spark i.is-error {
+  background: var(--jg-int-red);
+}
+
+.jg-int-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Inline editor */
+.jg-int-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px 14px 14px 64px;
+  border-top: 1px solid var(--jg-int-line);
+  background: var(--jg-int-surface-2);
+}
+
+.jg-int-panel-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 14px;
+  align-items: start;
+}
+
+.jg-int-field-wide {
+  grid-column: span 2;
+}
+
+.jg-int-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.integrations-page .jg-int-field label {
+  color: var(--jg-int-text);
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+.integrations-page .jg-int-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: var(--jg-int-control-radius);
+  background: var(--jg-int-input-bg);
+  color: var(--jg-int-text);
+  font-size: 0.86rem;
+}
+.integrations-page .jg-int-field input:focus {
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
+  outline: none;
+  box-shadow: var(--jg-int-focus);
+}
+
+.integrations-page .jg-int-field input::placeholder {
+  color: var(--subtle-text-color);
+}
+
+.integrations-page .jg-int-field input[aria-invalid="true"] {
+  border-color: var(--jg-int-danger);
+}
+
+.integrations-page .jg-int-field small,
+.integrations-page .jg-int-note {
+  color: var(--jg-int-muted);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+/* Bazarr "Serves": tick the Sonarr/Radarr instances it is set up for */
+.jg-int-pairs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.integrations-page .jg-int-pairs legend {
+  margin: 0 0 5px;
+  color: var(--jg-int-text);
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+.jg-int-pairs > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.integrations-page .jg-int-pairs label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.integrations-page .jg-int-pairs input {
+  width: auto;
+  min-height: 0;
+}
+
+.jg-int-secret {
+  display: flex;
+  gap: 4px;
+}
+
+.jg-int-secret input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.integrations-page .jg-int-secret button {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--jg-int-muted);
+  cursor: pointer;
+}
+
+.integrations-page .jg-int-secret button:hover:not(:disabled) {
+  color: var(--jg-int-text);
+}
+
+.integrations-page .jg-int-secret button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.jg-int-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jg-int-actions-end {
+  margin-left: auto;
+}
+
+.jg-int-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 14px 10px 64px;
+  border-top: 1px solid color-mix(in srgb, var(--jg-int-danger-text) 35%, transparent);
+  background: color-mix(in srgb, var(--jg-int-danger) 12%, transparent);
+}
+
+.jg-int-confirm strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.jg-int-confirm span {
+  display: block;
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+}
+
+/* Link panels and metadata cards keep their markup, just flatter */
+.integrations-page:not(.is-first-run) .jg-int-link.integration-link-panel {
+  border: 1px solid var(--jg-int-line);
+  border-radius: 10px;
+  background: var(--jg-int-surface);
+}
+
+.integrations-page:not(.is-first-run) .jg-int-link a {
+  border-radius: 8px;
+}
+
+.jg-int-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.integrations-page:not(.is-first-run) .integration-metadata-card {
+  border: 1px solid var(--jg-int-line);
+  border-radius: 10px;
+  background: var(--jg-int-surface);
+  box-shadow: none;
+}
+
+.integrations-page:not(.is-first-run) .integration-metadata-card p,
+.integrations-page:not(.is-first-run) .integration-metadata-card small {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Empty state with Blobbo */
+.jg-int-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 24px 18px;
+  border: 1px dashed var(--jg-int-line-strong);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.jg-int-empty strong {
+  font-size: 0.95rem;
+}
+
+.jg-int-empty > span:not(.jg-int-empty-art) {
+  max-width: 46ch;
+  color: var(--jg-int-muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+/* Medium: drop the health column's text, keep the strip */
+@media (max-width: 1100px) {
+  .integrations-page:not(.is-first-run) {
+    --jg-int-cols: 36px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 0 196px;
+  }
+
+  .jg-int-health {
+    display: none;
+  }
+
+  .jg-int-colhead span:nth-child(4) {
+    visibility: hidden;
+  }
+}
+
+/* Small: each row stacks */
+@media (max-width: 760px) {
+  .jg-int-colhead {
+    display: none;
+  }
+
+  .jg-int-row-main {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    padding: 12px;
+  }
+
+  .jg-int-health {
+    display: grid;
+  }
+
+  .jg-int-addr,
+  .jg-int-health,
+  .jg-int-row-actions {
+    grid-column: 2 / -1;
+  }
+
+  .jg-int-status {
+    grid-column: 3;
+    grid-row: 1;
+    justify-items: end;
+  }
+
+  .jg-int-status small {
+    display: none;
+  }
+
+  .jg-int-row-actions {
+    justify-content: stretch;
+  }
+
+  .jg-int-row-actions .jg-int-btn {
+    flex: 1 1 0;
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-row-actions .jg-int-btn.is-icon {
+    flex: 0 0 var(--jg-touch-min, 44px);
+    width: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-row.is-unset .jg-int-addr,
+  .jg-int-row.is-unset .jg-int-health {
+    display: none;
+  }
+
+  .jg-int-row.is-unset .jg-int-row-main {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+
+  .jg-int-row.is-unset .jg-int-status {
+    display: none;
+  }
+
+  .jg-int-row.is-unset .jg-int-row-actions {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .jg-int-panel,
+  .jg-int-confirm {
+    padding: 12px;
+  }
+
+  .jg-int-panel-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jg-int-field-wide {
+    grid-column: auto;
+  }
+
+  .integrations-page .jg-int-field input,
+  .jg-int-adder select {
+    min-height: var(--jg-touch-min, 44px);
+    font-size: var(--jg-input-font, 16px);
+  }
+
+  .integrations-page .jg-int-secret button {
+    width: var(--jg-touch-min, 44px);
+    height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-actions .jg-int-btn {
+    flex: 1 1 auto;
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-actionbar,
+  .jg-int-toolbar,
+  .jg-int-adder {
+    width: 100%;
+  }
+
+  .jg-int-actionbar {
+    display: grid;
+  }
+
+  .jg-int-adder select {
+    flex: 1 1 auto;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .jg-int-toolbar .jg-int-btn {
+    flex: 1 1 0;
+    min-height: var(--jg-touch-min, 44px);
+    padding: 0 8px;
+  }
+
+  .jg-int-adder .jg-int-btn {
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-stats .is-total {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .integrations-page .jg-int-btn {
+    transition: none;
+  }
+}
+
+/* ---- v3 ---- */
+
+/* Attention strip */
+.jg-int-attention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--jg-int-danger-text) 35%, transparent);
+  border-left: 3px solid var(--jg-int-danger);
+  border-radius: var(--jg-int-control-radius);
+  background: color-mix(in srgb, var(--jg-int-danger) 10%, transparent);
+  color: var(--jg-int-danger-text);
+}
+
+.jg-int-attention strong {
+  color: var(--jg-int-text);
+  font-size: 0.84rem;
+}
+
+.jg-int-attention-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--jg-int-text);
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.jg-int-attention ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-attention button {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--jg-int-danger-text) 40%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--jg-int-text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.jg-int-attention button:hover {
+  background: color-mix(in srgb, var(--jg-int-danger) 25%, transparent);
+}
+
+.jg-int-attention button:focus-visible {
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
+  outline-offset: 2px;
+}
+
+.jg-int-attention-more {
+  align-self: center;
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+}
+
+/* Search and status chips */
+.jg-int-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.jg-int-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 240px;
+  max-width: 360px;
+  color: var(--jg-int-muted);
+}
+
+.jg-int-search > svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+}
+
+.integrations-page .jg-int-search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 32px 0 32px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background: var(--jg-int-surface);
+  color: var(--jg-int-text);
+  font-size: 0.82rem;
+}
+
+.jg-int-search input:focus-visible {
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
+  outline-offset: 1px;
+}
+
+.jg-int-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.jg-int-search button {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--jg-int-muted);
+  cursor: pointer;
+}
+
+.jg-int-search button:hover {
+  color: var(--jg-int-text);
+}
+
+.jg-int-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jg-int-chipbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--jg-int-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.jg-int-chipbtn span {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.jg-int-chipbtn:hover {
+  color: var(--jg-int-text);
+  border-color: color-mix(in srgb, var(--text-color) 34%, transparent);
+}
+
+.jg-int-chipbtn.is-active {
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--jg-int-on-accent);
+}
+
+.jg-int-chipbtn:focus-visible {
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
+  outline-offset: 2px;
+}
+
+/* Add menu */
+.jg-int-menu {
+  position: relative;
+}
+
+.jg-int-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 1px;
+  min-width: 250px;
+  max-height: 340px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 10px;
+  background: var(--jg-int-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.jg-int-menu-list button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--jg-int-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.jg-int-menu-list button:hover,
+.jg-int-menu-list button:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  outline: 0;
+}
+
+.jg-int-menu-list button:focus-visible {
+  box-shadow: inset 0 0 0 2px rgba(var(--primary-light-rgb), 0.8);
+}
+
+.jg-int-menu-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.jg-int-menu-copy strong {
+  font-size: 0.84rem;
+}
+
+.jg-int-menu-copy small {
+  color: var(--jg-int-muted);
+  font-size: 0.72rem;
+}
+
+.jg-int-logo.is-small {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.jg-int-logo.is-small img {
+  width: 18px;
+  height: 18px;
+}
+
+/* Health cell is a button that opens the recent checks */
+.integrations-page .jg-int-health-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jg-int-health-btn:hover {
+  border-color: var(--jg-int-line-strong);
+  background: color-mix(in srgb, var(--text-color) 4%, transparent);
+}
+
+.jg-int-health-btn:focus-visible {
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
+  outline-offset: 1px;
+}
+
+.jg-int-health-btn .jg-int-health-cell {
+  flex: 1 1 auto;
+}
+
+.jg-int-caret {
+  flex: 0 0 auto;
+  color: var(--jg-int-muted);
+  transition: transform 0.12s ease;
+}
+
+.jg-int-health-btn[aria-expanded="true"] .jg-int-caret {
+  transform: rotate(180deg);
+}
+
+.jg-int-health {
+  margin-left: -6px;
+}
+
+.jg-int-detail {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px 12px 64px;
+  border-top: 1px solid var(--jg-int-line);
+  background: var(--jg-int-input-bg);
+}
+
+.jg-int-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.jg-int-detail-head strong {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.jg-int-detail-head span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jg-int-detail ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-detail li {
+  display: grid;
+  grid-template-columns: 14px 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 0.78rem;
+}
+
+.jg-int-detail li:first-child {
+  border-top: 0;
+}
+
+.jg-int-detail li.is-ok svg {
+  color: var(--jg-int-ok);
+}
+
+.jg-int-detail li.is-error svg {
+  color: var(--jg-int-danger-text);
+}
+
+.jg-int-detail time {
+  color: var(--jg-int-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.jg-int-detail li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.jg-int-detail code {
+  color: var(--jg-int-muted);
+  font-size: 0.72rem;
+}
+
+.jg-int-detail p {
+  margin: 0;
+  color: var(--jg-int-muted);
+  font-size: 0.78rem;
+}
+
+/* Row highlighted after jumping to it */
+.jg-int-row.is-highlight {
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--jg-int-accent);
+}
+
+/* Loading */
+.jg-int-skeleton {
+  display: grid;
+}
+
+.jg-int-skel-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1.25fr) minmax(0, 1fr) 90px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+}
+
+.jg-int-skel-row + .jg-int-skel-row {
+  border-top: 1px solid var(--jg-int-line);
+}
+
+.jg-int-skel-row i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  animation: jg-int-pulse 1.4s ease-in-out infinite;
+}
+
+.jg-int-skel-row i.is-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.jg-int-skel-row i.is-short {
+  width: 60%;
+}
+
+.jg-int-skel-row i.is-pill {
+  height: 18px;
+  border-radius: 999px;
+}
+
+@keyframes jg-int-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jg-int-skel-row i {
+    animation: none;
+  }
+
+  .jg-int-caret {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .jg-int-filterbar {
+    display: grid;
+  }
+
+  .jg-int-search {
+    max-width: none;
+  }
+
+  .jg-int-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .jg-int-chipbtn {
+    flex: 0 0 auto;
+    min-height: 36px;
+  }
+
+  .integrations-page .jg-int-search input {
+    min-height: var(--jg-touch-min, 44px);
+    font-size: var(--jg-input-font, 16px);
+  }
+
+  .jg-int-menu {
+    width: 100%;
+  }
+
+  .jg-int-menu > .jg-int-btn {
+    width: 100%;
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-menu-list {
+    right: 0;
+    left: 0;
+    min-width: 0;
+  }
+
+  .jg-int-menu-list button {
+    min-height: var(--jg-touch-min, 44px);
+  }
+
+  .jg-int-health {
+    margin-left: 0;
+  }
+
+  .integrations-page .jg-int-health-btn {
+    min-height: var(--jg-touch-min, 44px);
+    padding: 2px 0;
+  }
+
+  .jg-int-detail {
+    padding: 10px 12px 12px;
+  }
+
+  .jg-int-detail li {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+  }
+
+  .jg-int-detail li time {
+    grid-column: 2;
+  }
+
+  .jg-int-detail li span {
+    grid-column: 2 / -1;
+  }
+
+  .jg-int-name > span {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .jg-int-group-head {
+    padding: 10px 12px;
+  }
+
+  .jg-int-attention {
+    padding: 10px 12px;
+  }
+}
+
+/* ---- Media server and metadata tabs, matched to the list tabs ---- */
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card,
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-panel,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card {
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: 10px;
+  background: var(--jg-int-surface);
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header p {
+  margin: 0;
+  color: var(--jg-int-red-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header span:not(.integration-icon) {
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header .integration-icon,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-header .integration-icon img,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-icon img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-label,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card label {
+  margin: 0 0 4px;
+  color: var(--jg-int-text);
+  font-size: 0.76rem;
+  font-weight: 650;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-control,
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-select,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card input {
+  min-height: 36px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background-color: var(--jg-int-input-bg);
+  color: var(--jg-int-text);
+  font-size: 0.86rem;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-control:focus,
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-select:focus,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card input:focus {
+  border-color: color-mix(in srgb, var(--primary-light-color) 62%, transparent);
+  box-shadow: var(--jg-int-focus);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .form-text,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card small {
+  color: var(--jg-int-muted) !important;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-secret-field button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--jg-int-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn:hover:not(:disabled),
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-color) 34%, transparent);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--jg-int-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn-primary,
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:first-child:not(.is-danger) {
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--jg-int-on-accent);
+  font-weight: 800;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn-primary:hover:not(:disabled),
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:first-child:not(.is-danger):hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  color: var(--jg-int-on-accent);
+  filter: brightness(1.07);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button:disabled,
+.integrations-page.integrations-page:not(.is-first-run) .jellyfin-integration-card .btn:disabled {
+  opacity: 0.4;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-actions button.is-danger {
+  color: var(--jg-int-danger-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-secret-field button {
+  width: 36px;
+  padding: 0;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-card-header p {
+  margin: 0;
+  color: var(--jg-int-muted);
+  font-size: 0.76rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-card-header > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 7px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--jg-int-muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-status.is-connected {
+  border-color: rgba(76, 194, 122, 0.35);
+  background: rgba(76, 194, 122, 0.1);
+  color: var(--jg-int-ok);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-status-light {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-status-text {
+  color: inherit;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card a {
+  color: var(--jg-int-red-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card.is-unset {
+  opacity: 1;
+}
+
+/* Connection check panel next to the Jellyfin form */
+.integrations-page.integrations-page:not(.is-first-run) .jf-connection-results {
+  border: 1px solid var(--jg-int-line);
+  border-radius: 8px;
+  background: var(--jg-int-surface-2);
+  box-shadow: none;
+}
+
+/* Default media agents */
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-panel .integration-subsection-title strong {
+  font-size: 0.95rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-panel .integration-subsection-title span {
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-grid {
+  gap: 14px;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-type-label {
+  color: var(--jg-int-muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice {
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice:hover {
+  border-color: var(--jg-int-line-strong);
+  background: color-mix(in srgb, var(--text-color) 4%, transparent);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice.is-selected {
+  border-color: color-mix(in srgb, var(--primary-light-color) 50%, transparent);
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice:focus-visible {
+  outline: 2px solid rgba(var(--primary-light-rgb), 0.8);
+  outline-offset: 2px;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice-icon {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice-copy strong {
+  color: var(--jg-int-text);
+  font-size: 0.84rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-choice-copy small {
+  color: var(--jg-int-muted);
+  font-size: 0.72rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-check {
+  color: var(--jg-int-red-text);
+}
+
+/* Link panels: ghost buttons instead of purple */
+.integrations-page.integrations-page:not(.is-first-run) .jg-int-link a {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--jg-int-line-strong);
+  background: transparent;
+  color: var(--jg-int-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jg-int-link a:hover {
+  border-color: color-mix(in srgb, var(--text-color) 34%, transparent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jg-int-link strong {
+  font-size: 0.9rem;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jg-int-link span {
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-notice {
+  border: 1px solid var(--jg-int-line-strong);
+  border-radius: 8px;
+  background: var(--jg-int-surface);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-grid {
+  align-items: start;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-agent-category {
+  align-content: start;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-connection-form {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-key-toggle.btn {
+  width: 36px;
+  padding: 0;
+  border: 1px solid var(--jg-int-line-strong);
+  background: transparent;
+  color: var(--jg-int-muted);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-key-toggle.btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--jg-int-text);
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-connection-actions {
+  gap: 8px;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .jf-key-toggle.btn,
+.integrations-page.integrations-page:not(.is-first-run) .jf-key-group .btn {
+  background: transparent !important;
+  border-color: var(--jg-int-line-strong) !important;
+  color: var(--jg-int-muted) !important;
+  border-radius: 8px !important;
+}
+
+.integrations-page.integrations-page:not(.is-first-run) .integration-metadata-card .integration-metadata-copy {
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+/* Re-enter every unreadable key in one form (opened from the attention strip). */
+.jg-int-rekey-open {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.jg-int-rekey {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: var(--jg-int-card-radius);
+  background: var(--jg-int-surface);
+  color: var(--jg-int-text);
+}
+
+.jg-int-rekey h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.jg-int-rekey p {
+  margin: 0;
+  color: var(--jg-int-muted);
+  font-size: 0.84rem;
+}
+
+.jg-int-rekey p.is-error {
+  color: var(--jg-int-danger-text);
+}
+
+.jg-int-rekey ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jg-int-rekey li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.jg-int-rekey label {
+  display: grid;
+  min-width: 0;
+}
+
+.jg-int-rekey label small {
+  overflow: hidden;
+  color: var(--jg-int-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jg-int-rekey input {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--jg-int-line);
+  border-radius: var(--jg-int-control-radius);
+  background: var(--jg-int-input-bg);
+  color: var(--jg-int-text);
+}
+
+.jg-int-rekey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .jg-int-rekey li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* "Up 99.2% over 30 days · 3 outages · longest 2 h 10 m" in a row's health details. */
+.jg-int-outages {
+  margin: 0 0 8px;
+  color: var(--jg-int-muted);
+  font-size: 0.8rem;
+}

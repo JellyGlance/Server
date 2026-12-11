@@ -58,7 +58,6 @@
     padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
     border-bottom: 1px solid rgba(var(--primary-light-rgb), 0.14);
     background: rgba(9, 12, 18, 0.94);
-    backdrop-filter: blur(14px);
   }
 
   .mobile-app-brand {
@@ -296,7 +295,6 @@
       radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--primary-color) 22%, transparent), transparent 36%),
       radial-gradient(circle at 88% 90%, color-mix(in srgb, var(--secondary-color) 18%, transparent), transparent 34%);
     box-shadow: none;
-    backdrop-filter: blur(18px);
     pointer-events: none;
     transform: translateY(-12px);
     transition: transform 0.22s ease, opacity 0.22s ease;
@@ -1948,7 +1946,6 @@
     padding: 0 max(6px, env(safe-area-inset-right, 0px)) var(--jg-safe-bottom) max(6px, env(safe-area-inset-left, 0px));
     border-top: 1px solid rgba(var(--primary-light-rgb), 0.14);
     background: rgba(9, 12, 18, 0.94);
-    backdrop-filter: blur(16px);
   }
 
   .mobile-tab {
