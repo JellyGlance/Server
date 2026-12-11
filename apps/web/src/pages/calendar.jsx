@@ -262,7 +262,7 @@ function AgendaRow({ item, now, onClick }) {
             <TimeLineIcon size={13} />
             {releaseTime(item)}
           </span>
-          <span>{item.service}</span>
+          <span>{item.instanceLabel && item.instanceLabel !== item.service ? item.instanceLabel : item.service}</span>
           {item.network ? <span>{item.network}</span> : null}
           {tag ? <span className="calendar-tag">{tag}</span> : null}
         </span>
@@ -419,6 +419,8 @@ export default function Calendar() {
   const [savedDefaults, setSavedDefaults] = useState(readDefaults);
   const [activeSourceFilter, setActiveSourceFilter] = useState(() => savedDefaults?.source || "all");
   const [typeFilter, setTypeFilter] = useState(() => savedDefaults?.type || "all");
+  // "all", "instance:<id>" or "tag:<tag>": tells two Radarrs (or Sonarrs) apart.
+  const [instanceFilter, setInstanceFilter] = useState(() => savedDefaults?.instance || "all");
   const [hideDownloaded, setHideDownloaded] = useState(() => Boolean(savedDefaults?.hideDownloaded));
   const [view, setView] = useState(() => savedDefaults?.view || readStoredView() || (window.matchMedia?.("(max-width: 760px)").matches ? "agenda" : "month"));
   const [defaultsNote, setDefaultsNote] = useState("");
@@ -443,6 +445,20 @@ export default function Calendar() {
     };
   });
   const connectedArrApps = activeSources.filter((app) => app.connected);
+  const instanceSources = syncedSources.filter((source) => source.instanceId && source.slug !== "audiobookshelf");
+  const instanceTags = [...new Set(instanceSources.flatMap((source) => source.tags || []))].sort();
+  const instanceKinds = instanceSources.map((source) => String(source.kind || source.slug || "").toLowerCase());
+  const showInstanceFilter = instanceTags.length > 0 || new Set(instanceKinds).size < instanceKinds.length;
+  const instanceMatches = (release) => {
+    if (instanceFilter === "all") return true;
+    if (instanceFilter.startsWith("instance:")) return release.instanceId === instanceFilter.slice("instance:".length);
+    if (instanceFilter.startsWith("tag:")) {
+      const tag = instanceFilter.slice("tag:".length);
+      const source = instanceSources.find((item) => item.instanceId === release.instanceId);
+      return Boolean(source?.tags?.includes(tag));
+    }
+    return true;
+  };
   const failedSources = activeSources.filter((app) => app.error);
 
   const now = new Date();
@@ -461,6 +477,7 @@ export default function Calendar() {
     (release) =>
       (activeSourceFilter === "all" || sourceKey({ name: release.service }) === activeSourceFilter) &&
       (typeFilter === "all" || releaseType(release) === typeFilter) &&
+      instanceMatches(release) &&
       (!hideDownloaded || !release.hasFile)
   );
   const releasesByDay = useMemo(() => {
@@ -568,12 +585,13 @@ export default function Calendar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedRelease, selectedDay]);
 
-  const currentDefaults = { view, type: typeFilter, source: activeSourceFilter, hideDownloaded };
+  const currentDefaults = { view, type: typeFilter, source: activeSourceFilter, instance: instanceFilter, hideDownloaded };
   const matchesDefaults =
     savedDefaults &&
     savedDefaults.view === view &&
     savedDefaults.type === typeFilter &&
     savedDefaults.source === activeSourceFilter &&
+    (savedDefaults.instance || "all") === instanceFilter &&
     Boolean(savedDefaults.hideDownloaded) === hideDownloaded;
 
   function saveDefaults() {
@@ -587,10 +605,11 @@ export default function Calendar() {
   }
 
   function applyDefaults() {
-    const next = savedDefaults || { view: "month", type: "all", source: "all", hideDownloaded: false };
+    const next = savedDefaults || { view: "month", type: "all", source: "all", instance: "all", hideDownloaded: false };
     setView(next.view || "month");
     setTypeFilter(next.type || "all");
     setActiveSourceFilter(next.source || "all");
+    setInstanceFilter(next.instance || "all");
     setHideDownloaded(Boolean(next.hideDownloaded));
   }
 
@@ -683,6 +702,24 @@ export default function Calendar() {
             </button>
           ))}
         </div>
+
+        {showInstanceFilter ? (
+          <label className="calendar-instance-filter">
+            <select value={instanceFilter} onChange={(event) => setInstanceFilter(event.target.value)} aria-label="Instance">
+              <option value="all">All instances</option>
+              {instanceSources.map((source) => (
+                <option key={source.instanceId} value={`instance:${source.instanceId}`}>
+                  {source.name}
+                </option>
+              ))}
+              {instanceTags.map((tag) => (
+                <option key={tag} value={`tag:${tag}`}>
+                  Tagged {tag}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
         <label className="calendar-toggle">
           <input type="checkbox" checked={hideDownloaded} onChange={(event) => setHideDownloaded(event.target.checked)} />
@@ -903,7 +940,7 @@ export default function Calendar() {
             <div className="calendar-preview-copy">
               <span>
                 <TypeIcon release={selectedRelease} size={14} />
-                {selectedRelease.kind === "podcast" ? "Podcast episode" : { movie: "Movie", music: "Album", book: "Book", tv: "Episode", audiobook: "Audiobook" }[releaseType(selectedRelease)]} · {selectedRelease.service}
+                {selectedRelease.kind === "podcast" ? "Podcast episode" : { movie: "Movie", music: "Album", book: "Book", tv: "Episode", audiobook: "Audiobook" }[releaseType(selectedRelease)]} · {selectedRelease.instanceLabel || selectedRelease.service}
               </span>
               <h2>{selectedRelease.title}</h2>
               {selectedRelease.subtitle ? <p className="calendar-preview-subtitle">{selectedRelease.subtitle}</p> : null}

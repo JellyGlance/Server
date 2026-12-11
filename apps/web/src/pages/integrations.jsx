@@ -233,6 +233,18 @@ function nextArrLabel(name, existing = []) {
   return `${name} ${n}`;
 }
 
+function pairedIdList(value) {
+  const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  return list.map((id) => String(id || "").trim()).filter(Boolean);
+}
+
+// Sonarr and Radarr instances a Bazarr can be paired with.
+function bazarrPairOptions(apps = []) {
+  return apps
+    .filter((app) => ["sonarr", "radarr"].includes(arrKind(app)) && integrationState(app) !== "unset")
+    .map((app) => ({ instanceId: app.instanceId, label: arrDisplayName(app) }));
+}
+
 function isExtraArrInstance(app, all = []) {
   return all.filter((item) => arrKind(item) === arrKind(app)).length > 1;
 }
@@ -752,7 +764,7 @@ function HealthDetail({ id, entries, latestText, outage = null }) {
   );
 }
 
-function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopySecret, removable = false, collapsible = false, startOpen = false, healthEntries = [], outage = null, diagnostic = null, highlight = false }) {
+function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopySecret, removable = false, collapsible = false, startOpen = false, healthEntries = [], outage = null, diagnostic = null, highlight = false, pairOptions = [] }) {
   const { t } = useTranslation();
   const uid = useId();
   const urlInputRef = useRef(null);
@@ -1067,6 +1079,49 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
                 />
                 <small id={`${uid}-name-help`}>{t("INTEGRATIONS_PAGE.FIELDS.HELP_NAME")}</small>
               </div>
+            ) : null}
+            {type === "automation" && !seerrAppNames.has(arrKind(app)) ? (
+              <div className="jg-int-field">
+                <label htmlFor={`${uid}-tags`}>{t("INTEGRATIONS_PAGE.FIELDS.TAGS")}</label>
+                <input
+                  id={`${uid}-tags`}
+                  value={Array.isArray(values.tags) ? values.tags.join(", ") : values.tags || ""}
+                  onChange={(event) => onChange(app.instanceId, "tags", event.target.value)}
+                  placeholder="4k, anime"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  aria-describedby={`${uid}-tags-help`}
+                />
+                <small id={`${uid}-tags-help`}>{t("INTEGRATIONS_PAGE.FIELDS.HELP_TAGS")}</small>
+              </div>
+            ) : null}
+            {type === "automation" && arrKind(app) === "bazarr" && pairOptions.length ? (
+              <fieldset className="jg-int-field jg-int-field-wide jg-int-pairs" aria-describedby={`${uid}-serves-help`}>
+                <legend>{t("INTEGRATIONS_PAGE.FIELDS.SERVES")}</legend>
+                <div>
+                  {pairOptions.map((option) => {
+                    const paired = pairedIdList(values.pairedWith);
+                    const checked = paired.includes(option.instanceId);
+                    return (
+                      <label key={option.instanceId}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            onChange(
+                              app.instanceId,
+                              "pairedWith",
+                              checked ? paired.filter((id) => id !== option.instanceId) : [...paired, option.instanceId]
+                            )
+                          }
+                        />
+                        <span>{option.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <small id={`${uid}-serves-help`}>{t("INTEGRATIONS_PAGE.FIELDS.HELP_SERVES")}</small>
+              </fieldset>
             ) : null}
             <div className="jg-int-field jg-int-field-wide">
               <label htmlFor={urlId}>{t("INTEGRATIONS_PAGE.FIELDS.URL")}</label>
@@ -2145,6 +2200,7 @@ export default function Integrations({
               onTest={(instanceId) => testIntegration(listName, setList, instanceId)}
               onCopySecret={copySecret}
               removable={typeof removable === "function" ? removable(app) : Boolean(removable)}
+              pairOptions={listName === "arrApps" ? bazarrPairOptions(arrApps) : []}
             />
           ))}
         </ul>

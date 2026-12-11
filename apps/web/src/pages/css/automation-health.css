@@ -234,3 +234,124 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Arr instances: one card per instance, then Radarr/Sonarr comparisons */
+.arr-instances-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.arr-instances-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+
+.arr-instances-title h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 950;
+}
+
+.arr-instances-title span {
+  flex: 1 1 16rem;
+  color: #9aa7bb;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.arr-instances-title button,
+.arr-overlap-head button {
+  border: 1px solid rgba(var(--primary-light-rgb), 0.28);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-weight: 850;
+}
+
+/* Cards in one row differ a lot in height; keep each one's content at the top. */
+.arr-instances-panel .automation-service-grid {
+  align-items: start;
+}
+
+.arr-instance-card {
+  align-content: start;
+}
+
+.arr-instance-card .automation-service-head p {
+  text-transform: capitalize;
+}
+
+.arr-instance-note,
+.arr-instance-error {
+  margin: 0;
+  color: #9aa7bb;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.arr-instance-error {
+  color: #fecaca;
+}
+
+.arr-instance-card small.is-warn {
+  color: #fbbf24;
+}
+
+.arr-overlap-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.arr-overlap-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 950;
+}
+
+.arr-overlap-head p {
+  margin: 4px 0 0;
+  color: #9aa7bb;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.arr-overlap-list summary {
+  cursor: pointer;
+  font-weight: 850;
+}
+
+.arr-overlap-list ul {
+  display: grid;
+  gap: 6px;
+  max-height: 18rem;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.arr-overlap-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: rgba(3, 7, 12, 0.46);
+}
+
+.arr-overlap-list li small {
+  color: #9aa7bb;
+}
+
+@media (max-width: 640px) {
+  .arr-overlap-head {
+    flex-direction: column;
+  }
+}

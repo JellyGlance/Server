@@ -2,6 +2,7 @@ const axios = require("axios");
 const db = require("../db");
 const { getSettings, mergeSettings } = require("./admin-history");
 const { getIntegrations } = require("./integration-store");
+const { arrLabel, isArrKind, listArrApps, pairedArrApps } = require("./arr-instances");
 const { stripTrailingSlashes, toSafeHttpUrl } = require("../utils/security");
 
 const SETTINGS_KEY = "SubtitleGap";
@@ -113,20 +114,44 @@ async function savePrefs(body) {
   return prefs;
 }
 
-async function getBazarr() {
-  const integrations = await getIntegrations().catch(() => ({ arrApps: [] }));
-  const app = (integrations.arrApps || []).find((integration) => {
-    const name = String(integration?.name || integration?.slug || "").toLowerCase();
-    return integration.connected && name.includes("bazarr") && integration.values?.url && integration.values?.secret;
-  });
-  if (!app) return null;
+function toBazarr(app, integrations) {
   let url = "";
   try {
     url = stripTrailingSlashes(toSafeHttpUrl(stripTrailingSlashes(app.values.url)));
   } catch {
     return null;
   }
-  return url ? { url, key: app.values.secret, name: app.name || "Bazarr" } : null;
+  if (!url) return null;
+  const paired = pairedArrApps(integrations, app);
+  return {
+    url,
+    key: app.values.secret,
+    name: arrLabel(app) || "Bazarr",
+    instanceId: app.instanceId,
+    // Which kinds this Bazarr handles. Unpaired Bazarrs handle both.
+    serves: paired.length
+      ? { movie: paired.some((arr) => isArrKind(arr, "radarr")), series: paired.some((arr) => isArrKind(arr, "sonarr")) }
+      : { movie: true, series: true },
+    pairedWith: paired.map(arrLabel),
+  };
+}
+
+// Every connected Bazarr, in saved order. Someone running a Bazarr per Sonarr/Radarr pair
+// (HD, 4K, anime) gets all of them, not just the first.
+async function getBazarrs() {
+  const integrations = await getIntegrations().catch(() => ({ arrApps: [] }));
+  return listArrApps(integrations, { kind: "bazarr" })
+    .map((app) => toBazarr(app, integrations))
+    .filter(Boolean);
+}
+
+// Pure: Bazarrs to try for one kind, paired ones first. A Bazarr paired only with the other
+// kind (a Sonarr-only Bazarr for a movie) is left out.
+function bazarrsFor(kind, bazarrs = []) {
+  const usable = bazarrs.filter((b) => (kind === "movie" ? b.serves?.movie !== false : b.serves?.series !== false));
+  const paired = usable.filter((b) => b.pairedWith?.length);
+  const unpaired = usable.filter((b) => !b.pairedWith?.length);
+  return [...paired, ...unpaired];
 }
 
 async function loadRows() {
@@ -146,11 +171,13 @@ async function loadRows() {
 const REPORT_ITEM_LIMIT = 5000;
 
 async function getReport() {
-  const [prefs, bazarr, rows] = await Promise.all([getPrefs(), getBazarr(), loadRows()]);
+  const [prefs, bazarrs, rows] = await Promise.all([getPrefs(), getBazarrs(), loadRows()]);
   const items = buildReport(rows, prefs);
   return {
     prefs,
-    bazarr: bazarr ? { configured: true, name: bazarr.name } : { configured: false },
+    bazarr: bazarrs.length
+      ? { configured: true, name: bazarrs.map((b) => b.name).join(", "), instances: bazarrs.map((b) => ({ name: b.name, pairedWith: b.pairedWith })) }
+      : { configured: false },
     scannedFiles: rows.length,
     summary: {
       titles: items.length,
@@ -171,37 +198,63 @@ function bazarrList(data) {
 }
 
 async function searchInBazarr(targets, deps = {}) {
-  const bazarr = deps.bazarr !== undefined ? deps.bazarr : await getBazarr();
-  if (!bazarr) {
+  // deps.bazarr (one) is kept for callers and tests that pass a single instance.
+  const bazarrs =
+    deps.bazarrs !== undefined ? deps.bazarrs || [] : deps.bazarr !== undefined ? (deps.bazarr ? [deps.bazarr] : []) : await getBazarrs();
+  if (!bazarrs.length) {
     const error = new Error("Bazarr is not connected. Add it under Settings → Integrations.");
     error.statusCode = 409;
     throw error;
   }
   const http = deps.http || axios;
-  const options = { timeout: 15000, headers: { "X-API-KEY": bazarr.key, Accept: "application/json" } };
   const list = (targets || []).slice(0, 50);
-  const needMovies = list.some((t) => t.kind === "movie");
-  const needSeries = list.some((t) => t.kind === "series");
-  const [movies, series] = await Promise.all([
-    needMovies ? http.get(`${bazarr.url}/api/movies`, options).then((r) => bazarrList(r.data)) : [],
-    needSeries ? http.get(`${bazarr.url}/api/series`, options).then((r) => bazarrList(r.data)) : [],
-  ]);
+  const optionsFor = (bazarr) => ({ timeout: 15000, headers: { "X-API-KEY": bazarr.key, Accept: "application/json" } });
+  // Each Bazarr's library is fetched once, and only when a target needs it.
+  const libraries = new Map();
+  function library(bazarr, kind) {
+    const key = `${bazarr.instanceId || bazarr.url}:${kind}`;
+    if (!libraries.has(key)) {
+      libraries.set(
+        key,
+        http
+          .get(`${bazarr.url}/api/${kind === "movie" ? "movies" : "series"}`, optionsFor(bazarr))
+          .then((r) => bazarrList(r.data))
+          .catch(() => null)
+      );
+    }
+    return libraries.get(key);
+  }
+
   const results = [];
   for (const target of list) {
-    const match = matchBazarr(target, target.kind === "movie" ? movies : series);
-    if (!match) {
-      results.push({ key: target.key, status: "not-found", message: "Not found in Bazarr" });
-      continue;
+    const candidates = bazarrsFor(target.kind, bazarrs);
+    let handled = false;
+    let reachable = false;
+    for (const bazarr of candidates) {
+      const items = await library(bazarr, target.kind);
+      if (!items) continue;
+      reachable = true;
+      const match = matchBazarr(target, items);
+      if (!match) continue;
+      const params = target.kind === "movie" ? { radarrid: match.radarrId, action: "search-missing" } : { seriesid: match.sonarrSeriesId, action: "search-missing" };
+      try {
+        await http.patch(`${bazarr.url}/api/${target.kind === "movie" ? "movies" : "series"}`, null, { ...optionsFor(bazarr), params });
+        results.push({ key: target.key, status: "queued", message: `Search started in ${bazarr.name}` });
+      } catch (error) {
+        results.push({ key: target.key, status: "error", message: error.response?.status ? `${bazarr.name} returned ${error.response.status}` : `${bazarr.name} did not respond` });
+      }
+      handled = true;
+      break;
     }
-    const params = target.kind === "movie" ? { radarrid: match.radarrId, action: "search-missing" } : { seriesid: match.sonarrSeriesId, action: "search-missing" };
-    try {
-      await http.patch(`${bazarr.url}/api/${target.kind === "movie" ? "movies" : "series"}`, null, { ...options, params });
-      results.push({ key: target.key, status: "queued", message: `Search started in ${bazarr.name}` });
-    } catch (error) {
-      results.push({ key: target.key, status: "error", message: error.response?.status ? `Bazarr returned ${error.response.status}` : "Bazarr did not respond" });
+    if (!handled) {
+      results.push({
+        key: target.key,
+        status: reachable || !candidates.length ? "not-found" : "error",
+        message: !candidates.length ? "No Bazarr is paired for this kind" : reachable ? "Not found in Bazarr" : "Bazarr did not respond",
+      });
     }
   }
   return { results };
 }
 
-module.exports = { normalizeLang, normalizeLangList, detectGaps, buildReport, matchBazarr, getPrefs, savePrefs, getReport, searchInBazarr };
+module.exports = { normalizeLang, normalizeLangList, detectGaps, buildReport, matchBazarr, bazarrsFor, getBazarrs, getPrefs, savePrefs, getReport, searchInBazarr };

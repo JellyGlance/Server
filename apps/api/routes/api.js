@@ -47,7 +47,7 @@ const {
   saveIntegrationHealthResults,
   encryptSecret,
 } = require("../classes/integration-store");
-const { arrLabel, listArrApps } = require("../classes/arr-instances");
+const { arrLabel, listArrApps, firstArrMatch } = require("../classes/arr-instances");
 const authRouter = require("./auth");
 
 const dayjs = require("dayjs");
@@ -2453,7 +2453,7 @@ async function fetchBazarrHealth(integration) {
 
   return {
     id: integration.instanceId,
-    name: integration.name || "Bazarr",
+    name: arrLabel(integration) || "Bazarr",
     type: "bazarr",
     version: extractIntegrationVersion(status) || status?.version || "",
     ok: issues.length === 0,
@@ -2466,7 +2466,8 @@ async function fetchBazarrHealth(integration) {
     issues: issues.map((issue, index) => ({
       id: issue.id || index,
       source: issue.source || issue.type || "Bazarr",
-      message: toStatusText(issue.message || issue.error || issue.warning || issue),
+      // Bazarr reports { object, issue }: the path or setting, then what is wrong with it.
+      message: issue.issue ? `${issue.object ? `${issue.object}: ` : ""}${issue.issue}` : toStatusText(issue.message || issue.error || issue.warning || issue),
       level: issue.type || issue.level || "warning",
     })),
     wanted: [...episodeItems, ...movieItems].slice(0, 20).map((item, index) => ({
@@ -2502,7 +2503,7 @@ async function fetchProwlarrHealth(integration) {
 
   return {
     id: integration.instanceId,
-    name: integration.name || "Prowlarr",
+    name: arrLabel(integration) || "Prowlarr",
     type: "prowlarr",
     version: extractIntegrationVersion(status) || status?.version || "",
     ok: issueRows.length === 0 && failedIndexers.length === 0,
@@ -2568,7 +2569,7 @@ async function fetchAutomationHealth() {
     const integration = apps[index];
     return {
       id: integration.instanceId,
-      name: integration.name,
+      name: arrLabel(integration),
       type: isBazarrIntegration(integration) ? "bazarr" : "prowlarr",
       ok: false,
       stats: {},
@@ -2787,7 +2788,9 @@ async function fetchSeerrRatings(app, request) {
   return {};
 }
 
-function findArrMediaMatch(items, request) {
+// allowFirst: a lookup by id returns the title itself, so its first row is a fair answer. A
+// whole-library list is not, or every unmatched title would borrow another title's ratings.
+function findArrMediaMatch(items, request, { allowFirst = false } = {}) {
   const list = Array.isArray(items) ? items : items ? [items] : [];
   const tmdbId = String(request.externalIds?.tmdbId || "");
   const tvdbId = String(request.externalIds?.tvdbId || "");
@@ -2799,47 +2802,46 @@ function findArrMediaMatch(items, request) {
     list.find((item) => tvdbId && String(item.tvdbId || item.tvdbId === 0 ? item.tvdbId : "") === tvdbId) ||
     list.find((item) => imdbId && String(item.imdbId || "") === imdbId) ||
     list.find((item) => title && String(item.title || item.sortTitle || "").trim().toLowerCase() === title) ||
-    list[0] ||
+    (allowFirst ? list[0] : null) ||
     null
   );
 }
 
+// Ratings from whichever Sonarr/Radarr knows the title, so a film that only lives in a second
+// (4K, anime) instance still gets them.
 async function fetchArrRatings(request) {
   const integrations = await getIntegrations().catch(() => ({ arrApps: [] }));
   const mediaType = String(request.mediaType || "").toLowerCase();
-  const app = (mediaType === "movie" ? listArrApps(integrations, { kind: "radarr" }) : listArrApps(integrations, { kind: "sonarr" }))[0];
-
-  if (!app) return {};
-
-  const url = cleanIntegrationUrl(app.values?.url);
-  const apiKey = app.values?.secret;
-  const headers = { "X-Api-Key": apiKey };
-
   const attempts =
     mediaType === "movie"
       ? [
           request.externalIds?.tmdbId && { path: `/api/v3/movie/lookup/tmdb?tmdbId=${encodeURIComponent(request.externalIds.tmdbId)}` },
           request.externalIds?.tmdbId && { path: `/api/v3/movie/lookup?term=${encodeURIComponent(`tmdb:${request.externalIds.tmdbId}`)}` },
-          { path: "/api/v3/movie", find: true },
+          { path: "/api/v3/movie", library: true },
         ].filter(Boolean)
       : [
           request.externalIds?.tvdbId && { path: `/api/v3/series/lookup?term=${encodeURIComponent(`tvdb:${request.externalIds.tvdbId}`)}` },
           request.externalIds?.imdbId && { path: `/api/v3/series/lookup?term=${encodeURIComponent(`imdb:${request.externalIds.imdbId}`)}` },
-          { path: "/api/v3/series", find: true },
+          { path: "/api/v3/series", library: true },
         ].filter(Boolean);
 
-  for (const attempt of attempts) {
-    try {
-      const response = await axios.get(`${url}${attempt.path}`, { timeout: 10000, headers });
-      const match = attempt.find ? findArrMediaMatch(response.data, request) : findArrMediaMatch(response.data, request);
-      const ratings = normalizeArrRatings(match?.ratings || {});
-      if (Object.values(ratings).some(Boolean)) return ratings;
-    } catch (error) {
-      console.log(`[REQUESTS] ${app.name} ratings lookup failed for ${request.title}:`, error.response?.status || error.message);
+  const hit = await firstArrMatch(integrations, mediaType === "movie" ? "radarr" : "sonarr", async (app) => {
+    const url = cleanIntegrationUrl(app.values?.url);
+    const headers = { "X-Api-Key": app.values?.secret };
+    for (const attempt of attempts) {
+      try {
+        const response = await axios.get(`${url}${attempt.path}`, { timeout: 10000, headers });
+        const match = findArrMediaMatch(response.data, request, { allowFirst: !attempt.library });
+        const ratings = normalizeArrRatings(match?.ratings || {});
+        if (Object.values(ratings).some(Boolean)) return ratings;
+      } catch (error) {
+        console.log(`[REQUESTS] ${arrLabel(app)} ratings lookup failed for ${request.title}:`, error.response?.status || error.message);
+      }
     }
-  }
+    return null;
+  });
 
-  return {};
+  return hit?.result || {};
 }
 
 function getNestedValue(source, paths = []) {
@@ -5065,33 +5067,49 @@ async function fileMediaRequest(user, body = {}) {
       routeTitle = detail?.title || null;
     }
     const routing = requestRules.routeRequest(quota.rules, req.user, { mediaType, genres: routeGenres });
+    // A matching rule with a target picks the Seerr server (a Radarr/Sonarr instance) and root
+    // folder. A server and folder someone picked by hand still win, and so does a person's own
+    // folder.
+    const requestRouting = require("../classes/request-routing");
+    const target = requestRouting.targetFor(routing.route, { mediaType, sourceId: override.sourceId });
+    const routed = requestRouting.useTarget(target, req.body || {});
+    const placement = routed
+      ? applyUserFolderOverride(userFolders, req.body?.mediaType, {
+          sourceId: req.body?.sourceId || target.sourceId || undefined,
+          serverId: target.serverId,
+          rootFolder: target.rootFolder || undefined,
+        })
+      : override;
+    const is4k = routed ? target.is4k : req.body?.is4k ?? preferences.is4k;
     let seerrUserId = null;
     // A hold needs the request filed under the person's own Seerr account, otherwise Seerr
     // treats the JellyGlance API key as admin and approves it immediately.
     if ((quota.rules.requestAsSeerrUser || (routing.decision === "hold" && routing.source === "rule")) && !requestRules.isAdmin(req.user)) {
-      seerrUserId = await findSeerrUserId(override.sourceId, req.user).catch((error) => {
+      seerrUserId = await findSeerrUserId(placement.sourceId, req.user).catch((error) => {
         console.log("[REQUESTS] Seerr user lookup failed:", error.message);
         return null;
       });
     }
     const created = await createSeerrMediaRequest({
         userId: seerrUserId,
-        sourceId: override.sourceId,
+        sourceId: placement.sourceId,
         mediaType: req.body?.mediaType,
         mediaId: req.body?.mediaId,
         seasons: req.body?.seasons,
-        serverId: override.serverId,
-        profileId: req.body?.profileId ?? preferences.defaultProfileId,
-        rootFolder: override.rootFolder,
-        languageProfileId: req.body?.languageProfileId ?? preferences.defaultLanguageProfileId,
-        tags: req.body?.tags ?? preferences.defaultTags,
-        is4k: req.body?.is4k ?? preferences.is4k,
+        serverId: placement.serverId,
+        // Profiles and tags are per server, so a routed request leaves them to the target
+        // server's own defaults in Seerr.
+        profileId: routed ? undefined : req.body?.profileId ?? preferences.defaultProfileId,
+        rootFolder: placement.rootFolder,
+        languageProfileId: routed ? undefined : req.body?.languageProfileId ?? preferences.defaultLanguageProfileId,
+        tags: routed ? undefined : req.body?.tags ?? preferences.defaultTags,
+        is4k,
       });
     const seerrRequest = created?.request || {};
     let status = seerrRequest.status === 1 ? "pending" : seerrRequest.status === 2 ? "approved" : null;
     if (status === "pending" && routing.approve && seerrRequest.id) {
       try {
-        await runSeerrRequestAction({ requestId: seerrRequest.id, sourceId: override.sourceId, action: "approve" });
+        await runSeerrRequestAction({ requestId: seerrRequest.id, sourceId: placement.sourceId, action: "approve" });
         status = "approved";
         created.autoApproved = true;
       } catch (error) {
@@ -5101,7 +5119,7 @@ async function fileMediaRequest(user, body = {}) {
     await requestRules.logRequest(req.user, mediaType, req.body?.mediaId, { seerrRequestId: seerrRequest.id, status }).catch((error) => {
       console.log("[REQUESTS] Could not log request for quotas:", error.message);
     });
-    created.routing = { decision: routing.decision, rule: routing.route?.name || null };
+    created.routing = { decision: routing.decision, rule: routing.route?.name || null, target: routed ? target.serverName || `Server ${target.serverId}` : null };
     await requestRules
       .logRouting(req.user, {
         mediaType,
@@ -5109,6 +5127,7 @@ async function fileMediaRequest(user, body = {}) {
         title: routeTitle,
         genres: routeGenres,
         route: routing.route,
+        target: routed ? target : null,
         decision: routing.decision,
         // "held" = waiting in Seerr; "approved" = sent on to Sonarr/Radarr; "approved-by-seerr" = a hold Seerr overrode.
         outcome: status === "approved" ? (routing.decision === "hold" ? "approved-by-seerr" : "approved") : status === "pending" ? "held" : status || "unknown",

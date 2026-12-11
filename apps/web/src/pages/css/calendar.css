@@ -191,6 +191,17 @@
   box-shadow: none;
 }
 
+/* Instance filter: shown when two of one Arr are connected, or instances carry tags */
+.calendar-dashboard .calendar-instance-filter select {
+  min-height: 2.25rem;
+  max-width: 14rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border-color, rgba(148, 163, 184, 0.3));
+  background: var(--background-color-2, transparent);
+  color: inherit;
+  padding: 0 0.6rem;
+}
+
 /* Month grid */
 .calendar-dashboard .calendar-month-cell {
   height: auto;

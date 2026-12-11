@@ -3,6 +3,7 @@ const timers = require("./timers");
 // and user-defined rules (see alert-rules.js).
 // Alerts go out as the "threshold_alert" webhook event and as an admin-only in-app notification.
 const axios = require("axios");
+const { arrLabel, kindOf } = require("./arr-instances");
 const { mediaServerAuthHeaders } = require("./server-type");
 const db = require("../db");
 const configClass = require("./config");
@@ -152,8 +153,8 @@ async function checkStuckDownloads(rules) {
 async function arrApps() {
   const integrations = await getIntegrations().catch(() => ({ arrApps: [] }));
   return (integrations.arrApps || [])
-    .filter((app) => app.connected && app.values?.url && app.values?.secret && /sonarr|radarr|lidarr|readarr/i.test(String(app.slug || app.name || "")))
-    .map((app) => ({ name: app.name || app.slug, url: String(app.values.url).replace(/\/+$/, ""), secret: app.values.secret, lidarr: /lidarr|readarr/i.test(String(app.slug || app.name)) }));
+    .filter((app) => app.connected && app.values?.url && app.values?.secret && ["sonarr", "radarr", "lidarr", "readarr"].includes(kindOf(app)))
+    .map((app) => ({ name: arrLabel(app), url: String(app.values.url).replace(/\/+$/, ""), secret: app.values.secret, lidarr: ["lidarr", "readarr"].includes(kindOf(app)) }));
 }
 
 async function fetchDisks() {

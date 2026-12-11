@@ -27,6 +27,11 @@
     },
     {
       "icon": "magic",
+      "title": "Several Sonarrs And Radarrs, Properly",
+      "body": "Request rules can send matching requests to a chosen Radarr or Sonarr (say a 4K or anime one) and folder. Automation Health lists every Arr instance with its version, health warnings and free space, and compares two Radarrs or Sonarrs: titles in both, titles in only one, and titles monitored in one but not the other. Tag instances (4k, anime) to filter the calendar, tell each Bazarr which Sonarr and Radarr it serves, and ratings and subtitle searches now check every instance, not just the first."
+    },
+    {
+      "icon": "magic",
       "title": "Integrations, Redesigned",
       "body": "Integrations is a compact list with search, status filters and a health strip for each app, and you can add more than one Sonarr, Radarr or other Arr app. Apps whose last check failed now show as needing attention instead of keeping an old Connected badge."
     },

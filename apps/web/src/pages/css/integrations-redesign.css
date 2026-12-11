@@ -671,6 +671,38 @@
   line-height: 1.4;
 }
 
+/* Bazarr "Serves": tick the Sonarr/Radarr instances it is set up for */
+.jg-int-pairs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.integrations-page .jg-int-pairs legend {
+  margin: 0 0 5px;
+  color: var(--jg-int-text);
+  font-size: 0.76rem;
+  font-weight: 650;
+}
+
+.jg-int-pairs > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.integrations-page .jg-int-pairs label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.integrations-page .jg-int-pairs input {
+  width: auto;
+  min-height: 0;
+}
+
 .jg-int-secret {
   display: flex;
   gap: 4px;

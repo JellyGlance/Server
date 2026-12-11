@@ -524,6 +524,8 @@ export default function Requests() {
       [result.id]: {
         ...(current[result.id] || {}),
         ...updates,
+        // Only a form someone changed overrides a request rule's "Send to"; the prefilled one does not.
+        edited: true,
       },
     }));
   }
@@ -816,6 +818,7 @@ export default function Requests() {
           languageProfileId: optionForm.languageProfileId,
           tags: optionForm.tags || [],
           is4k: optionForm.is4k,
+          placementChosen: Boolean(optionForm.edited),
         },
         { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } }
       );

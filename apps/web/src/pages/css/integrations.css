@@ -6790,6 +6790,8 @@
 .request-routing-row select[multiple] { min-height: 4.5rem; }
 .request-routing-name { flex: 1 1 160px; }
 .request-routing-genres { flex: 2 1 200px !important; }
+.request-routing-target { flex: 2 1 220px !important; }
+.request-routing-row label.request-routing-4k { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 0.35rem; align-self: flex-end; padding-bottom: 0.35rem; }
 .request-routing-outcome.is-approved { color: var(--bs-success, #3fb950); }
 .request-routing-outcome.is-held { color: var(--bs-warning, #d29922); }
 

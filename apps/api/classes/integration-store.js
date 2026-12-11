@@ -1,5 +1,5 @@
 const db = require("../db");
-const { ensureUniqueInstanceIds, instanceIdsChanged, matchExistingIntegration } = require("./arr-instances");
+const { normalizeArrApps, arrAppsChanged, matchExistingIntegration } = require("./arr-instances");
 const { createCipheriv, createDecipheriv, createHash, randomBytes } = require("crypto");
 
 const defaultIntegrations = {
@@ -170,9 +170,9 @@ async function getIntegrations() {
   };
   // Ids are fixed on the stored form, so a key that cannot be decrypted is written back as it was
   // instead of as an empty string. encryptSecret leaves already-encrypted values untouched.
-  const unique = ensureUniqueInstanceIds(integrations);
-  if (instanceIdsChanged(integrations, unique)) {
-    // Persist uniqued ids so a later read does not assign a different id.
+  const unique = normalizeArrApps(integrations);
+  if (arrAppsChanged(integrations, unique)) {
+    // Persist uniqued ids and stored kinds so a later read does not assign different ones.
     await saveSettings({ Integrations: mapIntegrationSecrets(unique, encryptSecret) });
   }
   return decryptIntegrations(unique);
@@ -212,7 +212,7 @@ async function saveIntegrations(integrations) {
   }
 
   const savedIntegrations = mapIntegrationSecrets(
-    ensureUniqueInstanceIds(nextIntegrations),
+    normalizeArrApps(nextIntegrations),
     encryptSecret
   );
   await saveSettings({ Integrations: savedIntegrations });

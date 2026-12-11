@@ -16,6 +16,7 @@ const { joinSafeHttpUrl, stripTrailingSlashes, toSafeHttpUrl, safeHttpGet, safeH
 
 const cleanuparr = require("./cleanuparr");
 const { buildS3Request } = require("./s3-sign");
+const { arrLabel, kindOf } = require("./arr-instances");
 
 let lastJellyfinSeenWrite = 0;
 
@@ -1625,8 +1626,8 @@ async function retryFailedGrab(payload = {}) {
   const wantSeries = explicitSeries || Boolean(tvdb) || !wantMovie;
 
   for (const app of arrApps) {
-    const slug = integrationSlug(app);
-    if (wantMovie && slug.includes("radarr")) {
+    const kind = kindOf(app);
+    if (wantMovie && kind === "radarr") {
       const movie = await findArrMovie(app, { title, tmdb });
       if (movie?.id) {
         try {
@@ -1635,13 +1636,13 @@ async function retryFailedGrab(payload = {}) {
             { name: "MoviesSearch", movieIds: [movie.id] },
             { timeout: 15000, headers: arrHeaders(app) }
           );
-          steps.push({ ok: true, service: app.name, action: "MoviesSearch", id: movie.id, title: movie.title });
+          steps.push({ ok: true, service: arrLabel(app), action: "MoviesSearch", id: movie.id, title: movie.title });
         } catch (error) {
-          steps.push({ ok: false, service: app.name, action: "MoviesSearch", error: error.message });
+          steps.push({ ok: false, service: arrLabel(app), action: "MoviesSearch", error: error.message });
         }
       }
     }
-    if (wantSeries && slug.includes("sonarr")) {
+    if (wantSeries && kind === "sonarr") {
       const series = await findArrSeries(app, { title, tvdb });
       if (series?.id) {
         try {
@@ -1650,9 +1651,9 @@ async function retryFailedGrab(payload = {}) {
             { name: "MissingEpisodeSearch", seriesId: series.id },
             { timeout: 15000, headers: arrHeaders(app) }
           );
-          steps.push({ ok: true, service: app.name, action: "MissingEpisodeSearch", id: series.id, title: series.title });
+          steps.push({ ok: true, service: arrLabel(app), action: "MissingEpisodeSearch", id: series.id, title: series.title });
         } catch (error) {
-          steps.push({ ok: false, service: app.name, action: "MissingEpisodeSearch", error: error.message });
+          steps.push({ ok: false, service: arrLabel(app), action: "MissingEpisodeSearch", error: error.message });
         }
       }
     }
@@ -1660,7 +1661,7 @@ async function retryFailedGrab(payload = {}) {
 
   const ok = steps.some((step) => step.ok);
   if (!ok && wantSeries && !wantMovie) {
-    const sonarrApps = arrApps.filter((app) => integrationSlug(app).includes("sonarr"));
+    const sonarrApps = arrApps.filter((app) => kindOf(app) === "sonarr");
     if (!sonarrApps.length) {
       return { ok: false, error: "Sonarr is not connected", steps, title };
     }

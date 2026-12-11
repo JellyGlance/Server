@@ -46,6 +46,7 @@ const newsletterRouter = require("./routes/newsletter");
 const insightsRouter = require("./routes/insights");
 const opsCopilotRouter = require("./routes/ops-copilot");
 const incompleteSeasonsRouter = require("./routes/incomplete-seasons");
+const arrInstancesRouter = require("./routes/arr-instances");
 const cleanupRulesRouter = require("./routes/cleanup-rules");
 const autoCollectionsRouter = require("./routes/auto-collections");
 const calendarFeedRoutes = require("./routes/calendar-feed");
@@ -423,6 +424,7 @@ app.use("/insights-data/streams", apiRateLimit, authenticate, restrictApiKeyScop
 app.use("/insights-data", apiRateLimit, authenticate, restrictApiKeyScope, insightsRouter);
 app.use("/ops-copilot", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), opsCopilotRouter);
 app.use("/incomplete-seasons", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), incompleteSeasonsRouter);
+app.use("/arr-instances", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), arrInstancesRouter);
 app.use("/cleanup-rules", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), cleanupRulesRouter);
 app.use("/auto-collections", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), autoCollectionsRouter);
 app.use("/calendar-feed/admin", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), calendarFeedRoutes.adminRouter);
