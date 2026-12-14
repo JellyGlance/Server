@@ -893,7 +893,11 @@
       "DUE": "Termín {{date}}",
       "PIPELINE": "Priebeh požiadaviek",
       "DIGEST": "Môj newsletter",
-      "DIGEST_SUB": "Prihláste sa alebo odhláste z osobných súhrnov pre tento účet."
+      "DIGEST_SUB": "Prihláste sa alebo odhláste z osobných súhrnov pre tento účet.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Súhrnný e-mail",

@@ -893,7 +893,11 @@
       "DUE": "Terminas {{date}}",
       "PIPELINE": "Užklausų eiga",
       "DIGEST": "Mano naujienlaiškis",
-      "DIGEST_SUB": "Užsisakykite arba atsisakykite asmeninių santraukų šiai paskyrai."
+      "DIGEST_SUB": "Užsisakykite arba atsisakykite asmeninių santraukų šiai paskyrai.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Santraukos el. laiškas",

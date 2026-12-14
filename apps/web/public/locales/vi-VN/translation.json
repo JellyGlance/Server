@@ -887,7 +887,11 @@
       "DUE": "Dự kiến {{date}}",
       "PIPELINE": "Tiến trình yêu cầu",
       "DIGEST": "Bản tin của tôi",
-      "DIGEST_SUB": "Bật hoặc tắt bản tóm tắt cá nhân cho tài khoản này."
+      "DIGEST_SUB": "Bật hoặc tắt bản tóm tắt cá nhân cho tài khoản này.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Email tóm tắt",

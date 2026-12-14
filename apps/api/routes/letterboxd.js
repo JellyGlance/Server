@@ -70,6 +70,14 @@ router.get("/letterboxd/me/friends", async (req, res) => {
   }
 });
 
+router.get("/letterboxd/me/friends-watching", async (req, res) => {
+  try {
+    res.json(await letterboxd.friendsWatching(req.user, { days: req.query?.days, limit: req.query?.limit }));
+  } catch (error) {
+    fail(res, error, "Unable to load what your friends are watching");
+  }
+});
+
 router.get("/letterboxd/film", async (req, res) => {
   try {
     res.json(await letterboxd.filmActivity(req.user, { title: req.query?.title, year: req.query?.year, tmdbId: req.query?.tmdbId }));

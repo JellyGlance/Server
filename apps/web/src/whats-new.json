@@ -1,4 +1,21 @@
 {
+  "1.4.4-beta.2": [
+    {
+      "icon": "rocket",
+      "title": "1.4.4 Beta 2",
+      "body": "The second 1.4.4 beta. Upgrading from beta 1 is the first real test of the upgrade safety copy and Roll back, so please try Roll back once and tell us how it went. Report anything odd on Discord or GitHub."
+    },
+    {
+      "icon": "movie",
+      "title": "Friends Are Watching",
+      "body": "With Letterboxd linked, My Glance has a Friends are watching rail: films the people you follow logged in the last 30 days that are already in your library, the ones most friends logged first, with each film's friend count and average rating. Films you have logged yourself are left out."
+    },
+    {
+      "icon": "shield",
+      "title": "Security And Dependency Updates",
+      "body": "minimatch moves to 11.0.10 (a low-severity advisory), with eslint 10.17.0, qs 6.17.2 and concurrently 10.1.0. Docker images now build the web bundle once instead of under emulation for each platform, so ARM images build faster."
+    }
+  ],
   "1.4.4-beta.1": [
     {
       "icon": "rocket",
@@ -126,6 +143,11 @@
       "icon": "users",
       "title": "My Glance, Tidied",
       "body": "My Glance now opens on your rails: Continue watching, Up next, Arriving soon and Coming up come first, and rails with nothing in them are folded into one line. Your four counts sit in the header and jump to their rails, Now playing only shows while something plays, and the search box filters every rail."
+    },
+    {
+      "icon": "movie",
+      "title": "Friends Are Watching",
+      "body": "With Letterboxd linked, My Glance has a Friends are watching rail: films the people you follow logged in the last 30 days that are already in your library, the ones most friends logged first, with each film's friend count and average rating. Films you have logged yourself are left out."
     },
     {
       "icon": "speed",

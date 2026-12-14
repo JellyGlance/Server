@@ -887,7 +887,11 @@
       "DUE": "到期 {{date}}",
       "PIPELINE": "請求流程",
       "DIGEST": "我的電子報",
-      "DIGEST_SUB": "為此帳號訂閱或取消個人摘要。"
+      "DIGEST_SUB": "為此帳號訂閱或取消個人摘要。",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "摘要電子郵件",

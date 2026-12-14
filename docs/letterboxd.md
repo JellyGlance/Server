@@ -11,7 +11,7 @@ Each person links their own public profile on **My Glance > Letterboxd** (userna
 
 Then:
 
-- **My Glance** shows their diary (stars, likes, rewatches, reviews), their friends' latest reviews and what was requested from their watchlist.
+- **My Glance** shows their diary (stars, likes, rewatches, reviews), their friends' latest reviews, a **Friends are watching** rail (films their friends logged in the last 30 days that are in the library and that they have not logged themselves) and what was requested from their watchlist.
 - **Film pages** (Overview tab) show what they, the rest of the household and their friends logged and wrote about that film, with the household's average rating.
 - **Home** has an optional *Letterboxd this week* widget (Edit Home) with what the household logged.
 
@@ -45,6 +45,7 @@ Linked profiles are kept in settings (`LetterboxdAccounts`, included in settings
 | GET / PUT / DELETE | `/api/letterboxd/me` | The link: `{ username, friends, autoRequest }` |
 | POST | `/api/letterboxd/me/sync` | Sync now |
 | GET | `/api/letterboxd/me/diary`, `/api/letterboxd/me/friends` | Latest entries |
+| GET | `/api/letterboxd/me/friends-watching?days=30&limit=24` | Library films friends logged lately, one per film with each friend's rating |
 | GET | `/api/letterboxd/film?title=&year=&tmdbId=` | One film: you, household, friends |
 | GET | `/api/letterboxd/household?days=7` | The household's recent entries |
 | GET | `/api/letterboxd/me/export.csv` | Letterboxd import CSV |

@@ -887,7 +887,11 @@
       "DUE": "متوقع {{date}}",
       "PIPELINE": "درخواست پائپ لائن",
       "DIGEST": "میرا نیوز لیٹر",
-      "DIGEST_SUB": "اس اکاؤنٹ کے لیے فی صارف ڈائجسٹ کو آن یا آف کریں۔"
+      "DIGEST_SUB": "اس اکاؤنٹ کے لیے فی صارف ڈائجسٹ کو آن یا آف کریں۔",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "ڈائجسٹ ای میل",

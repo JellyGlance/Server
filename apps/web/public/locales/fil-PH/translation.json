@@ -887,7 +887,11 @@
       "DUE": "Takda {{date}}",
       "PIPELINE": "Pipeline ng request",
       "DIGEST": "Aking newsletter",
-      "DIGEST_SUB": "Mag-opt in o mag-opt out sa mga digest bawat user para sa account na ito."
+      "DIGEST_SUB": "Mag-opt in o mag-opt out sa mga digest bawat user para sa account na ito.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Digest na email",

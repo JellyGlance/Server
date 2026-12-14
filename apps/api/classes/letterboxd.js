@@ -431,6 +431,53 @@ async function friendsActivity(user, { limit = 12 } = {}) {
   return { linked: true, entries: rows.map((row) => ({ ...entryView(row), itemId: findInLibrary(films, row.title, row.year)?.id || null })) };
 }
 
+// Friends' diary rows folded into one card per library film: who logged it, their ratings and
+// likes, newest first by how many friends logged it. Films not in the library, and films the
+// viewer has logged themselves, are left out. Rows come newest first, so each friend's first row
+// for a film is their latest.
+function groupFriendsWatching(rows, films, { seen = new Set(), limit = 24 } = {}) {
+  const byItem = new Map();
+  for (const row of rows) {
+    const item = findInLibrary(films, row.title, row.year);
+    if (!item || seen.has(item.id)) continue;
+    const entry = entryView(row);
+    const date = entry.watchedDate || (row.published_at ? new Date(row.published_at).toISOString().slice(0, 10) : null);
+    let film = byItem.get(item.id);
+    if (!film) {
+      film = { itemId: item.id, title: item.name, year: item.year || entry.year || null, latest: date, friends: [] };
+      byItem.set(item.id, film);
+    }
+    if (film.friends.some((friend) => friend.username === entry.username)) continue;
+    film.friends.push({ username: entry.username, rating: entry.rating, liked: entry.liked, watchedDate: date, link: entry.link });
+    if (date && (!film.latest || date > film.latest)) film.latest = date;
+  }
+  return [...byItem.values()]
+    .map((film) => {
+      const rated = film.friends.filter((friend) => friend.rating != null);
+      return { ...film, averageRating: rated.length ? Math.round((rated.reduce((sum, friend) => sum + friend.rating, 0) / rated.length) * 2) / 2 : null };
+    })
+    .sort((a, b) => b.friends.length - a.friends.length || String(b.latest || "").localeCompare(String(a.latest || "")))
+    .slice(0, limit);
+}
+
+// "Friends are watching" on My Glance: films the people this viewer follows logged lately that
+// are already in the library and that the viewer has not logged.
+async function friendsWatching(user, { days = 30, limit = 24 } = {}) {
+  await ensureTables();
+  const mine = (await readAccounts())[personKey(user)]?.username;
+  if (!mine) return { linked: false, films: [] };
+  const { rows } = await db.query(
+    `SELECT e.*, (e.rating * 2)::int AS rating_halves FROM jg_letterboxd_entries e JOIN jg_letterboxd_follows f ON f.friend = e.username AND f.username = $1
+      WHERE COALESCE(e.watched_date, e.published_at::date) >= CURRENT_DATE - $2::int
+      ORDER BY COALESCE(e.watched_date, e.published_at::date) DESC, e.published_at DESC NULLS LAST LIMIT 1000`,
+    [mine, Math.min(Math.max(Number(days) || 30, 1), 180)]
+  );
+  const films = await libraryFilms();
+  const own = await db.query("SELECT title, year FROM jg_letterboxd_entries WHERE username = $1", [mine]);
+  const seen = new Set(own.rows.map((row) => findInLibrary(films, row.title, row.year)?.id).filter(Boolean));
+  return { linked: true, films: groupFriendsWatching(rows, films, { seen, limit: Math.min(Number(limit) || 24, 60) }) };
+}
+
 async function myDiary(user, { limit = 12 } = {}) {
   await ensureTables();
   const mine = (await readAccounts())[personKey(user)]?.username;
@@ -553,6 +600,8 @@ module.exports = {
   filmActivity,
   householdActivity,
   friendsActivity,
+  groupFriendsWatching,
+  friendsWatching,
   myDiary,
   exportCsv,
   watchlistLog,

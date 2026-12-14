@@ -887,7 +887,11 @@
       "DUE": "Previsto para {{date}}",
       "PIPELINE": "Andamento dos pedidos",
       "DIGEST": "Minha newsletter",
-      "DIGEST_SUB": "Ative ou desative os resumos individuais desta conta."
+      "DIGEST_SUB": "Ative ou desative os resumos individuais desta conta.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "E-mail de resumo",

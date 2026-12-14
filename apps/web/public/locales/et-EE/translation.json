@@ -887,7 +887,11 @@
       "DUE": "Tähtaeg {{date}}",
       "PIPELINE": "Taotluste töövoog",
       "DIGEST": "Minu uudiskiri",
-      "DIGEST_SUB": "Liitu selle konto isiklike kokkuvõtetega või loobu neist."
+      "DIGEST_SUB": "Liitu selle konto isiklike kokkuvõtetega või loobu neist.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Kokkuvõtte e-kiri",

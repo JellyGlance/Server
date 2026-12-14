@@ -911,7 +911,11 @@
       "DUE": "Vychází {{date}}",
       "PIPELINE": "Průběh požadavků",
       "DIGEST": "Můj newsletter",
-      "DIGEST_SUB": "Přihlaste nebo odhlaste tento účet z osobních souhrnů e-mailem."
+      "DIGEST_SUB": "Přihlaste nebo odhlaste tento účet z osobních souhrnů e-mailem.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Souhrnný e-mail",

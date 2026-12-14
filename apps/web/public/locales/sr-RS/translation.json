@@ -890,7 +890,11 @@
       "DUE": "Рок {{date}}",
       "PIPELINE": "Ток захтева",
       "DIGEST": "Мој билтен",
-      "DIGEST_SUB": "Укључите или искључите личне прегледе за овај налог."
+      "DIGEST_SUB": "Укључите или искључите личне прегледе за овај налог.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Имејл са прегледом",

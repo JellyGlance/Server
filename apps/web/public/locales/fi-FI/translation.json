@@ -887,7 +887,11 @@
       "DUE": "Erääntyy {{date}}",
       "PIPELINE": "Pyyntöjen eteneminen",
       "DIGEST": "Oma uutiskirje",
-      "DIGEST_SUB": "Tilaa tai peru tämän tilin henkilökohtaiset koosteet."
+      "DIGEST_SUB": "Tilaa tai peru tämän tilin henkilökohtaiset koosteet.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Kooste sähköpostiin",

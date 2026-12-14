@@ -887,7 +887,11 @@
       "DUE": "{{date}} को अपेक्षित",
       "PIPELINE": "अनुरोध पाइपलाइन",
       "DIGEST": "मेरा न्यूज़लेटर",
-      "DIGEST_SUB": "इस खाते के लिए व्यक्तिगत डाइजेस्ट चालू या बंद करें।"
+      "DIGEST_SUB": "इस खाते के लिए व्यक्तिगत डाइजेस्ट चालू या बंद करें।",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "डाइजेस्ट ईमेल",

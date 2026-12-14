@@ -887,7 +887,11 @@
       "DUE": "Αναμένεται {{date}}",
       "PIPELINE": "Ροή αιτημάτων",
       "DIGEST": "Το ενημερωτικό μου δελτίο",
-      "DIGEST_SUB": "Εγγραφείτε ή απεγγραφείτε από τις προσωπικές συνόψεις για αυτόν τον λογαριασμό."
+      "DIGEST_SUB": "Εγγραφείτε ή απεγγραφείτε από τις προσωπικές συνόψεις για αυτόν τον λογαριασμό.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Σύνοψη μέσω email",

@@ -887,7 +887,11 @@
       "DUE": "Verwacht {{date}}",
       "PIPELINE": "Verzoekpijplijn",
       "DIGEST": "Mijn nieuwsbrief",
-      "DIGEST_SUB": "Meld je aan of af voor persoonlijke samenvattingen voor dit account."
+      "DIGEST_SUB": "Meld je aan of af voor persoonlijke samenvattingen voor dit account.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Samenvattingsmail",

@@ -887,7 +887,11 @@
       "DUE": "Esedékes: {{date}}",
       "PIPELINE": "Kérések folyamata",
       "DIGEST": "Saját hírlevél",
-      "DIGEST_SUB": "Fel- vagy leiratkozás a fiók személyes összefoglalóiról."
+      "DIGEST_SUB": "Fel- vagy leiratkozás a fiók személyes összefoglalóiról.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Összefoglaló e-mail",

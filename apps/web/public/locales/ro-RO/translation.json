@@ -890,7 +890,11 @@
       "DUE": "Programat pe {{date}}",
       "PIPELINE": "Fluxul cererilor",
       "DIGEST": "Buletinul meu",
-      "DIGEST_SUB": "Activează sau dezactivează rezumatele personale pentru acest cont."
+      "DIGEST_SUB": "Activează sau dezactivează rezumatele personale pentru acest cont.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "E-mail rezumat",

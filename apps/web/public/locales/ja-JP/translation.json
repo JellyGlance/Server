@@ -887,7 +887,11 @@
       "DUE": "期限 {{date}}",
       "PIPELINE": "リクエストパイプライン",
       "DIGEST": "マイニュースレター",
-      "DIGEST_SUB": "このアカウントのユーザー別ダイジェストの受信を設定します。"
+      "DIGEST_SUB": "このアカウントのユーザー別ダイジェストの受信を設定します。",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "ダイジェストメール",

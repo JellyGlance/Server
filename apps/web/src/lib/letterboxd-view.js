@@ -15,3 +15,10 @@ export function diaryDate(value, locale) {
 }
 
 export const profileUrl = (username) => `https://letterboxd.com/${encodeURIComponent(username)}/`;
+
+// The friends who logged a film, short enough for a rail card: "anna, ben +2".
+export function friendNames(friends = [], shown = 2) {
+  const names = friends.map((friend) => friend.username).filter(Boolean);
+  if (names.length <= shown) return names.join(", ");
+  return `${names.slice(0, shown).join(", ")} +${names.length - shown}`;
+}

@@ -887,7 +887,11 @@
       "DUE": "{{date}} న",
       "PIPELINE": "అభ్యర్థన పైప్‌లైన్",
       "DIGEST": "నా వార్తాలేఖ",
-      "DIGEST_SUB": "ఈ ఖాతా కోసం వ్యక్తిగత డైజెస్ట్‌లను ఆన్ లేదా ఆఫ్ చేయండి."
+      "DIGEST_SUB": "ఈ ఖాతా కోసం వ్యక్తిగత డైజెస్ట్‌లను ఆన్ లేదా ఆఫ్ చేయండి.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "డైజెస్ట్ ఇమెయిల్",

@@ -887,7 +887,11 @@
       "DUE": "예정일 {{date}}",
       "PIPELINE": "요청 파이프라인",
       "DIGEST": "내 뉴스레터",
-      "DIGEST_SUB": "이 계정의 사용자별 다이제스트를 구독하거나 해지합니다."
+      "DIGEST_SUB": "이 계정의 사용자별 다이제스트를 구독하거나 해지합니다.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "다이제스트 이메일",

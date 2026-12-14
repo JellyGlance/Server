@@ -14,6 +14,7 @@ import AchievementsPanel from "./components/my-glance/AchievementsPanel";
 import "./css/home-user-wrap.css";
 import "./css/my-glance.css";
 import LetterboxdCard from "./components/letterboxd/LetterboxdCard";
+import { friendNames, stars } from "../lib/letterboxd-view";
 
 function authHeaders() {
   return { Authorization: `Bearer ${localStorage.getItem("token")}` };
@@ -354,6 +355,21 @@ export default function MyGlance() {
     };
   }, [jellyfinUserId]);
 
+  // Films your Letterboxd friends logged lately that are already in the library. Nothing is
+  // shown until Letterboxd is linked on this page.
+  const [friendsWatching, setFriendsWatching] = useState([]);
+  useEffect(() => {
+    if (!config) return undefined;
+    let active = true;
+    axios
+      .get("/api/letterboxd/me/friends-watching", { headers: authHeaders() })
+      .then((response) => active && setFriendsWatching(response.data?.films || []))
+      .catch(() => active && setFriendsWatching([]));
+    return () => {
+      active = false;
+    };
+  }, [config]);
+
   useEffect(() => {
     if (!config) return undefined;
     let active = true;
@@ -476,6 +492,21 @@ export default function MyGlance() {
       }));
   }, [maintainerrItems, t, userKeys]);
 
+  const friendsRail = useMemo(
+    () =>
+      friendsWatching.map((film) => ({
+        id: film.itemId,
+        name: film.title,
+        title: film.title,
+        type: "Movie",
+        year: film.year,
+        pipelineLabel: [t("FEATURES.MY_GLANCE.FRIENDS_COUNT", { count: film.friends.length }), stars(film.averageRating)].filter(Boolean).join(" · "),
+        when: friendNames(film.friends),
+        href: `/libraries/item/${film.itemId}`,
+      })),
+    [friendsWatching, t]
+  );
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const match = (items = []) => {
@@ -500,8 +531,9 @@ export default function MyGlance() {
       comingUp: match(comingUp),
       arriving: match(arriving),
       atRisk: match(atRisk),
+      friendsWatching: match(friendsRail),
     };
-  }, [arriving, atRisk, comingUp, lists, pipelineFilter, query, requests]);
+  }, [arriving, atRisk, comingUp, friendsRail, lists, pipelineFilter, query, requests]);
 
   const pipelineCounts = useMemo(() => {
     const counts = { all: requests.length };
@@ -560,6 +592,7 @@ export default function MyGlance() {
     { id: "mg-up-next", title: t("FEATURES.MY_GLANCE.UP_NEXT"), subtitle: t("FEATURES.MY_GLANCE.UP_NEXT_SUB"), items: filtered.nextEpisodes, actions: watchedActions },
     downloads ? { id: "mg-arriving", title: t("FEATURES.MY_GLANCE.ARRIVING"), subtitle: t("FEATURES.MY_GLANCE.ARRIVING_SUB"), items: filtered.arriving } : null,
     calendarReleases ? { id: "mg-coming", title: t("FEATURES.MY_GLANCE.COMING_UP"), subtitle: t("FEATURES.MY_GLANCE.COMING_UP_SUB"), items: filtered.comingUp } : null,
+    friendsRail.length ? { id: "mg-friends-watching", title: t("FEATURES.MY_GLANCE.FRIENDS_WATCHING"), subtitle: t("FEATURES.MY_GLANCE.FRIENDS_WATCHING_SUB"), items: filtered.friendsWatching } : null,
     forYou?.picks?.length ? { id: "mg-picks", title: "Picked for you", subtitle: "Unwatched titles from your library that match what you watch most", items: forYou.picks } : null,
     ...(forYou?.because || []).map((row) => ({ id: `mg-because-${row.seed.id}`, title: `Because you watched ${row.seed.name}`, subtitle: "Similar genres you haven't played yet", items: row.items })),
     { id: "mg-watchlist", title: t("FEATURES.MY_GLANCE.WATCHLIST_MOVIES"), subtitle: t("FEATURES.MY_GLANCE.SAVED_JELLYFIN"), items: filtered.watchlistMovies, actions: watchlistActions },

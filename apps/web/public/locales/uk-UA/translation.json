@@ -893,7 +893,11 @@
       "DUE": "Термін: {{date}}",
       "PIPELINE": "Конвеєр запитів",
       "DIGEST": "Моя розсилка",
-      "DIGEST_SUB": "Підписка на персональні дайджести для цього облікового запису."
+      "DIGEST_SUB": "Підписка на персональні дайджести для цього облікового запису.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Лист-дайджест",

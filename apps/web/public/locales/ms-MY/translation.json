@@ -887,7 +887,11 @@
       "DUE": "Tamat {{date}}",
       "PIPELINE": "Saluran permintaan",
       "DIGEST": "Surat berita saya",
-      "DIGEST_SUB": "Ikut serta atau tarik diri daripada ringkasan setiap pengguna untuk akaun ini."
+      "DIGEST_SUB": "Ikut serta atau tarik diri daripada ringkasan setiap pengguna untuk akaun ini.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "E-mel ringkasan",

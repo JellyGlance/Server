@@ -889,7 +889,11 @@
       "DUE": "Due {{date}}",
       "PIPELINE": "Request pipeline",
       "DIGEST": "My newsletter",
-      "DIGEST_SUB": "Opt in or out of per-user digests for this account."
+      "DIGEST_SUB": "Opt in or out of per-user digests for this account.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Digest email",

@@ -60,3 +60,29 @@ test("each person has one account key, and only identity is kept for background 
   const identity = letterboxd.identityOf({ authMode: "quick-connect", id: "abc", role: "Admin", permissions: { all: true }, jellyfinUser: { id: "abc", name: "Roffo", isAdministrator: true, extra: 1 } });
   assert.deepEqual(identity, { authMode: "quick-connect", id: "abc", username: undefined, jellyfinUser: { id: "abc", name: "Roffo", isAdministrator: true } });
 });
+
+test("friends' diary rows become one card per library film, most friends first, without films you logged", () => {
+  const films = new Map([
+    [`${letterboxd.titleKey("Heat")}|1995`, { id: "heat", name: "Heat", year: 1995 }],
+    [`${letterboxd.titleKey("Arrival")}|2016`, { id: "arrival", name: "Arrival", year: 2016 }],
+    [`${letterboxd.titleKey("Alien")}|1979`, { id: "alien", name: "Alien", year: 1979 }],
+  ]);
+  const row = (username, title, year, watched, rating = null, liked = false) => ({ username, title, year, watched_date: watched, rating_halves: rating == null ? null : rating * 2, liked });
+  // Newest first, as the query returns them.
+  const rows = [
+    row("anna", "Arrival", 2016, "2026-12-10", 4.5, true),
+    row("ben", "Heat", 1995, "2026-12-09", 4),
+    row("anna", "Heat", 1995, "2026-12-08", 3.5),
+    row("anna", "Heat", 1995, "2026-11-01", 2), // older watch by the same friend: ignored
+    row("cara", "Not In Library", 2020, "2026-12-07", 5),
+    row("cara", "Alien", 1979, "2026-12-06", 5),
+  ];
+  const result = letterboxd.groupFriendsWatching(rows, films, { seen: new Set(["alien"]) });
+  assert.deepEqual(result.map((film) => film.itemId), ["heat", "arrival"], "most friends first; not-in-library and already-logged films left out");
+  const [heat, arrival] = result;
+  assert.deepEqual(heat.friends.map((friend) => [friend.username, friend.rating]), [["ben", 4], ["anna", 3.5]]);
+  assert.equal(heat.averageRating, 4, "3.75 rounds to the nearest half star");
+  assert.equal(heat.latest, "2026-12-09");
+  assert.equal(arrival.friends[0].liked, true);
+  assert.equal(letterboxd.groupFriendsWatching(rows, films, { limit: 1 }).length, 1);
+});

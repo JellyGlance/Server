@@ -887,7 +887,11 @@
       "DUE": "નિયત {{date}}",
       "PIPELINE": "વિનંતી પાઇપલાઇન",
       "DIGEST": "મારું ન્યૂઝલેટર",
-      "DIGEST_SUB": "આ એકાઉન્ટ માટે વ્યક્તિગત ડાયજેસ્ટ ચાલુ અથવા બંધ કરો."
+      "DIGEST_SUB": "આ એકાઉન્ટ માટે વ્યક્તિગત ડાયજેસ્ટ ચાલુ અથવા બંધ કરો.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "ડાયજેસ્ટ ઇમેઇલ",

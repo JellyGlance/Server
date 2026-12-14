@@ -887,7 +887,11 @@
       "DUE": "{{date}} அன்று",
       "PIPELINE": "கோரிக்கைப் பைப்லைன்",
       "DIGEST": "என் செய்திமடல்",
-      "DIGEST_SUB": "இந்தக் கணக்கிற்கான தனிப்பட்ட சுருக்கங்களைத் தேர்வு செய்யவும் அல்லது விலகவும்."
+      "DIGEST_SUB": "இந்தக் கணக்கிற்கான தனிப்பட்ட சுருக்கங்களைத் தேர்வு செய்யவும் அல்லது விலகவும்.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "சுருக்க மின்னஞ்சல்",

@@ -887,7 +887,11 @@
       "DUE": "Inatarajiwa {{date}}",
       "PIPELINE": "Mchakato wa maombi",
       "DIGEST": "Jarida langu",
-      "DIGEST_SUB": "Jiunge au jiondoe kwenye muhtasari wa kila mtumiaji kwa akaunti hii."
+      "DIGEST_SUB": "Jiunge au jiondoe kwenye muhtasari wa kila mtumiaji kwa akaunti hii.",
+      "FRIENDS_WATCHING": "Friends are watching",
+      "FRIENDS_WATCHING_SUB": "Films your Letterboxd friends logged lately that are already in the library",
+      "FRIENDS_COUNT_one": "{{count}} friend",
+      "FRIENDS_COUNT_other": "{{count}} friends"
     },
     "NEWSLETTER": {
       "KICKER": "Barua pepe ya muhtasari",
