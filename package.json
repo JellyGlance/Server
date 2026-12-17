@@ -61,7 +61,7 @@
     "fast-uri": "4.2.4",
     "js-yaml": "5.5.0",
     "qs": "6.17.2",
-    "vite@5.4.21": "6.4.3",
+    "vite@5.4.21": "6.4.6",
     "esbuild@0.21.5": "0.25.12",
     "brace-expansion@1": "1.1.21",
     "cross-spawn": "7.1.2",
@@ -74,7 +74,9 @@
     "deepmerge": "4.3.1",
     "@eslint/config-array": {
       "minimatch": "11.0.10"
-    }
+    },
+    "semver@6": "6.3.2",
+    "semver@7": "7.8.6"
   },
   "engines": {
     "node": ">=22"
