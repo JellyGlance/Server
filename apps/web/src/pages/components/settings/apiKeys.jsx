@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "../../../lib/axios_instance";
 import { Alert, Button, Form, Spinner } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
@@ -6,6 +6,8 @@ import AddLineIcon from "remixicon-react/AddLineIcon";
 import ClipboardLineIcon from "remixicon-react/ClipboardLineIcon";
 import DeleteBinLineIcon from "remixicon-react/DeleteBinLineIcon";
 import Key2LineIcon from "remixicon-react/Key2LineIcon";
+
+import { copyText, findNewKey } from "../../../lib/api-key-reveal";
 
 import "../../css/settings/apiKeys.css";
 import ApiKeyWidgets from "./apiKeyWidgets";
@@ -42,6 +44,9 @@ export default function ApiKeys() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
+  // Full key shown in a read-only field, so it can be copied by hand where the clipboard is blocked (plain HTTP).
+  const [revealed, setRevealed] = useState(null);
+  const revealInput = useRef(null);
 
   const sortedKeys = useMemo(() => [...keys].sort((a, b) => a.name.localeCompare(b.name)), [keys]);
 
@@ -60,6 +65,13 @@ export default function ApiKeys() {
     fetchKeys();
   }, []);
 
+  useEffect(() => {
+    if (revealed) {
+      revealInput.current?.focus();
+      revealInput.current?.select();
+    }
+  }, [revealed]);
+
   async function addKey(event) {
     event.preventDefault();
     if (!name.trim()) {
@@ -70,7 +82,9 @@ export default function ApiKeys() {
     try {
       setSaving(true);
       const response = await axios.post("/api/keys", { name: name.trim(), scope }, { headers: authHeaders() });
-      setKeys(response.data || []);
+      const nextKeys = response.data || [];
+      setRevealed(findNewKey(keys, nextKeys));
+      setKeys(nextKeys);
       setName("");
       setMessage({ variant: "success", text: t("SETTINGS_PAGE.API_KEY_CREATED") });
     } catch (error) {
@@ -97,19 +111,20 @@ export default function ApiKeys() {
         data: { key: keyValue },
       });
       setKeys((currentKeys) => currentKeys.filter((key) => key.key !== keyValue));
+      setRevealed((current) => (current?.key === keyValue ? null : current));
       setMessage({ variant: "success", text: t("SETTINGS_PAGE.API_KEY_DELETED") });
     } catch (error) {
       setMessage({ variant: "danger", text: error.response?.data?.error || t("SETTINGS_PAGE.API_KEY_DELETE_ERROR") });
     }
   }
 
-  async function copyKey(keyValue) {
-    try {
-      await navigator.clipboard.writeText(keyValue);
+  async function copyKey(apiKey) {
+    if (await copyText(apiKey.key)) {
       setMessage({ variant: "success", text: t("SETTINGS_PAGE.API_KEY_COPIED") });
-    } catch {
-      setMessage({ variant: "danger", text: t("SETTINGS_PAGE.API_KEY_COPY_ERROR") });
+      return;
     }
+    setRevealed(apiKey);
+    setMessage({ variant: "warning", text: t("SETTINGS_PAGE.API_KEY_COPY_MANUAL") });
   }
 
   if (loading) {
@@ -156,6 +171,32 @@ export default function ApiKeys() {
       </Form>
       <p className="api-key-scope-help">{t("SETTINGS_PAGE.API_KEY_SCOPE_HELP")}</p>
 
+      {revealed && (
+        <section className="api-key-reveal" aria-live="polite">
+          <div className="api-key-reveal-header">
+            <strong>{t("SETTINGS_PAGE.API_KEY_REVEAL_TITLE", { name: revealed.name })}</strong>
+            <p>{t("SETTINGS_PAGE.API_KEY_REVEAL_HINT")}</p>
+          </div>
+          <div className="api-key-reveal-row">
+            <Form.Control
+              ref={revealInput}
+              readOnly
+              value={revealed.key}
+              onFocus={(event) => event.target.select()}
+              onClick={(event) => event.target.select()}
+              aria-label={t("SETTINGS_PAGE.API_KEY_REVEAL_TITLE", { name: revealed.name })}
+              spellCheck={false}
+            />
+            <Button variant="outline-primary" onClick={() => copyKey(revealed)} title={t("SETTINGS_PAGE.API_KEY_COPY")}>
+              <ClipboardLineIcon size={17} />
+            </Button>
+            <Button variant="outline-secondary" onClick={() => setRevealed(null)}>
+              {t("SETTINGS_PAGE.API_KEY_REVEAL_DONE")}
+            </Button>
+          </div>
+        </section>
+      )}
+
       {sortedKeys.length ? (
         <div className="api-key-list">
           {sortedKeys.map((apiKey) => (
@@ -181,7 +222,7 @@ export default function ApiKeys() {
                   <option value="widgets-write">{t("SETTINGS_PAGE.API_KEY_SCOPE_WRITE")}</option>
                   <option value="full">{t("SETTINGS_PAGE.API_KEY_SCOPE_FULL")}</option>
                 </Form.Select>
-                <Button variant="outline-primary" onClick={() => copyKey(apiKey.key)} title={t("SETTINGS_PAGE.API_KEY_COPY")}>
+                <Button variant="outline-primary" onClick={() => copyKey(apiKey)} title={t("SETTINGS_PAGE.API_KEY_COPY")}>
                   <ClipboardLineIcon size={17} />
                 </Button>
                 <Button variant="outline-danger" onClick={() => deleteKey(apiKey.key)} title={t("SETTINGS_PAGE.API_KEY_DELETE")}>
