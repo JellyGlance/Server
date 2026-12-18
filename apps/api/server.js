@@ -30,6 +30,7 @@ const apiRouter = require("./routes/api");
 const commandCenterRouter = require("./routes/command-center");
 const proxyRouter = require("./routes/proxy");
 const { requireAdminSettings, isAdminSettingsPath } = require("./classes/route-guards");
+const { refreshSession } = require("./classes/session-refresh");
 const { router: syncRouter } = require("./routes/sync");
 const statsRouter = require("./routes/stats");
 const backupRouter = require("./routes/backup");
@@ -388,6 +389,8 @@ app.use((req, res, next) => {
 });
 
 // initiate routes
+// Renews a sign-in before it ends. authenticate checks the token and the account's current role first.
+app.post("/auth/refresh", apiRateLimit, authenticate, refreshSession(JWT_SECRET));
 // Rate limits for /auth live in routes/auth.js. Applying authRateLimit here as well
 // counted every request twice against the same limit.
 app.use(`/auth`, authRouter, () => {
@@ -963,6 +966,16 @@ function installShutdownHandlers(server) {
       thresholdAlerts.start();
       require("./classes/status-page").startStatusChecks();
       require("./classes/background-jobs").start();
+      // Warm the widget caches once Jellyfin has had a moment to come up, then once more for
+      // anything the first pass could not reach yet.
+      for (const delay of [5000, 60000]) {
+        setTimeout(() => {
+          require("./classes/command-center")
+            .warmWidgetCaches()
+            .then((warm) => console.log(`[WIDGETS] Caches warmed: ${warm.latest} newest titles, ${warm.posters} posters, ${warm.seerr} Seerr details`))
+            .catch((error) => console.warn("[WIDGETS] Cache warm-up failed:", error.message));
+        }, delay).unref?.();
+      }
       // Saved API keys that the current JWT_SECRET / INTEGRATION_SECRET_KEY cannot decrypt.
       require("./classes/integration-store")
         .getIntegrations()

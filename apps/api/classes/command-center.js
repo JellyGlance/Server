@@ -6,6 +6,7 @@ const { axios } = require("./axios");
 const { getIntegrations, getIntegrationData, getIntegrationHealthHistory } = require("./integration-store");
 const configClass = require("./config");
 const jellyfinApi = require("./api-loader");
+const { sessionDetails, bitrateLabel } = require("./session-details");
 const WebhookManager = require("./webhook-manager");
 const { getAuditLog, getWebhookDeliveryHistory, mergeSettings, getSettings } = require("./admin-history");
 const { fetchSeerrIssueSnapshot } = require("./seerr-issues");
@@ -17,6 +18,7 @@ const { joinSafeHttpUrl, stripTrailingSlashes, toSafeHttpUrl, safeHttpGet, safeH
 const cleanuparr = require("./cleanuparr");
 const { buildS3Request } = require("./s3-sign");
 const { arrLabel, kindOf } = require("./arr-instances");
+const { resolvePublicBase, posterSrc, itemHref, requestsHref } = require("./newsletter-public-url");
 
 let lastJellyfinSeenWrite = 0;
 
@@ -91,12 +93,16 @@ async function loadItem(id) {
 // asked again on every Home or Downloads poll. Keyed by instance and address, so a fix is retried at once.
 const seerrBackoff = new Map();
 
-async function fetchSeerrSnapshot() {
-  const integrations = await getIntegrations();
-  const seerrApps = (integrations.arrApps || []).filter((app) => {
+function connectedSeerrApps(integrations = {}) {
+  return (integrations.arrApps || []).filter((app) => {
     const name = String(app.name || app.slug || "").toLowerCase();
     return app.connected && (name.includes("jellyseerr") || name.includes("overseerr") || name === "seerr");
   });
+}
+
+async function fetchSeerrSnapshot() {
+  const integrations = await getIntegrations();
+  const seerrApps = connectedSeerrApps(integrations);
   const requests = [];
   for (const app of seerrApps) {
     const backoffKey = `${app.instanceId}|${cleanUrl(app.values.url)}`;
@@ -135,6 +141,157 @@ async function fetchSeerrSnapshot() {
     }
   }
   return requests;
+}
+
+// ---- widget artwork --------------------------------------------------------------------
+// TMDB artwork is public HTTPS, so it shows on any dashboard. Jellyfin posters go through
+// JellyGlance's public image proxy, rooted at JS_PUBLIC_URL / the External URL setting, or
+// else the address the widget called (fine on HTTP dashboards; an HTTPS dashboard needs
+// JellyGlance on HTTPS too, or the browser blocks the image as mixed content).
+
+const TMDB_IMAGE = "https://image.tmdb.org/t/p";
+const SEERR_MEDIA_TTL_MS = 6 * 60 * 60 * 1000;
+const seerrMediaCache = new Map();
+
+// Arr artwork URLs come from the *arr API; keep only plain http(s) ones.
+function artworkUrl(value) {
+  if (!value) return "";
+  try {
+    return toSafeHttpUrl(String(value)) || "";
+  } catch {
+    return "";
+  }
+}
+
+function tmdbImage(path, size = "w342") {
+  return path ? `${TMDB_IMAGE}/${size}${path}` : "";
+}
+
+// Jellyfin posters are only worth sending when the dashboard's browser can load them: a
+// configured public URL (the admin vouched for it), an HTTPS request, or ?posters=1 on the
+// widget URL for plain-HTTP dashboards. A plain-HTTP fallback on an HTTPS dashboard is
+// blocked as mixed content and shows a broken image, so the template's logo is better.
+async function widgetImageBase(requestBase = "", { forcePosters = false } = {}) {
+  const settings = await getSettings().catch(() => ({}));
+  const configured = resolvePublicBase({ settings });
+  if (configured) return configured;
+  const base = resolvePublicBase({ assetBase: requestBase });
+  return base && (forcePosters || base.startsWith("https://")) ? base : "";
+}
+
+// Where a widget's poster click goes. Navigation is not mixed content, so unlike images this
+// works from an HTTPS dashboard to a plain-HTTP JellyGlance.
+async function widgetLinkBase(requestBase = "") {
+  const settings = await getSettings().catch(() => ({}));
+  return resolvePublicBase({ assetBase: requestBase, settings });
+}
+
+function jellyfinPoster(base, itemId, width = 300) {
+  return base ? posterSrc(base, itemId, { width, quality: 85 }) : "";
+}
+
+// A Jellyfin profile picture through the public proxy; empty (initials in the template) when the
+// user has none or the dashboard could not load it.
+function jellyfinAvatar(base, userId, imageTag) {
+  if (!base || !userId || !imageTag) return "";
+  return `${base}/proxy/Users/Images/Primary/?id=${encodeURIComponent(userId)}&tag=${encodeURIComponent(imageTag)}&fillWidth=96&quality=85`;
+}
+
+// Title, year and artwork for one TMDB id, through the first connected Seerr. Cached, and
+// failures cache as empty for a while too, so a dashboard refresh never hammers Seerr.
+async function seerrMediaDetails(app, mediaType, tmdbId) {
+  if (!app || !tmdbId) return null;
+  const kind = mediaType === "tv" ? "tv" : "movie";
+  const key = `${app.instanceId}|${kind}|${tmdbId}`;
+  const cached = seerrMediaCache.get(key);
+  if (cached && Date.now() - cached.at < SEERR_MEDIA_TTL_MS) return cached.value;
+  let value = null;
+  try {
+    const response = await axios.get(`${cleanUrl(app.values.url)}/api/v1/${kind}/${encodeURIComponent(tmdbId)}`, {
+      timeout: 8000,
+      headers: { "X-Api-Key": app.values.secret },
+    });
+    const media = response.data || {};
+    value = {
+      title: media.title || media.name || "",
+      year: String(media.releaseDate || media.firstAirDate || "").slice(0, 4) || null,
+      poster: tmdbImage(media.posterPath),
+      backdrop: tmdbImage(media.backdropPath, "w780"),
+    };
+  } catch {
+    value = null;
+  }
+  seerrMediaCache.set(key, { at: Date.now(), value });
+  if (seerrMediaCache.size > 500) seerrMediaCache.delete(seerrMediaCache.keys().next().value);
+  return value;
+}
+
+// HTTPS TMDB posters for Jellyfin items, so posters show on HTTPS dashboards even when
+// JellyGlance itself is plain HTTP on the LAN. Jellyfin gives the TMDB id (the series' id for
+// episodes); Seerr gives the poster path. Cached per item; items without either fall back.
+const itemPosterCache = new Map();
+// Only what the lookup reads; the default field list (media sources, people, …) made a busy
+// Jellyfin take ~20s per call.
+const POSTER_LOOKUP_FIELDS = "ProviderIds,SeriesId";
+
+async function tmdbPostersForItems(itemIds = []) {
+  const ids = [...new Set(itemIds.filter(Boolean).map(String))];
+  const result = new Map();
+  const missing = [];
+  for (const id of ids) {
+    const cached = itemPosterCache.get(id);
+    if (cached && Date.now() - cached.at < SEERR_MEDIA_TTL_MS) result.set(id, cached.value);
+    else missing.push(id);
+  }
+  if (!missing.length) return result;
+  const app = connectedSeerrApps(await getIntegrations().catch(() => ({})))[0];
+  if (!app) return result;
+  const items = await jellyfinApi.getItemsByID({ ids: missing.join(","), params: { limit: missing.length, fields: POSTER_LOOKUP_FIELDS } }).catch(() => []);
+  const byId = new Map((Array.isArray(items) ? items : []).map((item) => [String(item.Id), item]));
+  const seriesIds = [...new Set([...byId.values()].filter((item) => item.SeriesId && !item.ProviderIds?.Tmdb).map((item) => String(item.SeriesId)))];
+  const series = seriesIds.length
+    ? new Map(((await jellyfinApi.getItemsByID({ ids: seriesIds.join(","), params: { limit: seriesIds.length, fields: POSTER_LOOKUP_FIELDS } }).catch(() => [])) || []).map((item) => [String(item.Id), item]))
+    : new Map();
+  await Promise.all(
+    missing.map(async (id) => {
+      const item = byId.get(id);
+      const source = item && !item.ProviderIds?.Tmdb && item.SeriesId ? series.get(String(item.SeriesId)) : item;
+      const tmdbId = source?.ProviderIds?.Tmdb;
+      const mediaType = source?.Type === "Movie" ? "movie" : "tv";
+      const details = tmdbId ? await seerrMediaDetails(app, mediaType, tmdbId) : null;
+      const value = { poster: details?.poster || "", backdrop: details?.backdrop || "" };
+      // Only remember answers Jellyfin actually gave; a lookup made before the Jellyfin client
+      // is ready (or while it is down) returns nothing and must be retried on the next refresh.
+      if (item) itemPosterCache.set(id, { at: Date.now(), value });
+      result.set(id, value);
+    })
+  );
+  if (itemPosterCache.size > 2000) itemPosterCache.delete(itemPosterCache.keys().next().value);
+  return result;
+}
+
+// TMDB first, then the Jellyfin proxy when the dashboard can load it, else empty (logo).
+// resolver(id) gives the poster; resolver.backdrop(id) the TMDB backdrop (empty when unknown).
+async function posterResolver(base, itemIds) {
+  let partial = false;
+  const tmdb = await withinDeadline(tmdbPostersForItems(itemIds).catch(() => new Map()), () => {
+    partial = true;
+    return new Map();
+  });
+  const resolve = (itemId) => (itemId && tmdb.get(String(itemId))?.poster) || jellyfinPoster(base, itemId);
+  resolve.backdrop = (itemId) => (itemId && tmdb.get(String(itemId))?.backdrop) || "";
+  resolve.partial = partial;
+  return resolve;
+}
+
+function seerrStatusLabel(status) {
+  const value = String(status ?? "").toLowerCase();
+  if (value === "1" || value.includes("pend")) return "Pending";
+  if (value === "2" || value.includes("approv")) return "Approved";
+  if (value === "3" || value.includes("declin")) return "Declined";
+  if (value === "4" || value.includes("fail")) return "Failed";
+  if (value === "5" || value.includes("complet") || value.includes("avail")) return "Available";
+  return status == null || status === "" ? "" : String(status);
 }
 
 function stitchName(item) {
@@ -362,15 +519,20 @@ function compactDownload(item) {
     state: item.state || "",
     progress: Number(item.progress || 0),
     stalled: isStalledDownload(item),
+    paused: /paus|stop/i.test(String(item.state || "")),
   };
 }
 
 function compactRelease(row) {
   return {
-    title: row.title || "Release",
-    service: row.service || "",
+    title: row.seriesTitle || row.title || "Release",
+    subtitle: row.subtitle || "",
+    service: row.instanceLabel || row.service || "",
+    network: row.network || "",
     date: row.date || null,
     hasFile: Boolean(row.hasFile),
+    poster: artworkUrl(row.posterUrl),
+    backdrop: artworkUrl(row.backdropUrl),
   };
 }
 
@@ -383,6 +545,14 @@ async function loadPlaybackCounts() {
     queryCount(`SELECT count(*)::int AS count FROM jf_users`),
   ]);
   return { sessionsRecent, sessionsToday, sessionsDay, viewersToday, users };
+}
+
+// A backdrop for widget banners: the first of the given Jellyfin ids TMDB knows a backdrop for.
+async function bannerFor(itemIds = []) {
+  const ids = itemIds.filter(Boolean).slice(0, 6);
+  if (!ids.length) return "";
+  const resolve = await posterResolver("", ids).catch(() => null);
+  return (resolve && ids.map((id) => resolve.backdrop(id)).find(Boolean)) || "";
 }
 
 async function buildHomepageWidgets() {
@@ -439,6 +609,7 @@ async function buildHomepageWidgets() {
     jellyfinName: lastSeen.name || "",
     jellyfinVersion: lastSeen.version || "",
     backupAt: digest.backupAgeHint || null,
+    banner: await bannerFor((await latestFromJellyfin().catch(() => [])).map((row) => row.posterId)),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -481,6 +652,7 @@ async function buildCalendarWidgets() {
     today: upcoming.filter((row) => sameCalendarDay(row.date)).length,
     estimate: storage.upcomingEstimate || "",
     items: upcoming.slice(0, 8).map(compactRelease),
+    banner: upcoming.slice(0, 8).map(compactRelease).map((row) => row.backdrop).find(Boolean) || "",
     updatedAt: new Date().toISOString(),
   };
 }
@@ -513,8 +685,19 @@ async function buildHealthWidgets() {
   };
 }
 
-async function buildRequestWidgets() {
-  const rows = await fetchSeerrSnapshot().catch(() => []);
+async function buildRequestWidgets(options = {}) {
+  // eslint-disable-next-line no-unused-vars
+  const { partial, ...payload } = await cachedWidget(`requests|${options.requestBase || ""}`, () => buildRequestPayload(options));
+  return { ...payload, banner: payload.items.map((row) => row.backdrop).find(Boolean) || "" };
+}
+
+async function buildRequestPayload(options = {}) {
+  const [rows, integrations, links] = await Promise.all([
+    fetchSeerrSnapshot().catch(() => []),
+    getIntegrations().catch(() => ({})),
+    widgetLinkBase(options.requestBase),
+  ]);
+  const appsById = new Map(connectedSeerrApps(integrations).map((app) => [app.instanceId, app]));
   const counts = { total: rows.length, pending: 0, approved: 0, available: 0, other: 0 };
   for (const row of rows) {
     const status = String(row.status ?? "").toLowerCase();
@@ -523,17 +706,35 @@ async function buildRequestWidgets() {
     else if (status === "2" || status.includes("approv")) counts.approved += 1;
     else counts.other += 1;
   }
+  // Seerr's request list has no titles, only TMDB ids: resolve the shown rows for a title and poster.
+  let partial = false;
+  const items = await Promise.all(
+    rows.slice(0, 8).map(async (row) => {
+      const details = await withinDeadline(seerrMediaDetails(appsById.get(row.sourceId), row.mediaType, row.tmdb), () => {
+        partial = true;
+        return null;
+      });
+      return {
+        id: row.id,
+        sourceId: row.sourceId || "",
+        title: details?.title || row.title,
+        year: details?.year || null,
+        mediaType: row.mediaType === "tv" ? "tv" : "movie",
+        status: row.status,
+        statusLabel: seerrStatusLabel(row.status),
+        source: row.source || "",
+        requestedBy: row.requestedBy || "",
+        poster: details?.poster || "",
+        backdrop: details?.backdrop || "",
+        link: requestsHref(links, row.id),
+      };
+    })
+  );
   return {
     jellyglance: true,
     ...counts,
-    items: rows.slice(0, 8).map((row) => ({
-      id: row.id,
-      sourceId: row.sourceId || "",
-      title: row.title,
-      status: row.status,
-      source: row.source || "",
-      requestedBy: row.requestedBy || "",
-    })),
+    items,
+    partial,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -600,8 +801,69 @@ async function loadCatalogCounts() {
   };
 }
 
-async function buildCatalogWidgets() {
-  return widgetPayload(await loadCatalogCounts());
+const countLabel = (value) => Number(value || 0).toLocaleString("en-GB");
+
+// Catalog: the totals plus what makes them readable on a dashboard — formatted numbers, the
+// other media types, total video runtime, what arrived lately, and the newest posters.
+async function buildCatalogWidgets(options = {}) {
+  const [counts, extra, newest] = await Promise.all([
+    loadCatalogCounts(),
+    db
+      .query(
+        `SELECT
+            (SELECT count(*) FROM jf_library_items WHERE archived = false AND "Type" = 'Audio')::int AS songs,
+            (SELECT count(*) FROM jf_library_items WHERE archived = false AND "Type" = 'MusicAlbum')::int AS albums,
+            (SELECT COALESCE(sum("RunTimeTicks"), 0) FROM jf_library_items WHERE archived = false AND "Type" = 'Movie')::float8 AS "movieTicks",
+            (SELECT COALESCE(sum("RunTimeTicks"), 0) FROM jf_library_episodes WHERE archived = false)::float8 AS "episodeTicks",
+            (SELECT count(*) FROM jf_library_items WHERE archived = false AND "Type" = 'Movie' AND "DateCreated" > NOW() - INTERVAL '7 days')::int AS "moviesWeek",
+            (SELECT count(*) FROM jf_library_episodes WHERE archived = false AND "DateCreated" > NOW() - INTERVAL '7 days')::int AS "episodesWeek",
+            (SELECT count(*) FROM jf_library_items WHERE archived = false AND "Type" IN ('Movie', 'Series') AND "DateCreated" > NOW() - INTERVAL '30 days')::int
+              + (SELECT count(*) FROM jf_library_episodes WHERE archived = false AND "DateCreated" > NOW() - INTERVAL '30 days')::int AS "addedMonth"`
+      )
+      .then((result) => result.rows[0] || {})
+      .catch(() => ({})),
+    latestFromJellyfin().catch(() => []),
+  ]);
+  const movieHours = Math.round(Number(extra.movieTicks || 0) / 36e9);
+  const tvHours = Math.round(Number(extra.episodeTicks || 0) / 36e9);
+  const hours = movieHours + tvHours;
+  const base = await widgetImageBase(options.requestBase, { forcePosters: options.forcePosters });
+  const shelf = newest.filter((item) => item.type === "Movie" || item.type === "Series").slice(0, 6);
+  const poster = await posterResolver(base, shelf.map((row) => row.posterId));
+  const links = await widgetLinkBase(options.requestBase);
+  const others = [
+    ["Songs", extra.songs],
+    ["Albums", extra.albums],
+    ["Books", counts.books],
+    ["Music videos", counts.musicVideos],
+    ["Home videos", counts.homeVideos],
+    ["Photos", counts.photos],
+  ]
+    .filter(([, value]) => Number(value) > 0)
+    .map(([label, value]) => ({ label, value: Number(value), valueLabel: countLabel(value) }));
+  return widgetPayload({
+    ...counts,
+    moviesLabel: countLabel(counts.movies),
+    showsLabel: countLabel(counts.shows),
+    episodesLabel: countLabel(counts.episodes),
+    songs: Number(extra.songs || 0),
+    albums: Number(extra.albums || 0),
+    others,
+    runtimeHours: hours,
+    runtimeLabel: hours >= 48 ? `${countLabel(Math.round(hours / 24))} days` : `${countLabel(hours)} hours`,
+    runtimeHoursLabel: countLabel(hours),
+    movieHours,
+    tvHours,
+    movieHoursLabel: countLabel(movieHours),
+    tvHoursLabel: countLabel(tvHours),
+    moviePercent: hours ? Math.round((movieHours / hours) * 100) : 0,
+    tvPercent: hours ? 100 - Math.round((movieHours / hours) * 100) : 0,
+    banner: shelf.map((row) => poster.backdrop(row.posterId)).find(Boolean) || "",
+    moviesWeek: Number(extra.moviesWeek || 0),
+    episodesWeek: Number(extra.episodesWeek || 0),
+    addedMonth: Number(extra.addedMonth || 0),
+    newest: shelf.map(({ posterId, ...row }) => ({ title: row.title, year: row.year, type: row.type, poster: poster(posterId), link: itemHref(links, posterId) })),
+  });
 }
 
 async function buildStorageWidgets() {
@@ -611,6 +873,16 @@ async function buildStorageWidgets() {
     totalBytes: Number(storage.totalBytes || 0),
     upcomingCount: Number(storage.upcomingCount || 0),
     upcomingEstimate: storage.upcomingEstimate || "",
+    libraryCount: (storage.libraries || []).length,
+    libraries: (storage.libraries || [])
+      .slice()
+      .sort((left, right) => right.bytes - left.bytes)
+      .slice(0, 6)
+      .map((row) => ({
+        name: row.name,
+        size: row.size,
+        percent: storage.totalBytes ? Math.max(1, Math.round((row.bytes / storage.totalBytes) * 100)) : 0,
+      })),
   });
 }
 
@@ -623,14 +895,15 @@ async function buildViewerWidgets() {
   });
 }
 
-async function buildUserWidgets() {
+async function buildUserWidgets(options = {}) {
+  const base = await widgetImageBase(options.requestBase, { forcePosters: options.forcePosters });
   const [total, admins, activeToday, items] = await Promise.all([
     queryCount(`SELECT count(*)::int AS count FROM jf_users`),
     queryCount(`SELECT count(*)::int AS count FROM jf_users WHERE "IsAdministrator" = true`),
     queryCount(`SELECT count(*)::int AS count FROM jf_users WHERE "LastActivityDate" >= CURRENT_DATE`),
     db
       .query(
-        `SELECT "Name" AS name, "LastActivityDate" AS "lastAt", "IsAdministrator" AS admin
+        `SELECT "Id" AS id, "Name" AS name, "LastActivityDate" AS "lastAt", "IsAdministrator" AS admin, "PrimaryImageTag" AS "imageTag"
          FROM jf_users
          ORDER BY "LastActivityDate" DESC NULLS LAST
          LIMIT 8`
@@ -646,29 +919,44 @@ async function buildUserWidgets() {
       name: row.name || "User",
       lastAt: row.lastAt || null,
       admin: Boolean(row.admin),
+      avatar: jellyfinAvatar(base, row.id, row.imageTag),
     })),
   });
 }
 
-async function buildActivityWidgets() {
+async function buildActivityWidgets(options = {}) {
+  const base = await widgetImageBase(options.requestBase, { forcePosters: options.forcePosters });
   const items = await db
     .query(
-      `SELECT "UserName" AS viewer, "NowPlayingItemName" AS title, "PlayMethod" AS method, "Client" AS client, "ActivityDateInserted" AS "playedAt"
-       FROM jf_playback_activity
-       ORDER BY "ActivityDateInserted" DESC
+      `SELECT a."UserName" AS viewer, a."UserId" AS "userId", u."PrimaryImageTag" AS "imageTag",
+              a."NowPlayingItemName" AS title, a."SeriesName" AS series, a."NowPlayingItemId" AS "itemId",
+              a."PlayMethod" AS method, a."Client" AS client, a."DeviceName" AS device, a."PlaybackDuration" AS seconds,
+              a."ActivityDateInserted" AS "playedAt"
+       FROM jf_playback_activity a
+       LEFT JOIN jf_users u ON u."Id" = a."UserId"
+       ORDER BY a."ActivityDateInserted" DESC
        LIMIT 8`
     )
     .then((result) => result.rows)
     .catch(() => []);
+  const poster = await posterResolver(base, items.map((row) => row.itemId));
+  const links = await widgetLinkBase(options.requestBase);
   return widgetPayload({
     count: items.length,
     items: items.map((row) => ({
       viewer: row.viewer || "User",
       title: row.title || "Playback",
+      series: row.series || "",
       method: row.method || "",
       client: row.client || "",
+      device: row.device || "",
+      minutes: Math.round(Number(row.seconds || 0) / 60),
       playedAt: row.playedAt || null,
+      poster: poster(row.itemId),
+      link: itemHref(links, row.itemId),
+      avatar: jellyfinAvatar(base, row.userId, row.imageTag),
     })),
+    banner: items.map((row) => poster.backdrop(row.itemId)).find(Boolean) || "",
   });
 }
 
@@ -697,26 +985,131 @@ async function buildWatchWidgets() {
   });
 }
 
-async function buildRecentWidgets() {
-  const items = await db
+const RECENT_TYPES = new Set(["Movie", "Series", "Episode", "Season", "BoxSet"]);
+
+// Newest titles straight from Jellyfin (Items/Latest groups new episodes under their show), so
+// the shelf only shows things that still exist; the synced table is the fallback when Jellyfin
+// is unreachable.
+// Stale-while-revalidate for slow widget sources (Seerr's request list, popularity queries):
+// fresh for `freshMs`, then the last value is served at once while one refresh runs behind it.
+const widgetCaches = new Map();
+
+// A cold cache must not hold a dashboard up for a slow source (Homarr loads a board's widgets
+// in one batch, so one slow widget stalls them all). The first call waits at most this long,
+// answers with what is at hand, and the lookup carries on to fill the cache for the next poll.
+const COLD_DEADLINE_MS = 2500;
+
+function withinDeadline(promise, fallback, ms = COLD_DEADLINE_MS) {
+  promise.catch(() => {});
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(typeof fallback === "function" ? fallback() : fallback), ms);
+    timer.unref?.();
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+function cachedWidget(key, load, freshMs = 60 * 1000) {
+  const entry = widgetCaches.get(key) || { at: 0, value: undefined, pending: null };
+  widgetCaches.set(key, entry);
+  const refresh = () => {
+    if (!entry.pending) {
+      entry.pending = Promise.resolve()
+        .then(load)
+        .then((value) => {
+          Object.assign(entry, { at: Date.now(), value });
+          return value;
+        })
+        .finally(() => {
+          entry.pending = null;
+        });
+    }
+    return entry.pending;
+  };
+  if (entry.value !== undefined) {
+    if (entry.value?.partial || Date.now() - entry.at > freshMs) refresh().catch(() => {});
+    return Promise.resolve(entry.value);
+  }
+  return refresh();
+}
+
+const LATEST_FRESH_MS = 60 * 1000;
+const latestCache = { at: 0, value: null, pending: null };
+
+// Stale-while-revalidate: dashboards poll every ~30s and a busy Jellyfin can take many seconds
+// to answer Items/Latest, so serve the last list at once and refresh it in the background.
+async function latestFromJellyfin() {
+  const refresh = () => {
+    if (!latestCache.pending) {
+      latestCache.pending = fetchLatestFromJellyfin()
+        .then((value) => {
+          if (value.length) Object.assign(latestCache, { at: Date.now(), value });
+          return value;
+        })
+        .finally(() => {
+          latestCache.pending = null;
+        });
+    }
+    return latestCache.pending;
+  };
+  if (latestCache.value) {
+    if (Date.now() - latestCache.at > LATEST_FRESH_MS) refresh().catch(() => {});
+    return latestCache.value;
+  }
+  return withinDeadline(refresh(), () => latestFromDatabase());
+}
+
+async function fetchLatestFromJellyfin() {
+  const items = await jellyfinApi.getRecentlyAdded({ limit: 40, fields: "DateCreated" }).catch(() => []);
+  return (Array.isArray(items) ? items : [])
+    .filter((item) => RECENT_TYPES.has(item.Type))
+    .slice(0, 12)
+    .map((item) => ({
+      id: item.Id,
+      posterId: item.SeriesId || item.Id,
+      title: item.SeriesName || item.Name || "Title",
+      episode: item.SeriesName && item.Name !== item.SeriesName ? item.Name : "",
+      type: item.Type === "Episode" || item.Type === "Season" ? "Series" : item.Type,
+      year: item.ProductionYear || null,
+      rating: item.CommunityRating ? Number(Number(item.CommunityRating).toFixed(1)) : null,
+      added: item.DateCreated || null,
+    }));
+}
+
+async function latestFromDatabase() {
+  const rows = await db
     .query(
-      `SELECT "Id" AS id, "Name" AS title, "Type" AS type, "ProductionYear" AS year, "DateCreated" AS added
+      `SELECT "Id" AS id, "Name" AS title, "Type" AS type, "ProductionYear" AS year, "DateCreated" AS added,
+              "CommunityRating" AS rating
        FROM jf_library_items
        WHERE archived = false
        ORDER BY "DateCreated" DESC NULLS LAST
-       LIMIT 8`
+       LIMIT 12`
     )
     .then((result) => result.rows)
     .catch(() => []);
+  return rows.map((row) => ({
+    id: row.id,
+    posterId: row.id,
+    title: row.title || "Title",
+    episode: "",
+    type: row.type || "",
+    year: row.year || null,
+    rating: row.rating ? Number(Number(row.rating).toFixed(1)) : null,
+    added: row.added || null,
+  }));
+}
+
+async function buildRecentWidgets(options = {}) {
+  const base = await widgetImageBase(options.requestBase, { forcePosters: options.forcePosters });
+  const live = await latestFromJellyfin();
+  const items = live.length ? live : await latestFromDatabase();
+  const poster = await posterResolver(base, items.map((row) => row.posterId));
+  const links = await widgetLinkBase(options.requestBase);
   return widgetPayload({
     count: items.length,
-    items: items.map((row) => ({
-      id: row.id,
-      title: row.title || "Title",
-      type: row.type || "",
-      year: row.year || null,
-      added: row.added || null,
-    })),
+    items: items.map(({ posterId, ...row }) => ({ ...row, poster: poster(posterId), link: itemHref(links, posterId) })),
+    banner: items.map((row) => poster.backdrop(row.posterId)).find(Boolean) || "",
   });
 }
 
@@ -751,6 +1144,7 @@ async function buildTodayWidgets() {
   return widgetPayload({
     today: upcoming.length,
     items: upcoming.slice(0, 8).map(compactRelease),
+    banner: upcoming.slice(0, 8).map(compactRelease).map((row) => row.backdrop).find(Boolean) || "",
   });
 }
 
@@ -1045,10 +1439,29 @@ function playingTitle(session = {}) {
   return item.Name || session.NowPlayingItemName || "Playback";
 }
 
+// "23m left" for a playing session.
+function sessionRemaining(session = {}) {
+  const runtime = Number(session.NowPlayingItem?.RunTimeTicks || 0);
+  const position = Number(session.PlayState?.PositionTicks || 0);
+  if (!runtime || position > runtime) return "";
+  const minutes = Math.round((runtime - position) / 6e8);
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m left` : `${minutes}m left`;
+}
+
+function sessionProgress(session = {}) {
+  const runtime = Number(session.NowPlayingItem?.RunTimeTicks || 0);
+  const position = Number(session.PlayState?.PositionTicks || 0);
+  return runtime > 0 ? Math.max(0, Math.min(100, Math.round((position / runtime) * 100))) : 0;
+}
+
 async function buildNowPlayingWidgets(options = {}) {
+  const base = await widgetImageBase(options.requestBase, { forcePosters: options.forcePosters });
   const all = await jellyfinApi.getSessions().catch(() => []);
   const sessions = typeof options.filterSessions === "function" ? options.filterSessions(Array.isArray(all) ? all : []) : all;
   const playing = (Array.isArray(sessions) ? sessions : []).filter((session) => session?.NowPlayingItem);
+  const posterId = (session) => session.NowPlayingItem?.SeriesId || session.NowPlayingItem?.Id;
+  const poster = await posterResolver(base, playing.slice(0, 8).map(posterId));
+  const links = await widgetLinkBase(options.requestBase);
   return widgetPayload({
     playing: playing.length,
     transcoding: playing.filter((session) => {
@@ -1057,14 +1470,25 @@ async function buildNowPlayingWidgets(options = {}) {
       if (method.includes("direct")) return false;
       return session.TranscodingInfo?.IsVideoDirect === false;
     }).length,
+    paused: playing.filter((session) => session.PlayState?.IsPaused).length,
+    remote: playing.filter((session) => sessionDetails(session).location === "Remote").length,
+    bandwidthLabel: bitrateLabel(playing.reduce((sum, session) => sum + sessionDetails(session).bitrate, 0)),
     items: playing.slice(0, 8).map((session) => ({
+      ...sessionDetails(session),
       sessionId: session.Id || "",
       viewer: session.UserName || session.LastUserName || "User",
       title: playingTitle(session),
       client: session.Client || session.ApplicationVersion || "",
       device: session.DeviceName || "",
       method: session.PlayMethod || session.PlayState?.PlayMethod || "",
+      progress: sessionProgress(session),
+      avatar: jellyfinAvatar(base, session.UserId, session.UserPrimaryImageTag),
+      paused: Boolean(session.PlayState?.IsPaused),
+      remaining: sessionRemaining(session),
+      poster: poster(posterId(session)),
+      link: itemHref(links, posterId(session)),
     })),
+    banner: playing.slice(0, 8).map((session) => poster.backdrop(posterId(session))).find(Boolean) || "",
   });
 }
 
@@ -1129,14 +1553,29 @@ async function buildRepairWidgets() {
   });
 }
 
-async function buildStatisticsWidgets() {
+async function buildStatisticsWidgets(options = {}) {
+  // eslint-disable-next-line no-unused-vars
+  const { partial, ...payload } = await cachedWidget(`statistics|${options.requestBase || ""}|${options.forcePosters ? 1 : 0}`, () => buildStatisticsPayload(options), 5 * 60 * 1000);
+  return payload;
+}
+
+// Fills the slow caches (Jellyfin's newest titles, TMDB posters, Seerr request details) right
+// after start-up, so the first dashboard load doesn't pay for them.
+async function warmWidgetCaches() {
+  const latest = await latestFromJellyfin().catch(() => []);
+  await Promise.allSettled([tmdbPostersForItems(latest.map((row) => row.posterId)), buildRequestPayload(), buildStatisticsPayload()]);
+  return { latest: latestCache.value?.length || 0, posters: itemPosterCache.size, seerr: seerrMediaCache.size };
+}
+
+async function buildStatisticsPayload(options = {}) {
+  const base = await widgetImageBase(options.requestBase, { forcePosters: options.forcePosters });
   const [movies, shows, users] = await Promise.all([
     db
-      .query(`SELECT unique_viewers, "Name" AS title FROM fs_most_popular_items($1,$2) LIMIT 5`, [6, "Movie"])
+      .query(`SELECT unique_viewers, "Name" AS title, "Id" AS id FROM fs_most_popular_items($1,$2) LIMIT 5`, [6, "Movie"])
       .then((result) => result.rows)
       .catch(() => []),
     db
-      .query(`SELECT unique_viewers, "Name" AS title FROM fs_most_popular_items($1,$2) LIMIT 5`, [6, "Series"])
+      .query(`SELECT unique_viewers, "Name" AS title, "Id" AS id FROM fs_most_popular_items($1,$2) LIMIT 5`, [6, "Series"])
       .then((result) => result.rows)
       .catch(() => []),
     db
@@ -1144,10 +1583,15 @@ async function buildStatisticsWidgets() {
       .then((result) => result.rows)
       .catch(() => []),
   ]);
+  const poster = await posterResolver(base, [...movies, ...shows].map((row) => row.id));
+  const links = await widgetLinkBase(options.requestBase);
   const items = [...movies, ...shows]
     .map((row) => ({
+      id: row.id,
       title: row.title || "Title",
       viewers: Number(row.unique_viewers || 0),
+      poster: poster(row.id),
+      link: itemHref(links, row.id),
     }))
     .sort((left, right) => right.viewers - left.viewers)
     .slice(0, 8);
@@ -1156,8 +1600,10 @@ async function buildStatisticsWidgets() {
     users: users.length,
     topTitle: items[0]?.title || "",
     topUser: users[0]?.name || "",
-    items,
+    items: items.map(({ id, ...row }) => row),
     people: users.map((row) => ({ name: row.name || "User", plays: Number(row.plays || 0) })),
+    banner: items.map((row) => poster.backdrop(row.id)).find(Boolean) || "",
+    partial: poster.partial,
   });
 }
 
@@ -1677,6 +2123,10 @@ async function stopWidgetSession(sessionId) {
   return jellyfinApi.stopSession(sessionId);
 }
 
+async function setWidgetSessionPaused(sessionId, paused) {
+  return jellyfinApi.sendPlaystateCommand(sessionId, paused ? "Pause" : "Unpause");
+}
+
 async function pauseWidgetDownload(id, paused) {
   return setDownloadPaused(id, paused);
 }
@@ -1760,6 +2210,9 @@ module.exports = {
   fetchAutobrrHits,
   retryFailedGrab,
   stopWidgetSession,
+  warmWidgetCaches,
+  withinDeadline,
+  setWidgetSessionPaused,
   pauseWidgetDownload,
   runWidgetRequestAction,
   refreshWidgetItem,

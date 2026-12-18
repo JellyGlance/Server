@@ -66,6 +66,7 @@ const {
   mergeRolePermissionMap,
 } = require("../classes/role-permissions");
 const { normalizeApiKeyScope } = require("../classes/api-key-scope");
+const { parseApiKeyExpiry } = require("../utils/api-key-auth");
 const { normalizeUserId, resolveActivityScope, resolveStatsUser, restrictQueryToUser, sendForbidden } = require("../classes/stats-access");
 const {
   assertSafeObjectKey,
@@ -6400,6 +6401,7 @@ router.get("/keys", async (req, res) => {
       ...item,
       scope: normalizeApiKeyScope(item.scope, { fallback: "full" }),
       lastUsed: item.lastUsed || null,
+      expiresAt: item.expiresAt || null,
     }))
   );
 });
@@ -6445,11 +6447,18 @@ router.post("/keys", async (req, res) => {
     return;
   }
 
+  const expiry = parseApiKeyExpiry(req.body?.expiresAt);
+  if (!expiry.ok) {
+    res.status(400);
+    res.send({ error: expiry.error });
+    return;
+  }
+
   let keys = config.api_keys || [];
 
   const uuid = randomUUID();
   const scope = normalizeApiKeyScope(req.body?.scope, { fallback: "widgets" });
-  const new_key = { name: name, key: uuid, scope, lastUsed: null };
+  const new_key = { name: name, key: uuid, scope, lastUsed: null, expiresAt: expiry.value };
 
   keys.push(new_key);
 
@@ -6466,10 +6475,27 @@ router.patch("/keys", async (req, res) => {
     res.send({ error: "No API key provided" });
     return;
   }
-  const nextScope = normalizeApiKeyScope(scope, { fallback: "" });
-  if (!nextScope) {
+  const changes = {};
+  if (scope !== undefined) {
+    changes.scope = normalizeApiKeyScope(scope, { fallback: "" });
+    if (!changes.scope) {
+      res.status(400);
+      res.send({ error: "Scope must be widgets, widgets-write, or full" });
+      return;
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(req.body, "expiresAt")) {
+    const expiry = parseApiKeyExpiry(req.body.expiresAt);
+    if (!expiry.ok) {
+      res.status(400);
+      res.send({ error: expiry.error });
+      return;
+    }
+    changes.expiresAt = expiry.value;
+  }
+  if (!Object.keys(changes).length) {
     res.status(400);
-    res.send({ error: "Scope must be widgets, widgets-write, or full" });
+    res.send({ error: "Nothing to update: send scope or expiresAt" });
     return;
   }
   const config = await new configClass().getConfig();
@@ -6479,7 +6505,7 @@ router.patch("/keys", async (req, res) => {
     res.send({ error: "API key does not exist" });
     return;
   }
-  const next = keys.map((obj) => (obj.key === key ? { ...obj, scope: nextScope } : obj));
+  const next = keys.map((obj) => (obj.key === key ? { ...obj, ...changes } : obj));
   await db.query('UPDATE app_config SET api_keys=$1 where "ID"=1', [JSON.stringify(next)]);
   res.send(next);
 });

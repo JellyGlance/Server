@@ -1,20 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Button, Form } from "react-bootstrap";
 import CheckLineIcon from "remixicon-react/CheckLineIcon";
 import ClipboardLineIcon from "remixicon-react/ClipboardLineIcon";
 import Download2LineIcon from "remixicon-react/Download2LineIcon";
 import ExternalLinkLineIcon from "remixicon-react/ExternalLinkLineIcon";
+import EyeLineIcon from "remixicon-react/EyeLineIcon";
 import SearchLineIcon from "remixicon-react/SearchLineIcon";
 import { useTranslation } from "react-i18next";
 import {
   DEFAULT_WIDGET_HOST,
   WIDGET_GROUPS,
+  WIDGET_PACK,
   downloadTextFile,
   widgetExportFiles,
 } from "../../../lib/widgetSnippets";
 import baseUrl from "../../../lib/baseurl";
-import ApiExplorer from "./apiExplorer";
 import { widgetFileIcon, widgetGroupIcon } from "./widgetKitIcons";
+
+// The preview pulls in the template parser, so it loads only when someone opens one.
+const WidgetPreview = lazy(() => import("./widgetPreview"));
 
 export default function ApiKeyWidgets({ keys = [], onMessage }) {
   const { t } = useTranslation();
@@ -23,6 +27,7 @@ export default function ApiKeyWidgets({ keys = [], onMessage }) {
   const [copied, setCopied] = useState("");
   const [group, setGroup] = useState("All");
   const [query, setQuery] = useState("");
+  const [previewing, setPreviewing] = useState(null);
 
   useEffect(() => {
     if (!keyValue && keys[0]?.key) {
@@ -169,6 +174,15 @@ export default function ApiKeyWidgets({ keys = [], onMessage }) {
                         </div>
                         <span className="api-key-widget-kind">{file.kind}</span>
                         <div className="api-key-widget-row-actions">
+                          {file.kind === "JSON" ? (
+                            <Button
+                              variant="outline-primary"
+                              onClick={() => setPreviewing(WIDGET_PACK.find((widget) => widget.id === file.id) || null)}
+                              title={t("SETTINGS_PAGE.WIDGET_PREVIEW")}
+                            >
+                              <EyeLineIcon size={15} />
+                            </Button>
+                          ) : null}
                           <Button
                             variant="outline-primary"
                             onClick={() => copyText(file.id, file.body)}
@@ -196,7 +210,11 @@ export default function ApiKeyWidgets({ keys = [], onMessage }) {
         <p className="api-key-widget-empty">{t("SETTINGS_PAGE.WIDGET_KIT_EMPTY")}</p>
       )}
 
-      <ApiExplorer onMessage={onMessage} />
+      {previewing ? (
+        <Suspense fallback={null}>
+          <WidgetPreview widget={previewing} host={host} onHide={() => setPreviewing(null)} />
+        </Suspense>
+      ) : null}
     </section>
   );
 }
