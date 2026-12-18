@@ -456,6 +456,18 @@ button.sj-stat:hover {
   }
 }
 
+/* Phones: two tiles a row; the server and quiet hours take a full row each. */
+@media (max-width: 600px) {
+  .sj-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sj-server,
+  .sj-quiet {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 900px) {
   .sj-row {
     grid-template-columns: 0.55rem minmax(0, 1fr) auto;

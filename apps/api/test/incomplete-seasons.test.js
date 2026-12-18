@@ -62,3 +62,13 @@ test("builds report rows with Sonarr and TVDB deep links", () => {
   assert.deepEqual(bluey.seasons[0].missingNumbers, [3, 4]);
   assert.equal(inc.buildReport(rows, {}).find((i) => i.title === "Dark"), undefined);
 });
+
+test("links an incomplete series to the Sonarr instance that has it", () => {
+  const rows = [{ series_id: "s1", series_name: "Dark", season: 2, episodes: 6, indexes: "{1,2,3,4,5,6}" }];
+  const sonarr = { url: "http://sonarr-hd:8989", name: "Sonarr" };
+  const sonarrSeries = [
+    { title: "Dark", tvdbId: 334824, titleSlug: "dark", sourceUrl: "http://sonarr-4k:8989", sourceName: "Sonarr 4K", seasons: [{ seasonNumber: 2, statistics: { episodeCount: 8 } }] },
+  ];
+  const items = inc.buildReport(rows, { sonarr, sonarrSeries, providerIds: { s1: { Tvdb: "334824" } } });
+  assert.equal(items[0].links.sonarr, "http://sonarr-4k:8989/series/dark");
+});

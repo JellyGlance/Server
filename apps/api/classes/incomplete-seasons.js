@@ -1,6 +1,7 @@
 const axios = require("axios");
 const db = require("../db");
 const API = require("./api-loader");
+const { arrLabel, listArrApps } = require("./arr-instances");
 const { getIntegrations } = require("./integration-store");
 const { stripTrailingSlashes, toSafeHttpUrl } = require("../utils/security");
 
@@ -65,8 +66,9 @@ function tvdbUrl(tvdbId) {
 }
 
 function sonarrUrl(sonarr, match) {
-  if (!sonarr?.url) return null;
-  if (match?.titleSlug) return `${sonarr.url}/series/${encodeURIComponent(match.titleSlug)}`;
+  const base = match?.sourceUrl || sonarr?.url;
+  if (!base) return null;
+  if (match?.titleSlug) return `${base}/series/${encodeURIComponent(match.titleSlug)}`;
   return null;
 }
 
@@ -107,7 +109,7 @@ function buildReport(seasonRows, { sonarr = null, sonarrSeries = [], providerIds
       tvdbId: finalTvdb,
       links: {
         sonarr: sonarrUrl(sonarr, match),
-        sonarrSearch: sonarr?.url && !match ? `${sonarr.url}/add/new?term=${encodeURIComponent(finalTvdb ? `tvdb:${finalTvdb}` : series.title || "")}` : null,
+        sonarrSearch: (match?.sourceUrl || sonarr?.url) && !match ? `${sonarr.url}/add/new?term=${encodeURIComponent(finalTvdb ? `tvdb:${finalTvdb}` : series.title || "")}` : null,
         tvdb: tvdbUrl(finalTvdb),
       },
       sonarrMatched: Boolean(match),
@@ -116,18 +118,18 @@ function buildReport(seasonRows, { sonarr = null, sonarrSeries = [], providerIds
   return items.sort((a, b) => b.missing - a.missing || String(a.title).localeCompare(String(b.title)));
 }
 
-async function getSonarr() {
+async function getSonarrInstances() {
   const integrations = await getIntegrations().catch(() => ({ arrApps: [] }));
-  const app = (integrations.arrApps || []).find(
-    (integration) => integration?.connected && /sonarr/i.test(String(integration.slug || integration.name || "")) && integration.values?.url && integration.values?.secret
-  );
-  if (!app) return null;
-  try {
-    const url = stripTrailingSlashes(toSafeHttpUrl(stripTrailingSlashes(app.values.url)));
-    return url ? { url, key: app.values.secret, name: app.name || "Sonarr" } : null;
-  } catch {
-    return null;
+  const out = [];
+  for (const app of listArrApps(integrations, { kind: "sonarr" })) {
+    try {
+      const url = stripTrailingSlashes(toSafeHttpUrl(stripTrailingSlashes(app.values.url)));
+      if (url) out.push({ url, key: app.values.secret, name: arrLabel(app), instanceId: app.instanceId });
+    } catch {
+      // Skip an instance with a bad URL and still try the others.
+    }
   }
+  return out;
 }
 
 async function fetchSonarrSeries(sonarr, http = axios) {
@@ -165,19 +167,29 @@ async function loadSeasons() {
 }
 
 async function getReport() {
-  const [rows, sonarr] = await Promise.all([loadSeasons(), getSonarr()]);
+  const [rows, instances] = await Promise.all([loadSeasons(), getSonarrInstances()]);
+  const sonarr = instances[0] || null;
   let sonarrSeries = [];
   let sonarrError = null;
-  if (sonarr) {
-    sonarrSeries = await fetchSonarrSeries(sonarr).catch((error) => {
-      sonarrError = error.response?.status ? `Sonarr returned ${error.response.status}` : "Sonarr did not respond";
-      return [];
-    });
+  if (instances.length) {
+    const lists = await Promise.all(
+      instances.map(async (instance) => {
+        const rowsForInstance = await fetchSonarrSeries(instance).catch((error) => {
+          const message = error.response?.status ? `Sonarr returned ${error.response.status}` : "Sonarr did not respond";
+          sonarrError = sonarrError || message;
+          return [];
+        });
+        return rowsForInstance.map((row) => ({ ...row, sourceUrl: instance.url, sourceName: instance.name }));
+      })
+    );
+    sonarrSeries = lists.flat();
   }
   const providerIds = await fetchProviderIds(rows.map((r) => r.series_id)).catch(() => ({}));
-  const items = buildReport(rows, { sonarr: sonarrError ? null : sonarr, sonarrSeries, providerIds });
+  const items = buildReport(rows, { sonarr: instances.length && sonarrSeries.length === 0 && sonarrError ? null : sonarr, sonarrSeries, providerIds });
   return {
-    sonarr: sonarr ? { configured: true, name: sonarr.name, error: sonarrError } : { configured: false },
+    sonarr: sonarr
+      ? { configured: true, name: sonarr.name, instances: instances.map((instance) => ({ name: instance.name, instanceId: instance.instanceId })), error: sonarrError }
+      : { configured: false },
     scannedSeries: new Set(rows.map((r) => r.series_id)).size,
     scannedSeasons: rows.length,
     summary: {

@@ -50,7 +50,8 @@ function ensureTable() {
            seerr_request_id text,
            created_at timestamptz NOT NULL DEFAULT NOW()
          );
-         CREATE INDEX IF NOT EXISTS jg_request_routing_log_created_idx ON jg_request_routing_log (created_at DESC);`
+         CREATE INDEX IF NOT EXISTS jg_request_routing_log_created_idx ON jg_request_routing_log (created_at DESC);
+         ALTER TABLE jg_request_routing_log ADD COLUMN IF NOT EXISTS target_name text;`
       )
       .catch((error) => {
         tableReady = null;
@@ -227,8 +228,8 @@ function routeRequest(rules, user, { mediaType, genres = [] } = {}) {
 async function logRouting(user, entry = {}) {
   await ensureTable();
   await db.query(
-    `INSERT INTO jg_request_routing_log (user_key, user_name, media_type, media_id, title, genres, route_id, route_name, decision, outcome, seerr_request_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    `INSERT INTO jg_request_routing_log (user_key, user_name, media_type, media_id, title, genres, route_id, route_name, decision, outcome, seerr_request_id, target_name)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
     [
       userKey(user),
       userName(user),
@@ -241,6 +242,7 @@ async function logRouting(user, entry = {}) {
       entry.decision,
       entry.outcome || null,
       entry.seerrRequestId == null ? null : String(entry.seerrRequestId),
+      entry.target ? [entry.target.serverName || `Server ${entry.target.serverId}`, entry.target.rootFolder].filter(Boolean).join(" · ") : null,
     ]
   );
 }

@@ -284,16 +284,17 @@ async function listGenreChart({ days = 7, limit = 8, libraryId = "" } = {}) {
   let rows = [];
   try {
   const result = await db.query(
-    `SELECT g.genre AS "Name", COUNT(*)::int AS "Plays"
+    // Grouped without case ("Crime" and "crime" are one genre), shown with the most used spelling.
+    `SELECT mode() WITHIN GROUP (ORDER BY btrim(g.genre)) AS "Name", COUNT(*)::int AS "Plays"
        FROM jf_playback_activity a
        LEFT JOIN jf_library_episodes e ON e."EpisodeId" = COALESCE(a."EpisodeId", a."NowPlayingItemId")
        JOIN jf_library_items i ON i."Id" = COALESCE(e."SeriesId", a."NowPlayingItemId")
        CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(i."Genres", '[]'::jsonb)) AS g(genre)
       WHERE a."ActivityDateInserted" >= now() - make_interval(days => $1)
         AND i.archived IS NOT TRUE${lib}
-        AND g.genre <> ''
-      GROUP BY g.genre
-      ORDER BY COUNT(*) DESC, g.genre
+        AND btrim(g.genre) <> ''
+      GROUP BY lower(btrim(g.genre))
+      ORDER BY COUNT(*) DESC, lower(btrim(g.genre))
       LIMIT $2`,
     params
   );
