@@ -48,3 +48,33 @@ export async function copyText(text) {
     document.body.removeChild(textarea);
   }
 }
+
+function pad(value) {
+  return String(value).padStart(2, "0");
+}
+
+/** A local calendar date as the YYYY-MM-DD a date input uses. */
+export function toDateInputValue(value) {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * A date input's YYYY-MM-DD as the end of that day in the browser's time zone,
+ * as ISO, so a key set to expire "on the 31st" works for the whole of the 31st.
+ * Blank or malformed input gives null (no expiry).
+ */
+export function expiryFromDateInput(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59, 999);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function isKeyExpired(expiresAt, now = Date.now()) {
+  if (!expiresAt) return false;
+  const time = Date.parse(expiresAt);
+  return Number.isFinite(time) && time <= now;
+}

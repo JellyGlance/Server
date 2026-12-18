@@ -178,8 +178,7 @@ class EmbyAPI {
             "X-MediaBrowser-Token": this.config.JF_API_KEY,
           },
           params: {
-            fields:
-              "MediaSources,DateCreated,Genres,Overview,ProviderIds,ExternalUrls,CriticRating,OfficialRating,CommunityRating,Studios,Tags,People,PremiereDate,ProductionYear,SeriesId,SeasonId,IndexNumber,ParentIndexNumber",
+            fields: params?.fields || "MediaSources,DateCreated,Genres,Overview,ProviderIds,ExternalUrls,CriticRating,OfficialRating,CommunityRating,Studios,Tags,People,PremiereDate,ProductionYear,SeriesId,SeasonId,IndexNumber,ParentIndexNumber",
             startIndex: startIndex,
             recursive: recursive,
             limit: limit,
@@ -394,7 +393,7 @@ class EmbyAPI {
     }
   }
 
-  async getRecentlyAdded({ libraryid, limit = 20, userid }) {
+  async getRecentlyAdded({ libraryid, limit = 20, userid, fields = "MediaSources,DateCreated,Genres" }) {
     if (!this.configReady) {
       const success = await this.#fetchConfig();
       if (!success) {
@@ -430,7 +429,7 @@ class EmbyAPI {
           "X-MediaBrowser-Token": this.config.JF_API_KEY,
         },
         params: {
-          fields: "MediaSources,DateCreated,Genres",
+          fields,
         },
       });
 
@@ -499,8 +498,16 @@ class EmbyAPI {
   }
 
   async stopSession(sessionId) {
+    return this.sendPlaystateCommand(sessionId, "Stop");
+  }
+
+  // Stop, Pause or Unpause a live session.
+  async sendPlaystateCommand(sessionId, command) {
     if (!this.configReady || !sessionId) throw this.#notReady();
-    await this.#post(`/Sessions/${encodeURIComponent(sessionId)}/Playing/Stop`);
+    if (!["Stop", "Pause", "Unpause"].includes(command)) {
+      throw Object.assign(new Error("Unsupported playstate command"), { statusCode: 400 });
+    }
+    await this.#post(`/Sessions/${encodeURIComponent(sessionId)}/Playing/${command}`);
     return { ok: true };
   }
 
