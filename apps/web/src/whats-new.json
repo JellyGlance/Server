@@ -1,4 +1,31 @@
 {
+  "1.4.4-beta.3": [
+    {
+      "icon": "rocket",
+      "title": "1.4.4 Beta 3",
+      "body": "The third 1.4.4 beta. The big one is the Homarr & Homepage widget kit, so if you run a dashboard, add a few widgets and tell us how they look. Report anything odd on Discord or GitHub."
+    },
+    {
+      "icon": "palette",
+      "title": "Homarr & Homepage Widgets",
+      "body": "Settings has a new Homarr & Homepage page with 36 ready-made widgets: now playing, recently added, requests, downloads, calendar, storage, health and more. Homarr widgets import as one file each and never contain your API key, and you can preview every widget at small, wide and tall sizes before adding it. Posters load on HTTPS dashboards and open the title in JellyGlance when clicked."
+    },
+    {
+      "icon": "movie",
+      "title": "Widgets You Can Act On",
+      "body": "With a Widgets + write key, widgets have buttons: pause or resume downloads, pause, resume or stop a stream, and approve, decline or retry requests. Now playing also shows each stream's quality, direct play or transcode (and why), audio, subtitles, bitrate, time left and whether the viewer is on your network."
+    },
+    {
+      "icon": "speed",
+      "title": "Faster Dashboards",
+      "body": "Widgets answer from a cache and refresh behind the scenes, and JellyGlance warms that cache when it starts, so a dashboard no longer hangs for 10 to 20 seconds after a restart. Pausing or resuming a download now updates its button straight away."
+    },
+    {
+      "icon": "shield",
+      "title": "API Keys And App Sign-Ins",
+      "body": "API keys can have an expiry date, you can view a whole key again, and copying a new key works on plain HTTP. The companion app now stays signed in for 7 days and renews itself while you use it; browser sign-ins still last 12 hours. vite moves to 8.4.4 and semver to 6.3.2 / 7.8.6 for security advisories."
+    }
+  ],
   "1.4.4-beta.2": [
     {
       "icon": "rocket",
