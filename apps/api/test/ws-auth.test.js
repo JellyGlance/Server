@@ -12,9 +12,17 @@ const SECRET = process.env.JWT_SECRET;
 const VIEWER = { id: "viewer-1", username: "viewer", authMode: "local" };
 const DISABLED = { id: "disabled-1", username: "gone", authMode: "local" };
 const BROKEN = { id: "broken-1", username: "broken", authMode: "local" };
+const CHANGING = { id: "changing-1", username: "changing", authMode: "local" };
+// The role the CHANGING account has right now; tests change it while a socket stays open.
+const changingAccess = { role: "Admin" };
 
 async function resolveAccess(user) {
   if (user.id === BROKEN.id) throw new Error("database down");
+  if (user.id === CHANGING.id) {
+    if (changingAccess.role === "Disabled") return { user: { ...user, role: "Disabled" }, permissions: { dashboard: false } };
+    const admin = changingAccess.role === "Admin";
+    return { user: { ...user, role: changingAccess.role }, permissions: { dashboard: true, users: admin } };
+  }
   if (user.id === DISABLED.id) return { user: { ...user, role: "Disabled" }, permissions: { dashboard: false } };
   return { user: { ...user, role: "Viewer" }, permissions: { dashboard: true, users: false } };
 }
@@ -27,7 +35,8 @@ test.before(async () => {
   server = http.createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   url = `http://127.0.0.1:${server.address().port}`;
-  setupWebSocketServer(server, "", { resolveAccess, internalUrl: url });
+  // Recheck access on every push so role changes show up at once in these tests.
+  setupWebSocketServer(server, "", { resolveAccess, internalUrl: url, accessRecheckMs: 0 });
 });
 
 test.after(async () => {
@@ -101,4 +110,36 @@ test("the internal client can still relay updates to everyone", async () => {
   const received = nextEvent(listener.socket, "GeneralAlert", 2000);
   internal.socket.emit("message", JSON.stringify({ tag: "GeneralAlert", message: { type: "Success", message: "Sync completed" } }));
   assert.deepEqual(await received, { type: "Success", message: "Sync completed" });
+});
+
+const LIVE = [{ Id: "s1", UserId: "someone-else", RemoteEndPoint: "203.0.113.9", DeviceId: "tv-1" }];
+
+test("an open socket loses the full session list when its account is demoted", async () => {
+  changingAccess.role = "Admin";
+  const internal = await open(jwt.sign({ user: "internal" }, SECRET, { algorithm: "HS256" }));
+  const client = await open(sign(CHANGING));
+  assert.equal(client.error, null);
+
+  let received = nextEvent(client.socket, "sessions", 2000);
+  internal.socket.emit("message", JSON.stringify({ tag: "sessions", message: LIVE }));
+  assert.equal((await received)?.length, 1, "an admin sees every session");
+
+  changingAccess.role = "Viewer";
+  received = nextEvent(client.socket, "sessions", 2000);
+  internal.socket.emit("message", JSON.stringify({ tag: "sessions", message: LIVE }));
+  assert.deepEqual(await received, [], "after the demotion, other people's sessions are gone");
+});
+
+test("an open socket is disconnected when its account is disabled", async () => {
+  changingAccess.role = "Admin";
+  const internal = await open(jwt.sign({ user: "internal" }, SECRET, { algorithm: "HS256" }));
+  const client = await open(sign(CHANGING));
+  assert.equal(client.error, null);
+
+  changingAccess.role = "Disabled";
+  const dropped = new Promise((resolve) => client.socket.once("disconnect", () => resolve(true)));
+  const leaked = nextEvent(client.socket, "sessions", 1000);
+  internal.socket.emit("message", JSON.stringify({ tag: "sessions", message: LIVE }));
+  assert.equal(await leaked, null, "no sessions are sent to a disabled account");
+  assert.equal(await Promise.race([dropped, new Promise((resolve) => setTimeout(() => resolve(false), 2000))]), true);
 });

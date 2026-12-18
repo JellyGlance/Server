@@ -86,3 +86,13 @@ test("friends' diary rows become one card per library film, most friends first, 
   assert.equal(arrival.friends[0].liked, true);
   assert.equal(letterboxd.groupFriendsWatching(rows, films, { limit: 1 }).length, 1);
 });
+
+test("review text has no tags left, even from nested markup, and keeps a <3", () => {
+  const feed = FEED.replace(
+    "<p>Uncanny &amp; disturbing.</p><p>Second paragraph.</p>",
+    "<p><<b>script>alert(1)<</b>/script>Loved it &lt;3</p>"
+  );
+  const [review] = letterboxd.parseFeed(feed, "member");
+  assert.doesNotMatch(review.review, /<[a-z!/?]/i, "nothing that could open a tag survives");
+  assert.match(review.review, /Loved it <3/);
+});

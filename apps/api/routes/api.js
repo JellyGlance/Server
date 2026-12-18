@@ -4571,8 +4571,11 @@ async function getArrLinks(item, liveItem, seriesLiveItem) {
 
   if (item.Type === "Movie") {
     const tmdbId = firstProviderId(liveItem?.ProviderIds, ["Tmdb", "TMDb", "TheMovieDb"]);
-    for (const radarr of radarrs) {
-      const match = await getArrItemByProvider(radarr, "movie", tmdbId);
+    // Instances are looked up together (each lookup returns null on failure, keeping its search
+    // link), so unreachable instances don't add their timeouts one after another.
+    const matches = await Promise.all(radarrs.map((radarr) => getArrItemByProvider(radarr, "movie", tmdbId)));
+    radarrs.forEach((radarr, index) => {
+      const match = matches[index];
       const base = cleanIntegrationUrl(radarr.values?.url);
       links.push({
         name: arrLabel(radarr),
@@ -4581,14 +4584,15 @@ async function getArrLinks(item, liveItem, seriesLiveItem) {
         url: match?.titleSlug ? `${base}/movie/${match.titleSlug}` : `${base}/add/new?term=${encodeURIComponent(tmdbId ? `tmdb:${tmdbId}` : item.Name || "")}`,
         matched: Boolean(match),
       });
-    }
+    });
   }
 
   if (["Series", "Season", "Episode"].includes(item.Type)) {
     const providerIds = seriesLiveItem?.ProviderIds || liveItem?.ProviderIds;
     const tvdbId = firstProviderId(providerIds, ["Tvdb", "TVDB", "TheTVDB"]);
-    for (const sonarr of sonarrs) {
-      const match = await getArrItemByProvider(sonarr, "series", tvdbId);
+    const matches = await Promise.all(sonarrs.map((sonarr) => getArrItemByProvider(sonarr, "series", tvdbId)));
+    sonarrs.forEach((sonarr, index) => {
+      const match = matches[index];
       const base = cleanIntegrationUrl(sonarr.values?.url);
       links.push({
         name: arrLabel(sonarr),
@@ -4597,7 +4601,7 @@ async function getArrLinks(item, liveItem, seriesLiveItem) {
         url: match?.titleSlug ? `${base}/series/${match.titleSlug}` : `${base}/add/new?term=${encodeURIComponent(tvdbId ? `tvdb:${tvdbId}` : item.SeriesName || item.Name || "")}`,
         matched: Boolean(match),
       });
-    }
+    });
   }
 
   return links;

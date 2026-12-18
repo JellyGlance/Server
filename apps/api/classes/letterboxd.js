@@ -92,15 +92,27 @@ function tag(xml, name) {
   return match ? decode(match[1]).trim() : "";
 }
 
+// Plain text from HTML: tags are removed until none are left (one pass can leave "<script"
+// behind from nested input like "<<b>script>"), then any "<" that could still open a tag goes
+// too. A "<" before anything else stays, so "<3" survives.
+function stripTags(html) {
+  let text = String(html || "");
+  for (let previous = null; previous !== text; ) {
+    previous = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  }
+  return text.replace(/<(?=[a-z!/?])/gi, "");
+}
+
 // The review is the description without the poster paragraph; a plain diary entry's text is
 // only "Watched on <date>." and is not a review.
 function reviewText(description, guid) {
   if (!/^letterboxd-review-/.test(guid)) return null;
-  const text = decode(description)
+  const html = decode(description)
     .replace(/<p>\s*<img[^>]*>\s*<\/p>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>\s*<p>/gi, "\n\n")
-    .replace(/<[^>]+>/g, "")
+    .replace(/<\/p>\s*<p>/gi, "\n\n");
+  const text = stripTags(html)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return text && !/^Watched on /i.test(text) ? text.slice(0, 4000) : null;

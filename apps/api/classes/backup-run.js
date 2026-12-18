@@ -188,8 +188,7 @@ async function deleteSchedule(id, deps) {
   return update(d, (all) => {
     const saved = all.schedules.find((item) => item.id === id);
     if (!saved) return { result: { ok: false, notFound: true } };
-    const states = { ...all.states };
-    delete states[id];
+    const states = Object.fromEntries(Object.entries(all.states || {}).filter(([key]) => key !== saved.id));
     return { patch: { [lists.LIST_KEY]: all.schedules.filter((item) => item.id !== id), [lists.STATES_KEY]: states }, result: { ok: true, schedule: saved } };
   });
 }

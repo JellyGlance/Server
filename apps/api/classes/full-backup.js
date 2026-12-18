@@ -451,8 +451,12 @@ function inspectForList(filePath) {
 
 const isZip = (filePath) => /\.zip$/i.test(filePath);
 
+// A fresh directory with a random name, created 0700, so nothing else on the machine can
+// pre-create or symlink it (the shared OS temp dir is the fallback).
 function tempDirFor(dir) {
-  return path.join(dir || os.tmpdir(), `.restore-${process.pid}-${Date.now()}`);
+  const base = dir || os.tmpdir();
+  fs.mkdirSync(base, { recursive: true });
+  return fs.mkdtempSync(path.join(base, ".restore-"));
 }
 
 // Is this file restorable here? For a zip the structure, manifest and checksums are checked first, then the dump inside.

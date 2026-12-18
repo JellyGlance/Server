@@ -41,23 +41,39 @@ function httpError(message, statusCode = 400) {
   return Object.assign(new Error(message), { statusCode });
 }
 
+// Provider IDs are checked on every instance before any title match, and a title-only match
+// counts only when it is the single one across all instances: the result can be deleted, so an
+// ambiguous title resolves to nothing rather than to whichever instance answered first.
+async function findArrMatch(apps, path, params, item, ids, arrGet) {
+  if (params) {
+    for (const app of apps) {
+      const rows = await arrGet(app, path, params).catch(() => []);
+      if (Array.isArray(rows) && rows[0]) return { app, row: rows[0] };
+    }
+  }
+  const libraries = await Promise.all(apps.map(async (app) => ({ app, rows: await arrGet(app, path).catch(() => []) })));
+  if (ids.imdb) {
+    for (const { app, rows } of libraries) {
+      const row = (Array.isArray(rows) ? rows : []).find((candidate) => candidate.imdbId === ids.imdb);
+      if (row) return { app, row };
+    }
+  }
+  const title = normalizeTitle(item.name);
+  const titleMatches = libraries.flatMap(({ app, rows }) =>
+    (Array.isArray(rows) ? rows : [])
+      .filter((row) => normalizeTitle(row.title) === title && (!item.year || Number(row.year) === Number(item.year)))
+      .map((row) => ({ app, row }))
+  );
+  return titleMatches.length === 1 ? titleMatches[0] : null;
+}
+
 async function createArrCleanupClient() {
   const integrations = await getIntegrations();
   const radarrs = listArrApps(integrations, { kind: "radarr" });
   const sonarrs = listArrApps(integrations, { kind: "sonarr" });
   const cache = new Map();
 
-  async function lookupOnApps(apps, path, params, item, ids) {
-    for (const app of apps) {
-      let rows = params ? await arrGet(app, path, params).catch(() => []) : [];
-      if (!Array.isArray(rows) || !rows.length) {
-        const all = await arrGet(app, path).catch(() => []);
-        rows = (all || []).filter((row) => (ids.imdb && row.imdbId === ids.imdb) || (normalizeTitle(row.title) === normalizeTitle(item.name) && (!item.year || Number(row.year) === Number(item.year))));
-      }
-      if (rows?.[0]) return { app, row: rows[0] };
-    }
-    return null;
-  }
+  const lookupOnApps = (apps, path, params, item, ids) => findArrMatch(apps, path, params, item, ids, arrGet);
 
   // Find the Radarr movie or Sonarr series for a media server item, trying every instance.
   async function resolve(item) {
@@ -110,4 +126,4 @@ function createMediaServerCleanupClient() {
   };
 }
 
-module.exports = { createArrCleanupClient, createMediaServerCleanupClient };
+module.exports = { createArrCleanupClient, createMediaServerCleanupClient, findArrMatch };

@@ -352,6 +352,14 @@ async function ensureArrRootFolderForSeerrItem(item, rootFolder) {
 
   const isTv = mediaType === "tv";
   const resource = isTv ? "series" : "movie";
+  // Arr item ids are local to each instance, so the same id on another Sonarr or Radarr can be
+  // a different title. A candidate only counts when its provider id matches the Seerr media,
+  // and without one nothing is moved.
+  const providerField = isTv ? "tvdbId" : "tmdbId";
+  const providerId = media[providerField];
+  if (providerId == null || providerId === "") {
+    return { updated: false, reason: "missing provider id" };
+  }
   const integrations = await getIntegrations();
   const hit = await firstArrMatch(integrations, isTv ? "sonarr" : "radarr", async (candidate) => {
     try {
@@ -359,7 +367,7 @@ async function ensureArrRootFolderForSeerrItem(item, rootFolder) {
         joinSafeHttpUrl(cleanIntegrationUrl(candidate.values.url), `/api/v3/${resource}/${encodeURIComponent(externalId)}`),
         { timeout: 15000, headers: { "X-Api-Key": candidate.values.secret } }
       );
-      return data;
+      return data && String(data[providerField]) === String(providerId) ? data : null;
     } catch {
       return null;
     }

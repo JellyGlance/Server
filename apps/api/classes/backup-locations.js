@@ -207,14 +207,14 @@ function recordCopy(copies = {}, filename, location, result, at = new Date().toI
   return Object.fromEntries(kept);
 }
 
+// Rebuilds the records instead of deleting by name, so a request-supplied name never becomes
+// a property write (and "__proto__" and friends can't reach the prototype).
 function forgetCopy(copies = {}, filename, locationId) {
-  if (!copies[filename]?.[locationId]) return copies;
-  const rest = { ...copies[filename] };
-  delete rest[locationId];
-  const next = { ...copies };
-  if (Object.keys(rest).length) next[filename] = rest;
-  else delete next[filename];
-  return next;
+  if (!Object.hasOwn(copies, filename) || !Object.hasOwn(copies[filename] || {}, locationId)) return copies;
+  const rest = Object.entries(copies[filename]).filter(([key]) => key !== locationId);
+  return Object.fromEntries(
+    Object.entries(copies).flatMap(([key, value]) => (key !== filename ? [[key, value]] : rest.length ? [[key, Object.fromEntries(rest)]] : []))
+  );
 }
 
 function forgetLocation(copies = {}, locationId) {

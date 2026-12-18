@@ -1090,14 +1090,23 @@ router.post("/upload", (req, res) => {
       return;
     }
 
+    // Work from the backup directory plus multer's (sanitized) file name, never the path the
+    // upload reports, so every file operation below stays inside the backup directory.
+    let uploadedPath;
+    try {
+      uploadedPath = safeJoin(getBackupDir(), req.file.filename);
+    } catch {
+      res.status(400).send("Invalid backup file name");
+      return;
+    }
     const kind = classifyBackupFile(req.file.filename);
     const reject = (message) => {
-      fs.rmSync(req.file.path, { force: true });
+      fs.rmSync(uploadedPath, { force: true });
       res.status(400).send(message);
     };
     const head = (() => {
       try {
-        const fd = fs.openSync(req.file.path, "r");
+        const fd = fs.openSync(uploadedPath, "r");
         const buffer = Buffer.alloc(5);
         fs.readSync(fd, buffer, 0, 5, 0);
         fs.closeSync(fd);
@@ -1111,7 +1120,7 @@ router.post("/upload", (req, res) => {
       return;
     }
     if (kind === "full") {
-      const checked = await verifyZip(req.file.path);
+      const checked = await verifyZip(uploadedPath);
       if (!checked.ok) {
         reject(`That zip is not a valid Full backup: ${checked.error}`);
         return;
@@ -1124,7 +1133,7 @@ router.post("/upload", (req, res) => {
 
     res.json({
       fileName: req.file.filename,
-      filePath: req.file.path,
+      filePath: uploadedPath,
     });
   });
 });

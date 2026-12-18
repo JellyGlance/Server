@@ -9,6 +9,11 @@ let socketClient;
 let io; // Store the socket.io server instance
 // Looks up a signed-in user's current role and permissions (server.js resolveTokenAccess).
 let resolveAccess = null;
+// How long a socket's role and permissions are trusted before they are looked up again. Sessions
+// are pushed about once a second, so this keeps the lookup off the hot path while a role change,
+// a disabled account or an expired sign-in still takes effect on open sockets.
+const ACCESS_RECHECK_MS = 15 * 1000;
+let accessRecheckMs = ACCESS_RECHECK_MS;
 const JWT_SECRET = process.env.JWT_SECRET;
 const INTERNAL_USER = "internal";
 const DEFAULT_INTERNAL_URL = "http://127.0.0.1:3000";
@@ -71,10 +76,41 @@ async function authorizeSocket(socket) {
   socket.user = access.user;
   socket.permissions = access.permissions;
   socket.internal = false;
+  socket.tokenUser = decoded.user;
+  socket.tokenExp = typeof decoded.exp === "number" ? decoded.exp : null;
+  socket.accessCheckedAt = Date.now();
+}
+
+// Whether an open socket may still receive live data. Its access is looked up again once it is
+// older than accessRecheckMs; a lookup that fails keeps the last known access rather than
+// dropping everyone while the database is busy.
+async function refreshSocketAccess(socket, now = Date.now()) {
+  if (socket.internal) return true;
+  if (socket.tokenExp && now >= socket.tokenExp * 1000) return false;
+  if (now - (socket.accessCheckedAt || 0) < accessRecheckMs) return true;
+  if (!socket.accessPending) {
+    socket.accessPending = Promise.resolve()
+      .then(() => resolveAccess(socket.tokenUser))
+      .then(
+        (access) => {
+          socket.accessCheckedAt = Date.now();
+          if (!access?.permissions?.dashboard) return false;
+          socket.user = access.user;
+          socket.permissions = access.permissions;
+          return true;
+        },
+        () => true
+      )
+      .finally(() => {
+        socket.accessPending = null;
+      });
+  }
+  return socket.accessPending;
 }
 
 const setupWebSocketServer = (server, namespacePath, options = {}) => {
   resolveAccess = typeof options.resolveAccess === "function" ? options.resolveAccess : null;
+  accessRecheckMs = Number.isFinite(options.accessRecheckMs) ? options.accessRecheckMs : ACCESS_RECHECK_MS;
   io = socketIO(server, { path: namespacePath + "/socket.io" });
 
   getSocketClient(options.internalUrl || DEFAULT_INTERNAL_URL).connect();
@@ -117,11 +153,18 @@ const sendToAllClients = (message) => {
 };
 
 // Live sessions name who is watching what, from where, so each socket gets only what its
-// account may see (see classes/session-visibility.js).
-const emitSessions = (ioInstance, sessions) => {
-  for (const socket of ioInstance.sockets.sockets.values()) {
-    socket.emit("sessions", visibleSessions(socket, sessions));
-  }
+// account may see now (see classes/session-visibility.js); a socket that has lost access is
+// disconnected instead.
+const emitSessions = async (ioInstance, sessions) => {
+  await Promise.all(
+    [...ioInstance.sockets.sockets.values()].map(async (socket) => {
+      if (!(await refreshSocketAccess(socket))) {
+        socket.disconnect(true);
+        return;
+      }
+      socket.emit("sessions", visibleSessions(socket, sessions));
+    })
+  );
 };
 
 const sendUpdate = async (tag, message) => {
@@ -132,7 +175,7 @@ const sendUpdate = async (tag, message) => {
   const ioInstance = webSocketServerSingleton.getInstance();
   if (ioInstance) {
     if (tag === "sessions") {
-      emitSessions(ioInstance, message);
+      await emitSessions(ioInstance, message);
     } else {
       ioInstance.emit(tag, message);
     }

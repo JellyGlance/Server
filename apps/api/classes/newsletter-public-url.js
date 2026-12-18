@@ -4,7 +4,9 @@
 // previews). When no base is available, callers should render a text fallback.
 
 function trimBase(value) {
-  return String(value || "").trim().replace(/\/+$/, "");
+  let text = String(value || "").trim();
+  while (text.endsWith("/")) text = text.slice(0, -1);
+  return text;
 }
 
 function looksLikeHttpUrl(value) {

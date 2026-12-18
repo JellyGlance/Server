@@ -128,6 +128,9 @@ function nextInstanceId(name, existing = []) {
 
 function ensureUniqueInstanceIds(integrations = {}) {
   const seen = new Set();
+  // Every ID already in use, so a fallback for a blank or duplicate ID never takes the ID of an
+  // app further down the list (which would then be renamed in its turn).
+  const reserved = new Set((integrations.arrApps || []).map((app) => String(app?.instanceId || "").trim()).filter(Boolean));
   let changed = false;
   const arrApps = (integrations.arrApps || []).map((app, index) => {
     let id = String(app?.instanceId || "").trim();
@@ -135,7 +138,7 @@ function ensureUniqueInstanceIds(integrations = {}) {
       const name = String(app?.name || app?.slug || "arr").replace(/\s+/g, "") || "arr";
       let suffix = index;
       id = `${name}-${suffix}`;
-      while (seen.has(id)) {
+      while (seen.has(id) || reserved.has(id)) {
         suffix += 1;
         id = `${name}-${suffix}`;
       }

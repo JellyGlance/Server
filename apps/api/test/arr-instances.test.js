@@ -149,3 +149,16 @@ test("a Bazarr pairs only with Sonarr/Radarr instances that still exist", () => 
   assert.deepEqual(paired.map((app) => app.instanceId), ["Radarr-extra", "Sonarr-0"]);
   assert.deepEqual(pairedArrApps({ arrApps: [bazarr] }, { values: {} }), []);
 });
+
+test("ensureUniqueInstanceIds never gives a blank app an ID a later app already has", () => {
+  const unique = ensureUniqueInstanceIds({
+    arrApps: [
+      { name: "Radarr", instanceId: "" },
+      { name: "Radarr", instanceId: "Radarr-0" },
+    ],
+  });
+  const ids = unique.arrApps.map((app) => app.instanceId);
+  assert.equal(ids[1], "Radarr-0", "the later app keeps its saved ID");
+  assert.notEqual(ids[0], "Radarr-0");
+  assert.equal(new Set(ids).size, 2);
+});

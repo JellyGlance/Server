@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const express = require("express");
+const { rateLimit } = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
 const { refreshSession } = require("../classes/session-refresh");
 
@@ -24,7 +25,8 @@ function fakeAuthenticate(currentRole) {
 async function post(token, role = "Admin", body) {
   const app = express();
   app.use(express.json());
-  app.post("/auth/refresh", fakeAuthenticate(role), refreshSession(SECRET));
+  // Rate limited like the real route (server.js mounts it behind apiRateLimit).
+  app.post("/auth/refresh", rateLimit({ windowMs: 60 * 1000, limit: 100 }), fakeAuthenticate(role), refreshSession(SECRET));
   const server = app.listen(0);
   try {
     const { port } = server.address();
