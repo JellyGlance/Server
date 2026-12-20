@@ -841,8 +841,27 @@ async function deleteDownload(id, { deleteFiles = false } = {}) {
   return { ok: true, item };
 }
 
+// The queue is only re-read every few minutes, so the stored row takes the new state at once
+// and widgets show the right Pause/Resume button straight after an action.
+async function markStoredPaused(data, id, paused) {
+  await saveIntegrationData({
+    downloads: {
+      ...data.downloads,
+      items: (data.downloads?.items || []).map((row) =>
+        row.id === id ? { ...row, state: paused ? "paused" : Number(row.progress || 0) >= 100 ? "seeding" : "downloading" } : row
+      ),
+    },
+  });
+}
+
 async function setDownloadPaused(id, paused) {
-  const { item, client } = await getDownloadItem(id);
+  const { item, client, data } = await getDownloadItem(id);
+  const result = await sendDownloadPaused(item, client, paused);
+  await markStoredPaused(data, id, paused).catch((error) => console.error("Unable to store download state:", error.message));
+  return result;
+}
+
+async function sendDownloadPaused(item, client, paused) {
   const kind = clientKind(client);
 
   if (kind === "qbittorrent") {

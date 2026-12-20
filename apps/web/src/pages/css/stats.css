@@ -599,7 +599,6 @@
     linear-gradient(135deg, rgba(var(--primary-rgb), 0.12), rgba(var(--secondary-rgb), 0.045)),
     rgba(14, 18, 26, 0.94);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.24);
-  backdrop-filter: blur(18px);
 }
 
 .stats-workbench {
@@ -1025,4 +1024,31 @@ a.stats-rank-row:hover {
 .page-tabs-hub .watch-stats {
   max-width: none;
   margin: 0;
+}
+
+/* "+12% vs previous 30 days" under the summary numbers. */
+.stats-overview-kpis .stats-compare {
+  grid-column: 2;
+  color: var(--muted-text-color);
+  font-size: 0.74rem;
+}
+
+.stats-overview-kpis .stats-compare.is-up {
+  color: #4ade80;
+}
+
+.stats-overview-kpis .stats-compare.is-down {
+  color: #f87171;
+}
+
+/* Not the 25px card icon (.stats-overview-kpis svg). */
+.stats-overview-kpis .stats-sparkline {
+  grid-column: 2;
+  grid-row: auto;
+  width: 112px;
+  height: 26px;
+  color: inherit;
+  display: block;
+  margin-top: 2px;
+  overflow: visible;
 }

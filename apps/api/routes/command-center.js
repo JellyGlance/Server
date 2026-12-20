@@ -1,4 +1,5 @@
 const express = require("express");
+const { getIntegrationData } = require("../classes/integration-store");
 const cleanuparr = require("../classes/cleanuparr");
 const API = require("../classes/api-loader");
 const { getAuditLog, mergeSettings, addAuditEntry, getSettings } = require("../classes/admin-history");
@@ -10,6 +11,7 @@ const {
   MAX_RETENTION_DAYS,
 } = require("../classes/playback-rollups");
 const db = require("../db");
+const { withDateLabels } = require("../classes/widget-labels");
 const { getUserPreferences, saveUserTheme } = require("../classes/user-preferences");
 const Config = require("../classes/config");
 const {
@@ -55,12 +57,14 @@ const {
   fetchAutobrrHits,
   retryFailedGrab,
   stopWidgetSession,
+  setWidgetSessionPaused,
   pauseWidgetDownload,
   runWidgetRequestAction,
   refreshWidgetItem,
   getJellyfinStatus,
 } = require("../classes/command-center");
 const { canViewAllUsers } = require("../classes/stats-access");
+const { visibleSessions } = require("../classes/session-visibility");
 
 function canUseWidgetWrite(req) {
   if (req.apiKeyScope === "widgets-write" || req.apiKeyScope === "full") return true;
@@ -85,7 +89,10 @@ router.get("/item-glance/:id", async (req, res) => {
 router.get("/downloads/stitched", async (req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Downloads with matching requests' */
   try {
-    res.send({ items: await stitchDownloads() });
+    const [items, integrationData] = await Promise.all([stitchDownloads(), getIntegrationData()]);
+    // clients/syncedAt: how each client answered the last queue sync, so the page does not show a
+    // green light for a client that failed.
+    res.send({ items, clients: integrationData.downloads?.clients || [], syncedAt: integrationData.downloads?.syncedAt || null });
   } catch (error) {
     console.error("Download stitch failed:", error);
     res.status(503).send({ error: "Unable to stitch downloads" });
@@ -120,7 +127,7 @@ router.get("/widgets", async (_req, res) => {
 router.get("/widgets/homepage", async (req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Dashboard snapshot' */
   try {
-    res.send(await buildHomepageWidgets());
+    res.send(withDateLabels(await buildHomepageWidgets()));
   } catch (error) {
     console.error("Homepage widget failed:", error);
     res.status(503).send({ error: "Unable to load widget" });
@@ -130,7 +137,7 @@ router.get("/widgets/homepage", async (req, res) => {
 router.get("/widgets/sessions", async (_req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Playback counts' */
   try {
-    res.send(await buildSessionWidgets());
+    res.send(withDateLabels(await buildSessionWidgets()));
   } catch (error) {
     console.error("Session widget failed:", error);
     res.status(503).send({ error: "Unable to load session widget" });
@@ -140,7 +147,7 @@ router.get("/widgets/sessions", async (_req, res) => {
 router.get("/widgets/downloads", async (_req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Download queue snapshot' */
   try {
-    res.send(await buildDownloadWidgets());
+    res.send(withDateLabels(await buildDownloadWidgets()));
   } catch (error) {
     console.error("Download widget failed:", error);
     res.status(503).send({ error: "Unable to load download widget" });
@@ -150,7 +157,7 @@ router.get("/widgets/downloads", async (_req, res) => {
 router.get("/widgets/calendar", async (_req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Arr calendar snapshot' */
   try {
-    res.send(await buildCalendarWidgets());
+    res.send(withDateLabels(await buildCalendarWidgets()));
   } catch (error) {
     console.error("Calendar widget failed:", error);
     res.status(503).send({ error: "Unable to load calendar widget" });
@@ -160,7 +167,7 @@ router.get("/widgets/calendar", async (_req, res) => {
 router.get("/widgets/libraries", async (_req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Library sizes' */
   try {
-    res.send(await buildLibraryWidgets());
+    res.send(withDateLabels(await buildLibraryWidgets()));
   } catch (error) {
     console.error("Library widget failed:", error);
     res.status(503).send({ error: "Unable to load library widget" });
@@ -170,17 +177,17 @@ router.get("/widgets/libraries", async (_req, res) => {
 router.get("/widgets/health", async (_req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Ops and Jellyfin health' */
   try {
-    res.send(await buildHealthWidgets());
+    res.send(withDateLabels(await buildHealthWidgets()));
   } catch (error) {
     console.error("Health widget failed:", error);
     res.status(503).send({ error: "Unable to load health widget" });
   }
 });
 
-router.get("/widgets/requests", async (_req, res) => {
+router.get("/widgets/requests", async (req, res) => {
   /* #swagger.tags = ['Widgets'] #swagger.summary = 'Seerr request counts' */
   try {
-    res.send(await buildRequestWidgets());
+    res.send(withDateLabels(await buildRequestWidgets({ requestBase: `${req.protocol}://${req.get("host")}` })));
   } catch (error) {
     console.error("Request widget failed:", error);
     res.status(503).send({ error: "Unable to load request widget" });
@@ -231,6 +238,24 @@ router.post("/widgets/sessions/stop", async (req, res) => {
   } catch (error) {
     console.error("Widget session stop failed:", error);
     res.status(error.statusCode || 503).send({ error: error.message || "Unable to stop session" });
+  }
+});
+
+router.post("/widgets/sessions/pause", async (req, res) => {
+  /* #swagger.tags = ['Widgets'] #swagger.summary = 'Pause or resume a live session' */
+  if (!canUseWidgetWrite(req)) {
+    return res.status(403).send({ error: "widgets-write key or admin session required" });
+  }
+  try {
+    const sessionId = String(req.body?.sessionId || "").trim();
+    if (!sessionId) return res.status(400).send({ error: "Missing sessionId" });
+    const paused = Boolean(req.body?.paused);
+    await setWidgetSessionPaused(sessionId, paused);
+    await addAuditEntry(req, paused ? "widget.session.paused" : "widget.session.resumed", { sessionId });
+    res.send({ ok: true, paused });
+  } catch (error) {
+    console.error("Widget session pause failed:", error);
+    res.status(error.statusCode || 503).send({ error: error.message || "Unable to update session" });
   }
 });
 
@@ -299,7 +324,11 @@ for (const [slug, builder, summary] of extraWidgetRoutes) {
       return res.status(403).send({ error: "This widget is only available to admins" });
     }
     try {
-      res.send(await builder());
+      // Now Playing names viewers, so it follows the same rules as the live sessions feed.
+      // requestBase roots poster URLs when no public URL is configured.
+      const options = { requestBase: `${req.protocol}://${req.get("host")}`, forcePosters: String(req.query.posters || "") === "1" };
+      if (slug === "nowplaying") options.filterSessions = (sessions) => visibleSessions(req, sessions);
+      res.send(withDateLabels(await builder(options)));
     } catch (error) {
       console.error(`${summary} widget failed:`, error);
       res.status(503).send({ error: `Unable to load ${slug} widget` });
@@ -362,23 +391,46 @@ router.post("/playback-retention", async (req, res) => {
   }
 });
 
+// Older single-destination endpoints, now backed by the backup locations list (the first WebDAV/S3 entry).
+function legacyLocationInput(body = {}) {
+  const kind = String(body.kind || "local").toLowerCase();
+  return {
+    type: kind === "s3" ? "s3" : "webdav",
+    url: String(body.url || "").trim(),
+    username: String(body.username || "").trim(),
+    password: String(body.secret || ""),
+    bucket: String(body.bucket || "").trim(),
+    region: String(body.region || "us-east-1").trim(),
+    prefix: String(body.prefix || "").trim(),
+  };
+}
+
 router.post("/setBackupDestination", async (req, res) => {
   try {
-    const dest = req.body || {};
-    await mergeSettings({
-      BackupDestination: {
-        kind: String(dest.kind || "local").toLowerCase(),
-        url: String(dest.url || "").trim(),
-        username: String(dest.username || "").trim(),
-        secret: String(dest.secret || "").trim(),
-        bucket: String(dest.bucket || "").trim(),
-        region: String(dest.region || "us-east-1").trim(),
-        prefix: String(dest.prefix || "").trim(),
-      },
-    });
-    res.send({ ok: true });
+    const store = require("../classes/backup-copy").store();
+    const kind = String(req.body?.kind || "local").toLowerCase();
+    const { list } = await store.list();
+    const existing = list.find((item) => item.type === "webdav" || item.type === "s3");
+    if (kind === "local") {
+      if (existing) await store.remove(existing.id);
+      return res.send({ ok: true });
+    }
+    const result = await store.save(legacyLocationInput(req.body), existing && existing.type === (kind === "s3" ? "s3" : "webdav") ? existing.id : null);
+    if (!result.ok) return res.status(result.status || 400).send({ error: "Check the destination details", fields: result.errors });
+    res.send({ ok: true, id: result.location.id });
   } catch (error) {
     res.status(500).send({ error: "Unable to save backup destination" });
+  }
+});
+
+router.post("/testBackupDestination", async (req, res) => {
+  try {
+    const store = require("../classes/backup-copy").store();
+    const { list } = await store.list();
+    const existing = list.find((item) => item.type === "webdav" || item.type === "s3");
+    res.send(await store.test({ ...legacyLocationInput(req.body), id: existing?.id }));
+  } catch (error) {
+    res.status(500).send({ ok: false, message: "Unable to test the destination" });
   }
 });
 

@@ -52,3 +52,30 @@ test("duplicate ids are made unique", () => {
   const list = routing.normalizeRoutes([{ id: "a" }, { id: "a" }]);
   assert.notEqual(list[0].id, list[1].id);
 });
+
+test("route targets are cleaned and only apply to their own media type and Seerr", () => {
+  assert.equal(routing.normalizeTarget({ mediaType: "any", serverId: 1 }), null);
+  assert.equal(routing.normalizeTarget({ mediaType: "movie", serverId: "x" }), null);
+  const target = routing.normalizeTarget({ mediaType: "movie", serverId: "2", serverName: "Radarr 4K", rootFolder: " /movies-4k ", sourceId: "Jellyseerr-0", is4k: true });
+  assert.deepEqual(target, { mediaType: "movie", sourceId: "Jellyseerr-0", serverId: 2, serverName: "Radarr 4K", rootFolder: "/movies-4k", is4k: true });
+
+  const route = routing.normalizeRoute({ name: "4K", mediaType: "movie", action: "approve", target });
+  assert.deepEqual(route.target, target);
+  assert.equal(routing.normalizeRoute({ name: "plain" }).target, null);
+
+  assert.deepEqual(routing.targetFor(route, { mediaType: "movie", sourceId: "Jellyseerr-0" }), target);
+  assert.deepEqual(routing.targetFor(route, { mediaType: "movie" }), target, "no source named means the default Seerr");
+  assert.equal(routing.targetFor(route, { mediaType: "tv", sourceId: "Jellyseerr-0" }), null);
+  assert.equal(routing.targetFor(route, { mediaType: "movie", sourceId: "Overseerr-1" }), null);
+  assert.equal(routing.targetFor(null, { mediaType: "movie" }), null);
+});
+
+test("a target places the request unless someone picked a server by hand", () => {
+  const target = { mediaType: "movie", serverId: 2 };
+  assert.equal(routing.useTarget(null, {}), false);
+  assert.equal(routing.useTarget(target, {}), true, "no server named");
+  assert.equal(routing.useTarget(target, { serverId: 0, placementChosen: false }), true, "prefilled form from the requests page");
+  assert.equal(routing.useTarget(target, { serverId: 0, placementChosen: true }), false, "changed by hand");
+  assert.equal(routing.useTarget(target, { serverId: 1 }), false, "an API caller naming a server");
+  assert.equal(routing.useTarget(target, { serverId: "" }), true);
+});

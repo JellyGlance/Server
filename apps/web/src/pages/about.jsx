@@ -174,7 +174,10 @@ export default function SettingsAbout() {
           releases_url: response.data?.releases_url || "https://github.com/JellyGlance/Server/releases",
           channel: response.data?.channel || "stable",
         });
-        setSelectedReleaseId(String(releases[0]?.id || ""));
+        // Open on the notes for the version that is running, when the list has them.
+        const running = String(response.data?.current_version || "").replace(/^v/i, "");
+        const current = releases.find((release) => String(release.version || "").replace(/^v/i, "") === running);
+        setSelectedReleaseId(String((current || releases[0])?.id || ""));
         setReleaseMessage(releases.length ? "" : "No release notes were returned.");
       })
       .catch((error) => {

@@ -23,6 +23,8 @@ import HeadphoneLineIcon from "remixicon-react/HeadphoneLineIcon";
 import StackLineIcon from "remixicon-react/StackLineIcon";
 import DeleteBin6LineIcon from "remixicon-react/DeleteBin6LineIcon";
 import RefreshLineIcon from "remixicon-react/RefreshLineIcon";
+import LetterboxdEntry from "../letterboxd/LetterboxdEntry";
+import { useTranslation } from "react-i18next";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -807,6 +809,30 @@ function AudiobookCover({ id, title }) {
 }
 
 // Audiobookshelf: open listening sessions, then the newest books and podcasts.
+// What the household logged, rated and reviewed on Letterboxd this week (linked accounts only).
+export function LetterboxdWidget({ data, error }) {
+  const { t } = useTranslation();
+  const entries = (data?.entries || []).slice(0, 8);
+  return (
+    <>
+      <div className="home-widget-head">
+        <WidgetTitle icon={FilmLineIcon} title={t("LETTERBOXD.WIDGET_TITLE")} />
+        <WidgetMore to="/me" label="My Glance" />
+      </div>
+      {error && !data ? <p className="home-widget-note">{error}</p> : null}
+      {data && !data.linked ? <p className="home-widget-note">{t("LETTERBOXD.WIDGET_NOT_LINKED")}</p> : null}
+      {data?.linked && !entries.length ? <p className="home-widget-note">{t("LETTERBOXD.WIDGET_EMPTY")}</p> : null}
+      {entries.length ? (
+        <ul className="lbx-list lbx-widget">
+          {entries.map((entry, index) => (
+            <LetterboxdEntry key={`${entry.username}-${entry.title}-${entry.watchedDate}-${index}`} entry={entry} />
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
 export function NowListeningWidget({ data, error }) {
   const listening = data?.listeningNow || [];
   const added = (data?.recentlyAdded || []).slice(0, 6);

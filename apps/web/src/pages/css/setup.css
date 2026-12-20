@@ -3127,3 +3127,38 @@
     animation: none;
   }
 }
+
+/* "Or restore just your settings": a .jgsettings file and its passphrase. */
+.setup-restore-settings {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.setup-restore-settings > strong {
+  color: #f8fafc;
+  font-size: 14px;
+}
+
+.setup-restore-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.setup-restore-settings-row .setup-restore-upload input[type="file"] {
+  display: none;
+}
+
+.setup-restore-pass {
+  flex: 1 1 200px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  color: #f8fafc;
+}

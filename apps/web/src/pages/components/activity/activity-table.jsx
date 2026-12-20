@@ -20,31 +20,14 @@ import { Box, Typography } from "@mui/material";
 import { Link } from "react-router-dom";
 import { Button, Modal } from "react-bootstrap";
 import { Trans } from "react-i18next";
+import { significantParts, splitSeconds } from "../../../lib/human-time";
 
 function formatTotalWatchTime(seconds) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const remainingSeconds = seconds % 60;
-
-  let timeString = "";
-
-  if (hours > 0) {
-    timeString += `${hours} ${hours === 1 ? i18next.t("UNITS.HOUR").toLowerCase() : i18next.t("UNITS.HOURS").toLowerCase()} `;
-  }
-
-  if (minutes > 0) {
-    timeString += `${minutes} ${
-      minutes === 1 ? i18next.t("UNITS.MINUTE").toLowerCase() : i18next.t("UNITS.MINUTES").toLowerCase()
-    } `;
-  }
-
-  if (remainingSeconds > 0) {
-    timeString += `${remainingSeconds} ${
-      remainingSeconds === 1 ? i18next.t("UNITS.SECOND").toLowerCase() : i18next.t("UNITS.SECONDS").toLowerCase()
-    }`;
-  }
-
-  return timeString.trim();
+  const names = { hour: ["UNITS.HOUR", "UNITS.HOURS"], minute: ["UNITS.MINUTE", "UNITS.MINUTES"], second: ["UNITS.SECOND", "UNITS.SECONDS"] };
+  // "1 hour 29 minutes" and "41 minutes", not "41 minutes 56 seconds".
+  return significantParts(splitSeconds(seconds, { days: false }).slice(1))
+    .map(([value, unit]) => `${value} ${i18next.t(names[unit][value === 1 ? 0 : 1]).toLowerCase()}`)
+    .join(" ");
 }
 
 const colors = {
