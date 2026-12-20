@@ -20,21 +20,8 @@ class TaskManager {
     this.emitTaskList();
   }
 
-  // Backup runs report through the backup schedule's own notification settings once a schedule is set up.
-  async afterBackup(task, summary) {
-    if (task.name !== "Backup") return;
-    try {
-      await require("./backup-run").onBackupFinished(summary);
-    } catch (error) {
-      console.log(`Backup run report failed: ${error.message}`);
-    }
-  }
-
   async notifyTaskWebhook(eventType, task, extra = {}) {
     try {
-      if (task.name === "Backup" && (await require("./backup-run").hasSchedule())) {
-        return;
-      }
       if ((eventType === "task_started" || eventType === "task_completed") && DOMAIN_EVENT_TASKS.has(task.name)) {
         return;
       }
@@ -62,9 +49,6 @@ class TaskManager {
         // Handle console.log messages
         console.log(`[Worker Log]: ${message.message}`);
       }
-      if (message.status === "complete") {
-        this.afterBackup(task, message.backup || { ok: true });
-      }
       if (message.status === "complete" && onComplete) {
         this.notifyTaskWebhook("task_completed", task, { status: "completed" });
         onComplete();
@@ -77,9 +61,6 @@ class TaskManager {
           onSkip(message);
         }
       }
-      if (message.status === "error") {
-        this.afterBackup(task, message.backup || { ok: false, error: message.message });
-      }
       if (message.status === "error" && onError) {
         this.notifyTaskWebhook("task_failed", task, { status: "failed", error: message.message });
         onError(new Error(message.message));
@@ -88,7 +69,6 @@ class TaskManager {
     });
 
     worker.on("error", (error) => {
-      this.afterBackup(task, { ok: false, error: error.message });
       if (onError) {
         this.notifyTaskWebhook("task_failed", task, { status: "failed", error: error.message });
         onError(error);
@@ -119,14 +99,14 @@ class TaskManager {
     return true;
   }
 
-  startTask(task, triggerType, options) {
+  startTask(task, triggerType) {
     const taskExists = this.tasks[task.name];
     if (!taskExists) {
       console.log(`Task ${task.name} does not exist.`);
       return;
     }
     this.notifyTaskWebhook("task_started", task, { status: "started", triggerType });
-    taskExists.worker.postMessage({ command: "start", triggertype: triggerType, ...(options ? { options } : {}) });
+    taskExists.worker.postMessage({ command: "start", triggertype: triggerType });
   }
 
   stopTask(task) {

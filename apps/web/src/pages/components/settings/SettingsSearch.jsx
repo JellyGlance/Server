@@ -30,7 +30,6 @@ const SETTINGS_INDEX = [
   { tab: "tabIntegrations", sub: "downloads", title: "Download clients", keywords: "qbittorrent sabnzbd nzbget transmission deluge downloads" },
   { tab: "tabIntegrations", sub: "invites", title: "Invites and transcodes (Wizarr, Tdarr)", keywords: "wizarr tdarr invites transcodes maintainerr" },
   { tab: "tabKeys", title: "API keys", keywords: "api key token access swagger docs developer" },
-  { tab: "tabWidgets", title: "Homarr & Homepage", keywords: "homarr homepage widget widgets dashboard json yaml custom widget kit" },
   { tab: "tabWebhooks", title: "Webhooks", anchor: "Webhook Configuration", keywords: "discord gotify slack ntfy telegram webhook url events" },
   { tab: "tabWebhooks", title: "Quiet hours (Night Shift)", anchor: "Night Shift", keywords: "quiet hours night do not disturb" },
   { tab: "tabWebhooks", title: "Webhook notification cards", anchor: "Notification cards", keywords: "card accent colour style embed" },

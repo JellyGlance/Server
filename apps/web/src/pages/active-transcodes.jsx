@@ -236,9 +236,7 @@ export default function ActiveTranscodes() {
       window.dispatchEvent(new CustomEvent("jellyglance-transcode-count", { detail: nextActiveCount }));
       return { active: nextActiveCount, queued: nextQueueCount };
     } catch (requestError) {
-      // Background refreshes stay quiet about one-off errors, but "Tdarr can't be reached" is always
-      // shown: otherwise the cached lists read as "nothing transcoding".
-      if (!silent || requestError?.response?.data?.unreachable) {
+      if (!silent) {
         setError(requestError?.response?.data?.error || "Unable to load Tdarr transcodes.");
       }
       if (requestError?.response?.status === 404) {

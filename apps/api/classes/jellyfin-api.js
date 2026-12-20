@@ -188,7 +188,8 @@ class JellyfinAPI {
             "User-Agent": this.userAgent,
           },
           params: {
-            fields: params?.fields || "MediaSources,DateCreated,Genres,Overview,ProviderIds,ExternalUrls,CriticRating,OfficialRating,CommunityRating,Studios,Tags,People,PremiereDate,ProductionYear,SeriesId,SeasonId,IndexNumber,ParentIndexNumber",
+            fields:
+              "MediaSources,DateCreated,Genres,Overview,ProviderIds,ExternalUrls,CriticRating,OfficialRating,CommunityRating,Studios,Tags,People,PremiereDate,ProductionYear,SeriesId,SeasonId,IndexNumber,ParentIndexNumber",
             startIndex: startIndex,
             recursive: recursive,
             limit: limit,
@@ -406,7 +407,7 @@ class JellyfinAPI {
     }
   }
 
-  async getRecentlyAdded({ libraryid, limit = 20, userid, fields = "MediaSources,DateCreated,Genres" }) {
+  async getRecentlyAdded({ libraryid, limit = 20, userid }) {
     if (!this.configReady) {
       const success = await this.#fetchConfig();
       if (!success) {
@@ -443,7 +444,7 @@ class JellyfinAPI {
           "User-Agent": this.userAgent,
         },
         params: {
-          fields,
+          fields: "MediaSources,DateCreated,Genres",
         },
       });
 
@@ -522,19 +523,11 @@ class JellyfinAPI {
   }
 
   async stopSession(sessionId) {
-    return this.sendPlaystateCommand(sessionId, "Stop");
-  }
-
-  // Stop, Pause or Unpause a live session.
-  async sendPlaystateCommand(sessionId, command) {
     if (!this.configReady || !sessionId) {
       throw Object.assign(new Error("Jellyfin is not ready"), { statusCode: 503 });
     }
-    if (!["Stop", "Pause", "Unpause"].includes(command)) {
-      throw Object.assign(new Error("Unsupported playstate command"), { statusCode: 400 });
-    }
     await axios.post(
-      `${this.config.JF_HOST}/Sessions/${encodeURIComponent(sessionId)}/Playing/${command}`,
+      `${this.config.JF_HOST}/Sessions/${encodeURIComponent(sessionId)}/Playing/Stop`,
       {},
       {
         headers: {

@@ -175,31 +175,6 @@ class WebhookManager {
         }
     }
 
-    // Enabled event webhooks for an event. Task events honour each webhook's task filter.
-    async getMatchingWebhooks(eventType, data = {}, webhookIds = null) {
-        return (await this.getWebhooksByEventType(eventType, webhookIds)).filter((webhook) => {
-            if (!String(eventType).startsWith('task_')) {
-                return true;
-            }
-
-            let payload = {};
-            try {
-                payload = typeof webhook.payload === 'string'
-                    ? JSON.parse(webhook.payload || '{}')
-                    : (webhook.payload || {});
-            } catch {
-                payload = {};
-            }
-
-            const taskFilters = Array.isArray(payload.taskFilters) ? payload.taskFilters.filter(Boolean) : [];
-            if (taskFilters.length === 0) {
-                return true;
-            }
-
-            return taskFilters.includes(data.taskKey) || taskFilters.includes(data.taskName);
-        });
-    }
-
     async triggerEventWebhooks(eventType, data = {}, webhookIds = null) {
         if (process.env.JG_DISABLE_NOTIFICATIONS === "1") return [];
         try {
@@ -220,7 +195,27 @@ class WebhookManager {
                     return true;
                 }
             }
-            const webhooks = await this.getMatchingWebhooks(eventType, data, webhookIds);
+            const webhooks = (await this.getWebhooksByEventType(eventType, webhookIds)).filter((webhook) => {
+                if (!String(eventType).startsWith('task_')) {
+                    return true;
+                }
+
+                let payload = {};
+                try {
+                    payload = typeof webhook.payload === 'string'
+                        ? JSON.parse(webhook.payload || '{}')
+                        : (webhook.payload || {});
+                } catch {
+                    payload = {};
+                }
+
+                const taskFilters = Array.isArray(payload.taskFilters) ? payload.taskFilters.filter(Boolean) : [];
+                if (taskFilters.length === 0) {
+                    return true;
+                }
+
+                return taskFilters.includes(data.taskKey) || taskFilters.includes(data.taskName);
+            });
             
             if (webhooks.length === 0) {
                 this.lastError = {
@@ -653,10 +648,10 @@ class WebhookManager {
             return stats ? `Started · ${stats}` : 'Started';
         }
         if (data.event === 'task_completed') {
-            return data.message || (stats ? `Completed · ${stats}` : 'Completed');
+            return stats ? `Completed · ${stats}` : 'Completed';
         }
         if (data.event === 'task_failed') {
-            return data.message || (data.error ? `Failed · ${data.error}` : 'Failed');
+            return data.error ? `Failed · ${data.error}` : 'Failed';
         }
         if (String(data.event || '').endsWith('_refreshed')) {
             return stats ? `Synced · ${stats}` : 'Synced';

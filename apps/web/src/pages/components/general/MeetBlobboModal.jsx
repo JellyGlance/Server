@@ -1,4 +1,3 @@
-import { useReducedEffects } from "../../../lib/use-reduced-effects";
 import { useEffect, useState } from "react";
 import { Button, Modal } from "react-bootstrap";
 import axios from "../../../lib/axios_instance";
@@ -28,9 +27,7 @@ export default function MeetBlobboModal({ enabled = true }) {
   const [hidden, setHidden] = useState(isBlobboHidden);
   const [lookId, setLookId] = useState(() => resolveLook(getPrefs()).id);
   const [wnDismissed, setWnDismissed] = useState(false);
-  const systemReduced = usePrefersReducedMotion();
-  const effectsReduced = useReducedEffects();
-  const reducedMotion = systemReduced || effectsReduced;
+  const reducedMotion = usePrefersReducedMotion();
   const lookArt = lookAssets(lookId);
 
   useEffect(() => {

@@ -6,9 +6,7 @@ FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c
 FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node-arm64
 FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS node-arm
 
-# The web bundle is plain static files, so it is built once on the runner's own architecture
-# and copied into every image. Building it under QEMU for each ARM target was slow and could hang.
-FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS deps
+FROM node-${TARGETARCH} AS deps
 WORKDIR /app
 COPY package*.json ./
 COPY apps/web/package.json apps/web/package.json
@@ -30,25 +28,9 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 wget fontconfig fonts-dejavu-core smbclient \
+  && apt-get install -y --no-install-recommends python3 wget fontconfig fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/* \
   && mkdir -p /app/config /app/backups
-
-# pg_dump and pg_restore for Full (database) backups. They must be the same major version as the
-# database or newer, so the client comes from the PostgreSQL apt repository (Debian's own is older
-# than most servers in use). That repository has no armv7 builds; there Full backups report
-# themselves as unavailable and the portable JSON backup keeps working.
-ARG TARGETARCH
-ARG PG_CLIENT_MAJOR=18
-RUN if [ "$TARGETARCH" != "arm" ]; then \
-    apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && wget -qO /usr/share/keyrings/postgresql.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-    && echo "deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends "postgresql-client-${PG_CLIENT_MAJOR}" \
-    && rm -rf /var/lib/apt/lists/*; \
-  fi
 
 COPY package*.json ./
 COPY apps/api/package.json apps/api/package.json

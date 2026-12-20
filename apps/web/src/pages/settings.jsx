@@ -27,13 +27,11 @@ import AppsLineIcon from "remixicon-react/AppsLineIcon";
 import CalendarLineIcon from "remixicon-react/CalendarLineIcon";
 import Tv2LineIcon from "remixicon-react/Tv2LineIcon";
 import SignalTowerLineIcon from "remixicon-react/SignalTowerLineIcon";
-import Dashboard3LineIcon from "remixicon-react/Dashboard3LineIcon";
 
 const SettingsConfig = lazy(() => import("./components/settings/settingsConfig"));
 const Tasks = lazy(() => import("./components/settings/Tasks"));
 const SecuritySettings = lazy(() => import("./components/settings/security"));
 const ApiKeys = lazy(() => import("./components/settings/apiKeys"));
-const WidgetKit = lazy(() => import("./components/settings/widgetKit"));
 const LibrarySelector = lazy(() => import("./library_selector"));
 const ActivityMonitorSettings = lazy(() => import("./components/settings/ActivityMonitorSettings"));
 const WebhooksSettings = lazy(() => import("./components/settings/webhooks"));
@@ -83,7 +81,6 @@ const settingsTabItems = [
   { key: "tabJellyfinJobs", Icon: CalendarLineIcon, labelKey: "SETTINGS_PAGE.JELLYFIN_JOBS", groupKey: "SETTINGS_PAGE.GROUP_MEDIA" },
   { key: "tabIntegrations", Icon: Plug2LineIcon, labelKey: "SETTINGS_PAGE.INTEGRATIONS", groupKey: "SETTINGS_PAGE.GROUP_CONNECTIONS" },
   { key: "tabKeys", Icon: Key2LineIcon, labelKey: "SETTINGS_PAGE.API_KEY", groupKey: "SETTINGS_PAGE.GROUP_CONNECTIONS" },
-  { key: "tabWidgets", Icon: Dashboard3LineIcon, labelKey: "SETTINGS_PAGE.WIDGET_KIT_TAB", groupKey: "SETTINGS_PAGE.GROUP_CONNECTIONS" },
   { key: "tabWebhooks", Icon: Notification3LineIcon, labelKey: "SETTINGS_PAGE.WEBHOOKS", groupKey: "SETTINGS_PAGE.GROUP_CONNECTIONS" },
   { key: "tabNotifications", Icon: Notification3LineIcon, labelKey: "SETTINGS_PAGE.NOTIFICATIONS", groupKey: "SETTINGS_PAGE.GROUP_CONNECTIONS" },
   { key: "tabNewsletter", Icon: MailSettingsLineIcon, labelKey: "SETTINGS_PAGE.NEWSLETTER", groupKey: "SETTINGS_PAGE.GROUP_CONNECTIONS" },
@@ -124,7 +121,6 @@ const settingsTabHashes = {
   tabLibraries: "libraries",
   tabIntegrations: "integrations",
   tabKeys: "apikeys",
-  tabWidgets: "homarr-homepage",
   tabWebhooks: "webhooks",
   tabNotifications: "notifications",
   tabBackup: "backup",
@@ -147,7 +143,6 @@ const settingsTabPaths = {
   tabLibraries: "libraries",
   tabIntegrations: "integrations",
   tabKeys: "api-key",
-  tabWidgets: "homarr-homepage",
   tabWebhooks: "webhooks",
   tabNotifications: "notifications",
   tabBackup: "backup",
@@ -169,10 +164,6 @@ const settingsHashAliases = {
   "swagger-ui": "tabKeys",
   apidocs: "tabKeys",
   "api-docs": "tabKeys",
-  homarr: "tabWidgets",
-  homepage: "tabWidgets",
-  widgets: "tabWidgets",
-  "widget-kit": "tabWidgets",
   activity: "tabActivityMonitor",
   activitymonitor: "tabActivityMonitor",
   "activity-monitor": "tabActivityMonitor",
@@ -276,7 +267,7 @@ function isSettingsHubPath(pathname = "") {
 }
 
 function settingsTabAllowed(key, permissions = {}) {
-  if (key === "tabKeys" || key === "tabWidgets") return Boolean(permissions.apiKeys);
+  if (key === "tabKeys") return Boolean(permissions.apiKeys);
   if (key === "tabRepair") return Boolean(permissions.settings || permissions.repair);
   return Boolean(permissions.settings);
 }
@@ -363,8 +354,6 @@ export default function Settings() {
     if (!allowedTabItems.some((item) => item.key === tabName)) {
       tabName = allowedTabItems[0]?.key || "tabGeneral";
     }
-    // A new section starts at its top, not wherever the previous one was scrolled to.
-    if (tabName !== activeTab) window.scrollTo(0, 0);
     setActiveTab(tabName);
     localStorage.setItem(`PREF_SETTINGS_LAST_SELECTED_TAB`, tabName);
     navigate(getSettingsPath(tabName, activeIntegrationTab), { replace: updateMode === "replace" });
@@ -449,12 +438,6 @@ export default function Settings() {
         return (
           <SettingsPane>
             <ApiKeys />
-          </SettingsPane>
-        );
-      case "tabWidgets":
-        return (
-          <SettingsPane>
-            <WidgetKit />
           </SettingsPane>
         );
       case "tabWebhooks":

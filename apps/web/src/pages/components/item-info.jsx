@@ -30,7 +30,6 @@ import baseUrl from "../../lib/baseurl";
 import { toSafeHttpUrl } from "../../lib/safe-url";
 import GlobalStats from "./general/globalStats";
 import ErrorBoundary from "./general/ErrorBoundary.jsx";
-import FilmLetterboxd from "./letterboxd/FilmLetterboxd";
 
 function parseList(value) {
   if (Array.isArray(value)) return value;
@@ -504,7 +503,6 @@ function ItemInfo() {
         <Tab eventKey="tabOverview" title="Overview" className="bg-transparent">
           <GlobalStats id={Id} param={"itemid"} endpoint={"getGlobalItemStats"} title={<Trans i18nKey="GLOBAL_STATS.ITEM_STATS" />} />
           {["Series", "Season"].includes(data && data.Type) ? <MoreItems data={data} /> : <></>}
-          {data?.Type === "Movie" ? <FilmLetterboxd title={data.Name} year={data.ProductionYear} tmdbId={data.ProviderIds?.Tmdb || data.ProviderIds?.TMDb} /> : null}
         </Tab>
         <Tab eventKey="tabActivity" title="Activity" className="bg-transparent">
           <ErrorBoundary>

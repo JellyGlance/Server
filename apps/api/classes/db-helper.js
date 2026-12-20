@@ -194,7 +194,7 @@ async function query({
 
     // Return the structured response
     return {
-      pages: Math.ceil(totalRows / safePageSize),
+      pages: Math.ceil(totalRows / pageSize),
       results: convertedRows,
     };
   } catch (error) {

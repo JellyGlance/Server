@@ -5,11 +5,6 @@
 const CLIENT_HIDDEN_SETTINGS = [
   "oidcLinks",
   "UserPreferences",
-  "BackupDestination",
-  "BackupDestinations",
-  "BackupCopies",
-  "BackupOffbox",
-  "BackupOrigins",
   "Integrations",
   "IntegrationData",
   "IntegrationHealthHistory",

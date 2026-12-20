@@ -22,11 +22,8 @@ export function readAuth() {
 
 export default function PageTabs({ title, tabs }) {
   const [params, setParams] = useSearchParams();
-  // A tab hidden only because its app is not detected yet ("linkable") still opens when a link asks
-  // for it by name, so deep links never land silently on another tab. Permission-hidden tabs stay hidden.
-  const requested = params.get("tab");
-  const visible = tabs.filter((tab) => tab.visible !== false || (tab.linkable && tab.id === requested));
-  const active = visible.find((tab) => tab.id === requested) || visible[0];
+  const visible = tabs.filter((tab) => tab.visible !== false);
+  const active = visible.find((tab) => tab.id === params.get("tab")) || visible[0];
   if (!active) return null;
   return (
     <div className="page-tabs-hub">

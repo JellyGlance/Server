@@ -217,9 +217,8 @@ describe("formatLastPlayedLine", () => {
   test("joins the title and relative time into one tooltip line", () => {
     const line = formatLastPlayedLine("Long Way Up", { days: 36, minutes: 23 });
     assert.equal(line.title, "Long Way Up");
-    // Only the largest unit once it reaches 10.
-    assert.equal(line.when, "36 Days ago");
-    assert.equal(line.text, "Long Way Up · 36 Days ago");
+    assert.equal(line.when, "36 Days 23 Minutes ago");
+    assert.equal(line.text, "Long Way Up · 36 Days 23 Minutes ago");
   });
 
   test("falls back to just the relative time when there is no title", () => {
