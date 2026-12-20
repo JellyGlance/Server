@@ -2,7 +2,7 @@ name: Release Drafter
 
 on:
   push:
-    branches: [main]
+    branches: [main, BETA]
   pull_request_target:
     types: [opened, reopened, synchronize, labeled, unlabeled]
   workflow_dispatch:
@@ -13,10 +13,27 @@ permissions:
 
 jobs:
   update_release_draft:
+    if: (github.base_ref || github.ref_name) == 'main'
     runs-on: ubuntu-latest
     steps:
       - uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8
         with:
           config-name: release-drafter.yml
+          commitish: main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Drafts vX.Y.Z-beta.N from BETA, collecting changes since the last beta.
+  update_beta_release_draft:
+    if: (github.base_ref || github.ref_name) == 'BETA'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: release-drafter/release-drafter@219950ee989b0cc9e6515de35a006bb6686309b7 # v8
+        with:
+          config-name: release-drafter.yml
+          commitish: BETA
+          filter-by-commitish: true
+          prerelease: true
+          prerelease-identifier: beta
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

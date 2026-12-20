@@ -2,50 +2,49 @@ name-template: 'v$RESOLVED_VERSION'
 tag-template: 'v$RESOLVED_VERSION'
 categories:
   - title: '🚀 Features'
-    labels:
-      - enhancement
-      - feature
+    when:
+      labels:
+        - enhancement
+        - feature
   - title: '🐛 Fixes'
-    labels:
-      - bug
-      - fix
+    when:
+      labels:
+        - bug
+        - fix
   - title: '📚 Docs'
-    labels:
-      - documentation
+    when:
+      label: documentation
   - title: '🔌 Integrations'
-    labels:
-      - integration
+    when:
+      label: integration
   - title: '🔐 Security'
-    labels:
-      - security
+    when:
+      label: security
   - title: '🐳 Docker / Deploy'
-    labels:
-      - docker
+    when:
+      label: docker
   - title: '🧰 Maintenance'
-    labels:
-      - dependencies
-      - chore
-      - ci
-change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
+    when:
+      labels:
+        - dependencies
+        - chore
+        - ci
+  - type: version-resolver
+    semver-increment: major
+    when:
+      label: major
+  - type: version-resolver
+    semver-increment: minor
+    when:
+      labels:
+        - minor
+        - enhancement
+        - feature
+  # No `when`: matches everything, so patch is the default bump.
+  - type: version-resolver
+    semver-increment: patch
+change-template: '- $CHANGE_TITLE $CHANGE_AUTHORS ($CHANGE_REFERENCE)'
 change-title-escapes: '\<*_&'
-version-resolver:
-  major:
-    labels:
-      - major
-  minor:
-    labels:
-      - minor
-      - enhancement
-      - feature
-  patch:
-    labels:
-      - patch
-      - bug
-      - fix
-      - documentation
-      - dependencies
-      - chore
-  default: patch
 template: |
   ## Changes
 
