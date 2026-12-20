@@ -112,6 +112,7 @@
   .library{
     width: 100%;
     padding: 12px 16px;
+    backdrop-filter: blur(8px);
     
-    background-color: rgba(4, 6, 10, 0.7);
+    background-color: rgba(0, 0, 0, 0.42);
   }

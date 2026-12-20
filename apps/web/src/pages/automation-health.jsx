@@ -4,7 +4,6 @@ import ErrorWarningLineIcon from "remixicon-react/ErrorWarningLineIcon";
 import RefreshLineIcon from "remixicon-react/RefreshLineIcon";
 import RadarLineIcon from "remixicon-react/RadarLineIcon";
 import axios from "../lib/axios_instance";
-import ArrInstancesPanel from "./components/arr/ArrInstancesPanel";
 import "./css/automation-health.css";
 
 function formatNumber(value) {
@@ -137,8 +136,6 @@ export default function AutomationHealth() {
           </div>
         ) : null}
       </section>
-
-      <ArrInstancesPanel />
     </div>
   );
 }

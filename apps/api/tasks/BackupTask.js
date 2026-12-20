@@ -7,7 +7,7 @@ const taskName = require("../logging/taskName");
 const triggertype = require("../logging/triggertype");
 const { sendUpdate } = require("../ws");
 
-async function runBackupTask(triggerType = triggertype.Automatic, options = {}) {
+async function runBackupTask(triggerType = triggertype.Automatic) {
   try {
     console.log = (...args) => {
       const formattedArgs = args.map((arg) => {
@@ -29,19 +29,13 @@ async function runBackupTask(triggerType = triggertype.Automatic, options = {}) 
 
     await Logging.insertLog(uuid, triggerType, taskName.backup);
 
-    const result = await backup(refLog, options);
-    if (result && result.ok === false) {
-      sendUpdate("BackupTask", { type: "Error", message: `Backup failed: ${result.error || "see the task log"}` });
-      parentPort.postMessage({ status: "error", message: result.error || "Backup failed", backup: result });
-      return;
-    }
+    await backup(refLog);
     await Logging.updateLog(uuid, refLog.logData, taskstate.SUCCESS);
     sendUpdate("BackupTask", { type: "Success", message: `${triggerType} Backup Completed` });
     console.log("Scheduled Backup Complete");
-    parentPort.postMessage({ status: "complete", backup: result });
+    parentPort.postMessage({ status: "complete" });
   } catch (error) {
-    const backupInfo = { ok: false, error: error.message, type: options.type, trigger: options.trigger || null, scheduleId: options.scheduleId || null, scheduleName: options.scheduleName || null, files: [] };
-    parentPort.postMessage({ status: "error", message: error.message, backup: backupInfo });
+    parentPort.postMessage({ status: "error", message: error.message });
 
     console.log(error);
     return [];
@@ -50,7 +44,7 @@ async function runBackupTask(triggerType = triggertype.Automatic, options = {}) 
 
 parentPort.on("message", async (message) => {
   if (message.command === "start") {
-    await runBackupTask(message.triggertype, message.options || {});
+    await runBackupTask(message.triggertype);
     process.exit(0); // Exit the worker after the task is done
   }
 });

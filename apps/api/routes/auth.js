@@ -27,7 +27,6 @@ const {
 } = require("../utils/security");
 const oidc = require("../classes/oidc");
 const { encryptSecret, decryptSecret } = require("../classes/integration-store");
-const { sessionClient, sessionTtl } = require("../classes/session-refresh");
 
 const router = express.Router();
 // The one rate limit for /auth (server.js mounts this router without its own).
@@ -71,10 +70,9 @@ function signSetupToken(username) {
   });
 }
 
-// client "app" (the companion app) gets a 7 day session; see classes/session-refresh.js.
-function signAuthToken(user, client) {
+function signAuthToken(user) {
   return new Promise((resolve, reject) => {
-    jwt.sign({ user, client }, JWT_SECRET, { algorithm: "HS256", expiresIn: sessionTtl(client) }, (err, token) => {
+    jwt.sign({ user }, JWT_SECRET, { algorithm: "HS256", expiresIn: "12h" }, (err, token) => {
       if (err) {
         reject(err);
       } else {
@@ -536,7 +534,7 @@ router.post("/jellyfin-quick-connect/status", async (req, res) => {
 
 // Shared by Quick Connect and username/password sign-in: checks the media server
 // account against JellyGlance roles, records first-run auth and issues a token.
-async function completeMediaServerLogin(res, config, jellyfinUser, method, client) {
+async function completeMediaServerLogin(res, config, jellyfinUser, method) {
   const serverName = serverLabel(config.serverType);
   const isFirstRunApproval = config.state < 2;
   console.log(`[SETUP-AUTH] ${method} complete. firstRun=${isFirstRunApproval} user=${sanitizeForLog(jellyfinUser.Name || jellyfinUser.Id)}`);
@@ -586,7 +584,7 @@ async function completeMediaServerLogin(res, config, jellyfinUser, method, clien
     role: assignedRole,
     permissions,
     jellyfinUser: mediaUser,
-  }, client);
+  });
   res.json({
     token,
     mode: "quick-connect",
@@ -623,7 +621,7 @@ router.post("/jellyfin-quick-connect/complete", async (req, res) => {
       return;
     }
 
-    await completeMediaServerLogin(res, config, jellyfinUser, "Quick Connect", sessionClient(req.body));
+    await completeMediaServerLogin(res, config, jellyfinUser, "Quick Connect");
   } catch (error) {
     const status = error?.response?.status || 502;
     console.log("[QUICK-CONNECT] complete failed", error?.response?.status || error.message);
@@ -668,7 +666,7 @@ router.post("/media-server-login", async (req, res) => {
       return;
     }
 
-    await completeMediaServerLogin(res, config, mediaUser, "Password sign-in", sessionClient(req.body));
+    await completeMediaServerLogin(res, config, mediaUser, "Password sign-in");
   } catch (error) {
     const status = error?.response?.status;
     if (status === 401 || status === 403) {

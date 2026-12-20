@@ -1,5 +1,4 @@
 import i18next from "i18next";
-import { significantParts } from "../../../lib/human-time.js";
 
 export const UNKNOWN_LIBRARY_SIZE = "—";
 
@@ -88,10 +87,16 @@ export function formatLastActivityTime(time) {
     minutes: [i18next.t("UNITS.MINUTE"), i18next.t("UNITS.MINUTES")],
   };
 
-  // "85 Days", not "85 Days 2 Hours 45 Minutes".
-  return significantParts(Object.keys(units).map((unit) => [Number(time[unit]) || 0, unit]))
-    .map(([value, unit]) => `${value} ${units[unit][value > 1 ? 1 : 0]}`)
-    .join(" ");
+  let formattedTime = "";
+
+  for (const unit in units) {
+    if (time[unit]) {
+      const unitName = units[unit][time[unit] > 1 ? 1 : 0];
+      formattedTime += `${time[unit]} ${unitName} `;
+    }
+  }
+
+  return formattedTime.trim();
 }
 
 export function formatLastPlayedLabel(lastActivity) {

@@ -1,5 +1,4 @@
 const db = require("../db");
-const { normalizeArrApps, arrAppsChanged, matchExistingIntegration } = require("./arr-instances");
 const { createCipheriv, createDecipheriv, createHash, randomBytes } = require("crypto");
 
 const defaultIntegrations = {
@@ -79,39 +78,9 @@ function decryptSecret(secret) {
     decipher.setAuthTag(authTag);
     return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
   } catch (error) {
-    // Once per process: every read retries, and the cause (a changed JWT_SECRET or
-    // INTEGRATION_SECRET_KEY) does not change until restart. The UI flags the affected apps.
-    if (!decryptFailureLogged) {
-      decryptFailureLogged = true;
-      console.error(
-        "Unable to decrypt integration secret:",
-        error.message,
-        "- saved API keys need re-entering if JWT_SECRET or INTEGRATION_SECRET_KEY changed. Further failures are not logged."
-      );
-    }
+    console.error("Unable to decrypt integration secret:", error.message);
     return "";
   }
-}
-
-let decryptFailureLogged = false;
-
-function isEncryptedSecret(secret) {
-  return typeof secret === "string" && secret.startsWith(encryptedSecretPrefix);
-}
-
-// Decrypted copy for callers, with secretUnreadable on any app whose key is saved but cannot be
-// decrypted. The flag is for display only; saveIntegrations drops it.
-function decryptIntegrations(stored) {
-  const decrypted = mapIntegrationSecrets(stored, decryptSecret);
-  for (const listName of ["arrApps", "clients", "thirdParty"]) {
-    decrypted[listName] = decrypted[listName].map((integration, index) => {
-      const storedSecret = stored?.[listName]?.[index]?.values?.secret;
-      const unreadable = isEncryptedSecret(storedSecret) && !integration.values.secret;
-      const { secretUnreadable, ...rest } = integration;
-      return unreadable ? { ...rest, secretUnreadable: true } : rest;
-    });
-  }
-  return decrypted;
 }
 
 function mapIntegrationSecrets(integrations, mapper) {
@@ -168,14 +137,7 @@ async function getIntegrations() {
     ...defaultIntegrations,
     ...(settings.Integrations || {}),
   };
-  // Ids are fixed on the stored form, so a key that cannot be decrypted is written back as it was
-  // instead of as an empty string. encryptSecret leaves already-encrypted values untouched.
-  const unique = normalizeArrApps(integrations);
-  if (arrAppsChanged(integrations, unique)) {
-    // Persist uniqued ids and stored kinds so a later read does not assign different ones.
-    await saveSettings({ Integrations: mapIntegrationSecrets(unique, encryptSecret) });
-  }
-  return decryptIntegrations(unique);
+  return mapIntegrationSecrets(integrations, decryptSecret);
 }
 
 async function saveIntegrations(integrations) {
@@ -193,11 +155,10 @@ async function saveIntegrations(integrations) {
   // secret when a form that edits another integration sends it back blank.
   for (const listName of ["arrApps", "clients", "thirdParty"]) {
     const currentList = Array.isArray(currentIntegrations[listName]) ? currentIntegrations[listName] : [];
-    const incomingList = Array.isArray(nextIntegrations[listName]) ? nextIntegrations[listName] : [];
-    nextIntegrations[listName] = incomingList.map((incoming) => {
-      // secretUnreadable is display state from getIntegrations, never stored.
-      const { secretUnreadable, ...integration } = incoming || {};
-      const current = matchExistingIntegration(currentList, integration, incomingList);
+    nextIntegrations[listName] = (Array.isArray(nextIntegrations[listName]) ? nextIntegrations[listName] : []).map((integration) => {
+      const current = currentList.find(
+        (candidate) => candidate.instanceId === integration.instanceId || candidate.slug === integration.slug
+      );
       const incomingSecret = integration.values?.secret;
       if (incomingSecret || !current?.values?.secret) return integration;
 
@@ -212,11 +173,11 @@ async function saveIntegrations(integrations) {
   }
 
   const savedIntegrations = mapIntegrationSecrets(
-    normalizeArrApps(nextIntegrations),
+    nextIntegrations,
     encryptSecret
   );
   await saveSettings({ Integrations: savedIntegrations });
-  return decryptIntegrations(savedIntegrations);
+  return mapIntegrationSecrets(savedIntegrations, decryptSecret);
 }
 
 async function getIntegrationData() {

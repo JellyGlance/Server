@@ -8,7 +8,6 @@
 // working route to the *arr apps or qBittorrent), a few approved requests get clearly
 // labelled simulated progress, so the bars can be seen. Real data always wins.
 const { axios } = require("./axios");
-const { kindOf } = require("./arr-instances");
 const { getIntegrations } = require("./integration-store");
 
 const ARR_TIMEOUT_MS = 8000;
@@ -248,9 +247,9 @@ function cleanUrl(url) {
 }
 
 function arrService(app) {
-  const kind = kindOf(app);
-  if (kind === "sonarr") return "Sonarr";
-  if (kind === "radarr") return "Radarr";
+  const name = String(app?.name || app?.slug || "").toLowerCase();
+  if (name.includes("sonarr")) return "Sonarr";
+  if (name.includes("radarr")) return "Radarr";
   return null;
 }
 
