@@ -150,7 +150,6 @@
   color: #f8fafc;
   font-size: 0.7rem;
   font-weight: 950;
-  backdrop-filter: blur(8px);
   transition: transform 160ms ease, opacity 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 

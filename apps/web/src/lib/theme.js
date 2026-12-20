@@ -140,6 +140,20 @@ function mixHex(firstHexColor, secondHexColor, weight = 0.42) {
     .join("")}`;
 }
 
+// White or near-black, whichever reads better on the colour: light primaries (orange, yellow) get dark
+// text, so a selected dropdown option is never white on orange.
+export function readableTextOn(hexColor) {
+  const { r, g, b } = hexToRgb(hexColor);
+  const lin = (value) => {
+    const c = value / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const againstWhite = 1.05 / (luminance + 0.05);
+  const againstDark = (luminance + 0.05) / (0.0074 + 0.05); // #111111
+  return againstWhite >= againstDark ? "#ffffff" : "#111111";
+}
+
 function rgbString(hexColor) {
   const { r, g, b } = hexToRgb(hexColor);
   return `${r}, ${g}, ${b}`;
@@ -237,6 +251,7 @@ export function applyTheme(theme = getStoredTheme()) {
   root.style.colorScheme = "dark";
   root.style.setProperty("--primary-color", nextTheme.primary);
   root.style.setProperty("--primary-rgb", rgbString(nextTheme.primary));
+  root.style.setProperty("--on-primary-color", readableTextOn(nextTheme.primary));
   root.style.setProperty("--primary-light-color", primaryLightColor);
   root.style.setProperty("--primary-light-rgb", rgbString(primaryLightColor));
   root.style.setProperty("--primary-dark-color", darkenHex(nextTheme.primary));

@@ -48,6 +48,7 @@ export default defineConfig(({ mode }) => {
           // Mounted in apps/api/server.js but were missing here, so the dev server
           // answered them with index.html (the Recap tab crashed on that).
           "/alerts-data",
+          "/arr-instances",
           "/auto-collections",
           "/backup-download",
           "/cleanup-rules",
