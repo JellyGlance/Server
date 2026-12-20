@@ -19,7 +19,7 @@
     "@mui/material": "^9.4.0",
     "@mui/x-data-grid": "^9.14.0",
     "@mui/x-date-pickers": "^9.14.0",
-    "acorn": "8.16.0",
+    "acorn": "8.19.2",
     "acorn-jsx": "5.3.2",
     "axios": "^1.20.0",
     "bootstrap": "^5.2.3",
