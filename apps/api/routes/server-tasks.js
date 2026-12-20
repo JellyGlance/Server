@@ -5,6 +5,7 @@ const axios = require("axios");
 const db = require("../db");
 const configClass = require("../classes/config");
 const { getIntegrations } = require("../classes/integration-store");
+const { arrLabel } = require("../classes/arr-instances");
 const quietHours = require("../classes/quiet-hours");
 
 const router = express.Router();
@@ -149,7 +150,7 @@ async function connectedArrApps() {
     .filter((app) => app.connected && app.values?.url && app.values?.secret && arrKind(app))
     .map((app) => ({
       instanceId: app.instanceId || app.slug,
-      name: app.name || ARR_APPS[arrKind(app)].label,
+      name: arrLabel({ ...app, name: app.name || ARR_APPS[arrKind(app)].label }),
       kind: arrKind(app),
       url: String(app.values.url).replace(/\/+$/, ""),
       secret: app.values.secret,

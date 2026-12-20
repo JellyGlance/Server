@@ -1300,12 +1300,22 @@ router.get("/getLibraryMetadata", async (req, res) => {
   }
 });
 
+// Largest page /getLibraryItemsWithStats returns; db-helper never reads more rows than this anyway.
+const LIBRARY_ITEMS_MAX_PAGE_SIZE = 500;
+
+function libraryItemsPageSize(size) {
+  const parsed = Number.parseInt(size, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return LIBRARY_ITEMS_MAX_PAGE_SIZE;
+  return Math.min(parsed, LIBRARY_ITEMS_MAX_PAGE_SIZE);
+}
+
 router.post("/getLibraryItemsWithStats", async (req, res) => {
-  const { size = 999999999, page = 1, search, sort = "Date", desc = true } = req.query;
-  const { libraryid } = req.body;
-  if (libraryid === undefined) {
-    res.status(400).send({ error: "Invalid Library Id" });
+  const { size, page = 1, search, sort = "Date", desc = true } = req.query;
+  const { libraryid } = req.body || {};
+  if (libraryid === undefined || libraryid === null || String(libraryid).trim() === "") {
+    return res.status(400).send({ error: "Invalid Library Id" });
   }
+  const pageSize = libraryItemsPageSize(size);
 
   const sortMap = [
     { field: "Date", column: "DateCreated" },
@@ -1325,7 +1335,7 @@ router.post("/getLibraryItemsWithStats", async (req, res) => {
       order_by: sortField,
       sort_order: desc ? "desc" : "asc",
       pageNumber: page,
-      pageSize: size,
+      pageSize,
       where: [
         {
           field: `a."ParentId"`,
@@ -1352,7 +1362,7 @@ router.post("/getLibraryItemsWithStats", async (req, res) => {
     // const { rows } = await db.query(`SELECT * FROM jf_library_items_with_playcount_playtime where "ParentId"=$1`, [libraryid]);
     // res.send(rows);
     const result = await dbHelper.query(query);
-    const response = { current_page: page, pages: result.pages, size: size, sort: sort, desc: desc, results: result.results };
+    const response = { current_page: page, pages: result.pages, size: pageSize, sort: sort, desc: desc, results: result.results };
     if (search && search.length > 0) {
       response.search = search;
     }
@@ -1360,6 +1370,8 @@ router.post("/getLibraryItemsWithStats", async (req, res) => {
     res.send(response);
   } catch (error) {
     console.log(error);
+    res.status(503);
+    sendSafeError(res, error);
   }
 });
 
@@ -1466,6 +1478,33 @@ router.post("/getPlaybackMethodStats", async (req, res) => {
     );
 
     res.send(rows);
+  } catch (error) {
+    console.log(error);
+    sendSafeError(res, error);
+  }
+});
+
+// Plays per period for the summary sparklines: the last `periods` windows of `days` days, newest first
+// (index 0). Period 0 is the same window as getPlaybackMethodStats with the same days.
+router.post("/getPlaysPerPeriod", async (req, res) => {
+  try {
+    const days = Math.min(Math.max(Math.floor(Number(req.body?.days) || 30), 1), 366);
+    const periods = Math.min(Math.max(Math.floor(Number(req.body?.periods) || 12), 2), 24);
+    const { rows } = await db.query(
+      `SELECT FLOOR(EXTRACT(EPOCH FROM ((CURRENT_DATE + INTERVAL '1 day') - a."ActivityDateInserted")) / ($1::int * 86400))::int AS period,
+              COUNT(*)::int AS plays,
+              COUNT(*) FILTER (WHERE a."PlayMethod" = 'DirectPlay')::int AS direct
+         FROM jf_playback_activity a
+        WHERE a."ActivityDateInserted" >= (CURRENT_DATE + INTERVAL '1 day') - MAKE_INTERVAL(days => $1::int * $2::int)
+          AND a."ActivityDateInserted" <= NOW()
+        GROUP BY 1 ORDER BY 1`,
+      [days, periods]
+    );
+    const byPeriod = new Map(rows.map((row) => [row.period, row]));
+    res.send({
+      days,
+      periods: Array.from({ length: periods }, (_, index) => ({ plays: byPeriod.get(index)?.plays || 0, direct: byPeriod.get(index)?.direct || 0 })),
+    });
   } catch (error) {
     console.log(error);
     sendSafeError(res, error);

@@ -3,7 +3,7 @@ export const LEGACY_HOME_ORDER_STORAGE_KEY = "jellyglance_home_section_order";
 export const HOME_LAYOUT_VERSION = 5;
 
 // New widgets start hidden so existing layouts don't change; add them from the drawer.
-const DEFAULT_HIDDEN_SECTION_IDS = ["seasonGaps", "tdarr", "wizarr", "maintainerr", "bazarr", "prowlarr", "downloadQueue", "requests", "recentlyAdded", "playbackQuality", "topClients", "clock", "appHealth", "nowListening", "autoCollections", "spaceToFree"];
+const DEFAULT_HIDDEN_SECTION_IDS = ["seasonGaps", "tdarr", "wizarr", "maintainerr", "bazarr", "prowlarr", "downloadQueue", "requests", "recentlyAdded", "playbackQuality", "topClients", "clock", "appHealth", "nowListening", "letterboxd", "autoCollections", "spaceToFree"];
 const INTEGRATION_WIDGET_SECTION_IDS = ["tdarr", "wizarr", "maintainerr", "bazarr", "prowlarr"];
 
 export const HOME_SECTION_DEFINITIONS = [
@@ -31,6 +31,7 @@ export const HOME_SECTION_DEFINITIONS = [
   { id: "clock", label: "Clock" },
   { id: "appHealth", label: "App health" },
   { id: "nowListening", label: "Now listening" },
+  { id: "letterboxd", label: "Letterboxd this week" },
   { id: "autoCollections", label: "Collections" },
   { id: "spaceToFree", label: "Space you could free" },
   { id: "seasonGaps", label: "Season gaps" },
@@ -69,6 +70,7 @@ export const CURATED_DEFAULT_HOME_ORDER = [
   "clock",
   "appHealth",
   "nowListening",
+  "letterboxd",
   "autoCollections",
   "spaceToFree",
   "quickActions",
@@ -113,6 +115,7 @@ export const DEFAULT_HOME_SETTINGS = {
     clock: "quarter",
     appHealth: "large",
     nowListening: "medium",
+    letterboxd: "medium",
     autoCollections: "medium",
     spaceToFree: "small",
     overview: "large",

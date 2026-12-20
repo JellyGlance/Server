@@ -1,0 +1,160 @@
+.jg-preview-modal .modal-content {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #16181d;
+  color: #f8fafc;
+}
+
+.jg-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.jg-preview-toolbar button {
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: transparent;
+  color: #c1c2c5;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.jg-preview-toolbar button.is-active {
+  border-color: var(--primary-color);
+  background: rgba(var(--primary-rgb), 0.18);
+  color: #fff;
+}
+
+.jg-preview-toolbar code {
+  margin-left: auto;
+  color: #909296;
+  font-size: 12px;
+}
+
+/* A checkerboard-free dark stage like a Homarr board, the tile in the middle. */
+.jg-preview-stage {
+  display: flex;
+  justify-content: center;
+  padding: 24px 12px;
+  border-radius: 12px;
+  background: #1a1b1e;
+  overflow: auto;
+}
+
+.jg-preview-tile {
+  --mantine-scale: 1;
+  --mantine-color-teal-6: #12b886;
+  --mantine-color-red-6: #fa5252;
+  --mantine-color-orange-6: #fd7e14;
+  --mantine-color-blue-6: #228be6;
+  --mantine-color-green-6: #40c057;
+  --mantine-color-violet-6: #7950f2;
+  max-width: 100%;
+  overflow: hidden auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: #25262b;
+  color: #c1c2c5;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  text-align: left;
+}
+
+.jg-preview-tile img {
+  max-width: none;
+}
+
+.jg-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 18px;
+}
+
+.jg-preview-badge-xs {
+  padding: 0 6px;
+  font-size: 9px;
+  line-height: 15px;
+}
+
+.jg-preview-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(121, 80, 242, 0.25);
+  color: #d0bfff;
+  font-weight: 700;
+}
+
+.jg-preview-progress {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.22);
+}
+
+.jg-preview-progress-stack {
+  display: flex;
+}
+
+.jg-preview-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.jg-preview-ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jg-preview-action {
+  flex-shrink: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.jg-preview-card {
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+
+.jg-preview-table {
+  width: 100%;
+  font-size: 12px;
+}
+
+.jg-preview-table th,
+.jg-preview-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+}
+
+.jg-preview-error {
+  margin: 10px 0 0;
+  color: #ff8787;
+  font-size: 13px;
+}
+
+.jg-preview-note {
+  margin: 10px 0 0;
+  color: #909296;
+  font-size: 12px;
+}
