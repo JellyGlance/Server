@@ -255,6 +255,7 @@ class JellyfinAPI {
             "User-Agent": this.userAgent,
           },
           params: {
+            collapseBoxSetItems: false,
             fields: "MediaSources,DateCreated,Genres",
             startIndex: startIndex,
             recursive: recursive,
