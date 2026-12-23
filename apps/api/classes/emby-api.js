@@ -1,3 +1,4 @@
+const { MediaServerError, toMediaServerError } = require("./media-server-error");
 const configClass = require("./config");
 const { whenReady } = require("./config-ready");
 const { axios } = require("./axios");
@@ -103,10 +104,12 @@ class EmbyAPI {
 
   //Functions
 
-  async getUsers(refreshConfig = false) {
+  // strict: throw a MediaServerError instead of answering [] when the request fails (used by sync).
+  async getUsers(refreshConfig = false, { strict = false } = {}) {
     if (!this.configReady || refreshConfig) {
       const success = await this.#fetchConfig();
       if (!success) {
+        if (strict) throw new MediaServerError("The media server connection is not configured", { what: "users" });
         return [];
       }
     }
@@ -125,8 +128,10 @@ class EmbyAPI {
 
       console.log("[JELLYFIN-API] : getUsers - " + (response?.data || response));
 
+      if (strict) throw new MediaServerError("The media server answered the user list with something that isn't a list", { what: "users" });
       return [];
     } catch (error) {
+      if (strict) throw toMediaServerError(error, "users");
       this.#errorHandler(error);
       return [];
     }
@@ -207,10 +212,11 @@ class EmbyAPI {
     }
   }
 
-  async getItemsFromParentId({ id, itemid, params, ws, syncTask, wsMessage }) {
+  async getItemsFromParentId({ id, itemid, params, ws, syncTask, wsMessage, strict = false }) {
     if (!this.configReady) {
       const success = await this.#fetchConfig();
       if (!success) {
+        if (strict) throw new MediaServerError("The media server connection is not configured", { what: "library items" });
         return [];
       }
     }
@@ -284,6 +290,7 @@ class EmbyAPI {
 
       return AllItems;
     } catch (error) {
+      if (strict) throw toMediaServerError(error, "library items");
       this.#errorHandler(error);
       return [];
     }
@@ -322,10 +329,11 @@ class EmbyAPI {
     }
   }
 
-  async getLibraries() {
+  async getLibraries({ strict = false } = {}) {
     if (!this.configReady) {
       const success = await this.#fetchConfig();
       if (!success) {
+        if (strict) throw new MediaServerError("The media server connection is not configured", { what: "libraries" });
         return [];
       }
     }
@@ -341,8 +349,12 @@ class EmbyAPI {
       const libraries =
         response?.data?.Items?.filter((library) => !["boxsets", "playlists"].includes(library.CollectionType)) || [];
 
+      if (strict && !Array.isArray(response?.data?.Items)) {
+        throw new MediaServerError("The media server answered the library list with something that isn't a list", { what: "libraries" });
+      }
       return libraries;
     } catch (error) {
+      if (strict) throw toMediaServerError(error, "libraries");
       this.#errorHandler(error);
       return [];
     }
