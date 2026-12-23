@@ -39,8 +39,6 @@ jobs:
 
       - name: Post welcome
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          ACTIONS_TOKEN: ${{ github.token }}
         with:
           github-token: ${{ steps.bot.outputs.token }}
           script: |
@@ -162,9 +160,9 @@ jobs:
             try {
               await github.rest.issues.createComment(payload);
             } catch (error) {
-              // Bot app without access to this kind of item: post as github-actions[bot].
+              // Never post as github-actions[bot]: if the Check Bot can't comment here, skip the welcome.
               if (![403, 404].includes(error.status)) throw error;
-              core.warning(`Check Bot could not comment (${error.status}); using github-actions[bot].`);
-              await getOctokit(process.env.ACTIONS_TOKEN).rest.issues.createComment(payload);
+              core.warning(`Check Bot could not comment (${error.status}); no welcome posted. Check the app's Issues / Pull requests permissions.`);
+              return;
             }
             core.info(`Welcomed ${mention(people)} on #${number}`);

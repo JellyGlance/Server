@@ -13,9 +13,17 @@ jobs:
     name: Label + assign
     runs-on: ubuntu-latest
     steps:
+      - name: Mint JellyGlance Check Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          app-id: ${{ secrets.CHECK_BOT_APP_ID }}
+          private-key: ${{ secrets.CHECK_BOT_PRIVATE_KEY }}
+
       - name: Ensure assignee + labels from template fields
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
+          github-token: ${{ steps.bot.outputs.token }}
           script: |
             const ASSIGNEE = 'Nerdy-Technician';
             const issue = context.payload.issue;

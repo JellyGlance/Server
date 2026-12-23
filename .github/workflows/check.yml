@@ -141,8 +141,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Fork PRs get no org secrets: they skip the bot token and run the read-only checks only.
       - name: Mint JellyGlance Security Bot token
         id: bot
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: ./.github/actions/mint-bot-token
         with:
           bot-name: JellyGlance Security Bot
@@ -165,7 +167,8 @@ jobs:
           fail-on-severity: high
           # Fork PRs get a read-only token, so posting the summary comment would 403.
           comment-summary-in-pr: ${{ (github.event.pull_request.head.repo.full_name == github.repository) && 'always' || 'never' }}
-          repo-token: ${{ steps.bot.outputs.token }}
+          # Same-repo PRs comment as the Security Bot; fork PRs only read (no comment) with the run token.
+          repo-token: ${{ steps.bot.outputs.token || github.token }}
 
       - name: npm audit report
         run: |
@@ -343,7 +346,7 @@ jobs:
               '',
               usingBot
                 ? '_Posted by **JellyGlance Check Bot**._'
-                : '_Posted by github-actions[bot] (configure CHECK_BOT_APP_ID / CHECK_BOT_PRIVATE_KEY to use JellyGlance Check Bot)._',
+                : '_Posted by **JellyGlance Check Bot**._',
             ].join('\n');
 
             core.setOutput('overall', overall);

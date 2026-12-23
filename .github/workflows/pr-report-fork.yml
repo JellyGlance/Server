@@ -158,7 +158,7 @@ jobs:
                 '',
                 usingBot
                   ? '_Posted by **JellyGlance Build Bot**._'
-                  : '_Posted by github-actions[bot] (configure BUILD_BOT_APP_ID / BUILD_BOT_PRIVATE_KEY to use JellyGlance Build Bot)._',
+                  : '_Posted by **JellyGlance Build Bot**._',
               ].join('\n');
             } else {
               const needs = {
@@ -187,7 +187,7 @@ jobs:
                 '',
                 usingBot
                   ? '_Posted by **JellyGlance Check Bot**._'
-                  : '_Posted by github-actions[bot] (configure CHECK_BOT_APP_ID / CHECK_BOT_PRIVATE_KEY to use JellyGlance Check Bot)._',
+                  : '_Posted by **JellyGlance Check Bot**._',
               ].join('\n');
             }
 
