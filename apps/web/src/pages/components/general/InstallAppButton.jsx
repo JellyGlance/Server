@@ -10,7 +10,7 @@ export default function InstallAppButton({ className = "" }) {
       <div className={`install-app ${className}`}>
         <a className="install-app-button" href={COMPANION_APP_URL} target="_blank" rel="noopener noreferrer" title="Get the JellyGlance companion app for Android">
           <SmartphoneLineIcon size={16} />
-          <span>Get the app</span>
+          <span>Get the Android app</span>
         </a>
       </div>
     );

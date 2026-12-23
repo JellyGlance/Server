@@ -6959,3 +6959,70 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Settings > Notifications: Mobile app (companion app set-up QR and signed-in phones) */
+.mobile-app-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.mobile-app-qr {
+  display: grid;
+  place-items: center;
+  width: 236px;
+  min-height: 236px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff;
+  color: #1f2937;
+  font-size: 13px;
+  text-align: center;
+}
+
+.mobile-app-actions {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mobile-app-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.mobile-app-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  word-break: break-all;
+}
+
+.mobile-app-devices {
+  margin-top: 14px;
+}
+
+.mobile-app-devices ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobile-app-devices li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mobile-app-devices small {
+  color: #9aa7bb;
+}

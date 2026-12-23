@@ -15,6 +15,8 @@ export function isStandalone() {
 export const COMPANION_APP_URL = "https://github.com/JellyGlance/Companion-App/releases/latest";
 
 export function isAndroid() {
+  const platform = window.navigator.userAgentData?.platform;
+  if (platform) return /android/i.test(platform);
   return /android/i.test(window.navigator.userAgent || "");
 }
 

@@ -17,6 +17,7 @@ import {
 } from "../../../lib/notification-settings";
 import { isMobileDevice, isStandaloneApp, requestSystemPermission, showSystemNotification, systemPermission } from "../../../lib/system-notifications";
 import "../../css/settings/settings.css";
+import MobileAppPanel from "./MobileAppPanel";
 import ThresholdAlertsPanel from "./ThresholdAlertsPanel";
 import WebhookOutPanel from "./WebhookOutPanel";
 
@@ -259,6 +260,8 @@ export default function NotificationSettings() {
           onChange={(event) => updateSetting("manualTaskToasts", event.target.checked)}
         />
       </section>
+
+      <MobileAppPanel />
 
       {settings.inApp ? (
         <section className="notification-panel">
