@@ -2855,7 +2855,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       },
       "post": {
         "tags": [
@@ -2898,7 +2899,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getLibraries": {
@@ -10677,7 +10679,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       },
       "post": {
         "tags": [
@@ -10732,7 +10735,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/webhooks/retry/{id}": {

@@ -874,6 +874,11 @@ function authorizeApiRoute(req, res, next) {
   }
 
 
+  // Notification settings are server-wide: anyone signed in may read them, only admins change them.
+  if (pathName === "/notification-settings" && req.method !== "GET" && req.method !== "HEAD") {
+    return requirePermission("settings")(req, res, next);
+  }
+
   // Primary owner username/password changes must stay Owner-only (GHSA-fcf4-f825-3347).
   if (pathName === "/updatecredentials" || pathName === "/updatepassword") {
     if (req.user?.role !== "Owner") {

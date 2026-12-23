@@ -70,6 +70,11 @@ const COMPANION_ROUTES = [
   "GET /backup/files",
   "DELETE /backup/files/:name",
   "GET /logs/getLogs",
+  // Notification settings, shared with Settings > Notifications (server-wide; changes need admin)
+  "GET /api/notification-settings",
+  "POST /api/notification-settings",
+  "GET /webhooks/quiet-hours",
+  "POST /webhooks/quiet-hours",
   // Activity monitor
   "GET /api/getActivityMonitorSettings",
   "POST /api/setActivityMonitorSettings",

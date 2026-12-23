@@ -30,6 +30,9 @@ const FEATURES = Object.freeze([
   "dbFailure503",
   // X-Client is recorded on sign-in sessions and shown in Settings > Sessions.
   "clientVersion",
+  // GET/POST /api/notification-settings and /webhooks/quiet-hours are part of the app contract;
+  // changing notification settings needs the settings permission.
+  "notificationSettings",
   // Proxy image routes have their own rate limit (IMAGE_RATE_LIMIT_MAX).
   "imageRateLimit",
 ]);
