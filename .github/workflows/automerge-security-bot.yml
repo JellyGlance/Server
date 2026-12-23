@@ -99,6 +99,8 @@ jobs:
               pr.user?.login === botLogin &&
               pr.user?.type === 'Bot' &&
               titleRe.test(pr.title) &&
+              // Major version updates are left for a person (Renovate labels them major-update).
+              !(pr.labels || []).some((label) => label.name === 'major-update') &&
               pr.base.ref === defaultBranch &&
               pr.head.repo?.full_name === `${owner}/${repo}`;
 

@@ -39,7 +39,9 @@ RUN apt-get update \
 # than most servers in use). That repository has no armv7 builds; there Full backups report
 # themselves as unavailable and the portable JSON backup keeps working.
 ARG TARGETARCH
-ARG PG_CLIENT_MAJOR=18
+# pg_dump / pg_restore must be at least the server's major version and work with older servers,
+# so the newest client covers installs on Postgres 18 and 19.
+ARG PG_CLIENT_MAJOR=19
 RUN if [ "$TARGETARCH" != "arm" ]; then \
     apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \

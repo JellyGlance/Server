@@ -1,4 +1,26 @@
 {
+  "1.4.5": [
+    {
+      "icon": "shield",
+      "title": "Back On Postgres 18",
+      "body": "The Compose files are back on postgres:18-alpine; the v1.4.3 and v1.4.4 files shipped postgres:19-alpine by mistake. Check which version your data uses with ls postgres-data. If it's only 18, there's nothing to do. If it's 19 (a fresh install on 1.4.3 or 1.4.4), set image: postgres:19-alpine in your own Compose file and keep it: Postgres won't start on another major version's data, so nothing is lost either way. Database and Full backups now work on Postgres 19 too, and JellyGlance refuses to start on an empty database when this install had data before, with a note saying where the data went."
+    },
+    {
+      "icon": "hammer",
+      "title": "Syncs Never Delete Data When Jellyfin Is Unreachable",
+      "body": "If Jellyfin can't be reached, or stops answering part-way through, a sync now stops and says so in the task log, instead of reading the failure as an empty server. Before, that could remove every user from JellyGlance and archive whole libraries. Movies inside Jellyfin collections are counted again too, so movie counts and storage are right."
+    },
+    {
+      "icon": "users",
+      "title": "Sessions",
+      "body": "Settings > Sessions lists where you're signed in to JellyGlance, in a browser or the companion app, and signs any of them out. Admins can see and sign out everyone's sessions. Signing out now ends the session on the server as well."
+    },
+    {
+      "icon": "rocket",
+      "title": "Better With The Companion App",
+      "body": "The companion app 1.0.10 gets cast and person pages, \"More like this\" and richer title details from Seerr, and JellyGlance now tells the app what it supports, so older and newer versions work together. Images load more reliably on poster-heavy screens."
+    }
+  ],
   "1.4.4": [
     {
       "icon": "palette",
@@ -291,7 +313,7 @@
     {
       "icon": "shield",
       "title": "Postgres 18 Recommended",
-      "body": "The bundled Docker Compose files, Proxmox and Unraid packaging and the README now use postgres:18-alpine. Postgres 18 keeps its data under /var/lib/postgresql/18/docker, so mount the volume at /var/lib/postgresql, not /var/lib/postgresql/data. Changing the image does not move existing data: dump it with your current version, restore it into a fresh Postgres 18 volume and check it before removing the old one. You don't have to move to 18 to update."
+      "body": "The bundled Docker Compose files, Proxmox and Unraid packaging and the README now use postgres:18-alpine. Postgres 18 keeps its data under /var/lib/postgresql/18/docker, so mount the volume at /var/lib/postgresql, not /var/lib/postgresql/data. Changing the image does not move existing data: dump it with your current version, restore it into a fresh Postgres 18 volume and check it before removing the old one. You don't have to move to 18 to update. Correction: the Compose files in the v1.4.3 and v1.4.4 releases shipped postgres:19-alpine by mistake. 1.4.5 puts them back to 18; see the 1.4.5 notes if your database is on 19."
     },
     {
       "icon": "shield",

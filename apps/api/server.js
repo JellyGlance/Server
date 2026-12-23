@@ -961,6 +961,18 @@ function installShutdownHandlers(server) {
 // start server
 (async () => {
   try {
+    // An empty database where this install had data (a changed volume, database name or Postgres
+    // version) stops the start before anything is migrated. A check that can't run doesn't block it.
+    try {
+      await require("./classes/database-identity").assertDatabaseIdentity();
+    } catch (error) {
+      if (error.code === "JG_EMPTY_DATABASE") {
+        console.error(`\n[DATABASE] JellyGlance did not start.\n${error.message}\n`);
+        process.exit(1);
+      }
+      console.warn("[DATABASE] Database identity check skipped:", error.message);
+    }
+
     const created = await createdb.createDatabase();
     console.log(created ? "[JellyGlance] Database created" : "[JellyGlance] Database exists. Skipping creation");
 
@@ -993,6 +1005,10 @@ function installShutdownHandlers(server) {
       thresholdAlerts.start();
       require("./classes/status-page").startStatusChecks();
       require("./classes/background-jobs").start();
+      // Remember which database holds this install's data (see classes/database-identity.js).
+      const rememberDatabase = () => require("./classes/database-identity").rememberDatabaseIdentity().catch(() => {});
+      setTimeout(rememberDatabase, 30 * 1000).unref();
+      setInterval(rememberDatabase, 6 * 60 * 60 * 1000).unref();
       // Warm the widget caches once Jellyfin has had a moment to come up, then once more for
       // anything the first pass could not reach yet.
       for (const delay of [5000, 60000]) {
