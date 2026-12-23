@@ -377,6 +377,7 @@ function SubscribePanel({ onClose }) {
                     </option>
                   ))}
                 </select>
+                {digest.serverTimeZone ? <small> (server time, {digest.serverTimeZone})</small> : null}
               </label>
               <label className="calendar-switch">
                 <input type="checkbox" checked={Boolean(digest.includeMissing)} disabled={busy} onChange={(event) => saveDigest({ includeMissing: event.target.checked })} />

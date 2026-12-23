@@ -25,7 +25,7 @@ const SETTINGS_INDEX = [
   { tab: "tabJellyfinPlugins", title: "Jellyfin plugins", keywords: "plugins install update catalogue" },
   { tab: "tabJellyfinJobs", title: "Jellyfin scheduled jobs", keywords: "scheduled tasks jobs schedules library scan triggers" },
   { tab: "tabIntegrations", sub: "media-server", title: "Media server (Jellyfin) connection", keywords: "jellyfin emby server url api key connection" },
-  { tab: "tabIntegrations", sub: "automation", title: "Sonarr, Radarr, Lidarr and other Arr apps", keywords: "arr sonarr radarr lidarr readarr prowlarr bazarr" },
+  { tab: "tabIntegrations", sub: "automation", title: "Sonarr, Radarr, Lidarr and other Arr apps", keywords: "arr sonarr radarr lidarr readarr whisparr prowlarr bazarr" },
   { tab: "tabIntegrations", sub: "automation", title: "Automation health", anchor: "Automation health", keywords: "arr health checks" },
   { tab: "tabIntegrations", sub: "seerr", title: "Jellyseerr / Overseerr (requests)", keywords: "seerr jellyseerr overseerr requests" },
   { tab: "tabIntegrations", sub: "downloads", title: "Download clients", keywords: "qbittorrent sabnzbd nzbget transmission deluge downloads" },

@@ -267,7 +267,7 @@ export const INTENTS = [
   {
     id: "automation",
     chip: "Are my integrations OK?",
-    keywords: ["integration*", "automation*", "prowlarr", "bazarr", "sonarr", "radarr", "lidarr", "readarr", "indexer*", "arr", "arrs", "3rd party", "third party", "tdarr", "maintainerr", "wizarr"],
+    keywords: ["integration*", "automation*", "prowlarr", "bazarr", "sonarr", "radarr", "lidarr", "readarr", "whisparr", "indexer*", "arr", "arrs", "3rd party", "third party", "tdarr", "maintainerr", "wizarr"],
     link: { to: "/automation-health", label: "Open Automation health" },
     async answer() {
       const d = await get("/api/automation-health");

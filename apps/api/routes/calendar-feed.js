@@ -60,9 +60,14 @@ adminRouter.delete("/", async (req, res) => {
   }
 });
 
+// The digest hour is in the server's local time (the container's TZ), so the page shows which zone.
+function serverTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
 adminRouter.get("/digest", async (req, res) => {
   try {
-    res.send(await feed.getDigestSettings());
+    res.send({ ...(await feed.getDigestSettings()), serverTimeZone: serverTimeZone() });
   } catch (error) {
     sendError(res, error, "Unable to load digest settings");
   }
@@ -70,7 +75,7 @@ adminRouter.get("/digest", async (req, res) => {
 
 adminRouter.put("/digest", async (req, res) => {
   try {
-    res.send(await feed.saveDigestSettings(req.body || {}));
+    res.send({ ...(await feed.saveDigestSettings(req.body || {})), serverTimeZone: serverTimeZone() });
   } catch (error) {
     sendError(res, error, "Unable to save digest settings");
   }
