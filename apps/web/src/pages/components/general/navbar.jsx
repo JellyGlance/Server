@@ -374,7 +374,9 @@ export default function Navbar() {
     [canOpenHome, canOpenSettings, hiddenNavLinks, isJellyfinAdmin, navOrder, permissions.downloads, permissions.myGlance, permissions.requests, permissions.settings, permissions.users, showAutomationHealthNav, showCalendarNav, showDownloadsNav, showMaintainerrNav, showRequestsNav, showServerManagementNav, showTdarrNav, showWizarrNav, workspaceMode]
   );
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // End this sign-in on the server too, so the token stops working; signing out never waits long on it.
+    await axios.delete("/api/login-sessions/current", { timeout: 3000 }).catch(() => {});
     localStorage.setItem("jellyglance_logged_out", "true");
     localStorage.removeItem("token");
     localStorage.removeItem("config");

@@ -38,6 +38,7 @@
     "dev": "concurrently \"npm run dev -w @jellyglance/api\" \"npm run dev -w @jellyglance/web\"",
     "dev:web": "npm run dev -w @jellyglance/web",
     "dev:api": "npm run dev -w @jellyglance/api",
+    "demo": "npm run demo -w @jellyglance/api",
     "build": "npm run build -w @jellyglance/web",
     "i18n:check": "node scripts/i18n-sync.mjs --check",
     "i18n:sync": "node scripts/i18n-sync.mjs",

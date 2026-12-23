@@ -344,6 +344,14 @@ const staticRateLimit = createRouteRateLimiter({
   message: "Too many requests. Try again shortly.",
 });
 
+// Poster and avatar images: a single screen can ask for dozens at once, so they get their own budget
+// instead of sharing the API and static limits.
+const imageRateLimit = createRouteRateLimiter({
+  windowMs: 60 * 1000,
+  max: Number(process.env.IMAGE_RATE_LIMIT_MAX || 1200),
+  message: "Too many image requests. Try again shortly.",
+});
+
 function safeIconSlug(value, fallback = "sonarr") {
   const slug = String(value || "")
     .toLowerCase()
@@ -386,6 +394,7 @@ module.exports = {
   taskRateLimit,
   fileRateLimit,
   apiRateLimit,
+  imageRateLimit,
   staticRateLimit,
   safeIconSlug,
 };

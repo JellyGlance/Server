@@ -28,11 +28,13 @@ import CalendarLineIcon from "remixicon-react/CalendarLineIcon";
 import Tv2LineIcon from "remixicon-react/Tv2LineIcon";
 import SignalTowerLineIcon from "remixicon-react/SignalTowerLineIcon";
 import Dashboard3LineIcon from "remixicon-react/Dashboard3LineIcon";
+import ComputerLineIcon from "remixicon-react/ComputerLineIcon";
 
 const SettingsConfig = lazy(() => import("./components/settings/settingsConfig"));
 const Tasks = lazy(() => import("./components/settings/Tasks"));
 const SecuritySettings = lazy(() => import("./components/settings/security"));
 const ApiKeys = lazy(() => import("./components/settings/apiKeys"));
+const Sessions = lazy(() => import("./components/settings/sessions"));
 const WidgetKit = lazy(() => import("./components/settings/widgetKit"));
 const LibrarySelector = lazy(() => import("./library_selector"));
 const ActivityMonitorSettings = lazy(() => import("./components/settings/ActivityMonitorSettings"));
@@ -74,6 +76,7 @@ function SettingsPane({ children }) {
 const settingsTabItems = [
   { key: "tabGeneral", Icon: Settings3LineIcon, labelKey: "SETTINGS_PAGE.GENERAL", groupKey: "SETTINGS_PAGE.GROUP_CORE" },
   { key: "tabSecurity", Icon: ShieldKeyholeLineIcon, labelKey: "SETTINGS_PAGE.SECURITY", groupKey: "SETTINGS_PAGE.GROUP_CORE" },
+  { key: "tabSessions", Icon: ComputerLineIcon, labelKey: "SETTINGS_PAGE.SESSIONS", groupKey: "SETTINGS_PAGE.GROUP_CORE" },
   { key: "tabKiosk", Icon: Tv2LineIcon, labelKey: "SETTINGS_PAGE.KIOSK", groupKey: "SETTINGS_PAGE.GROUP_CORE" },
   { key: "tabStatusPage", Icon: SignalTowerLineIcon, labelKey: "SETTINGS_PAGE.STATUS_PAGE", groupKey: "SETTINGS_PAGE.GROUP_CORE" },
   { key: "tabLibraries", Icon: GalleryLineIcon, labelKey: "SETTINGS_PAGE.LIBRARY_SETTINGS", groupKey: "SETTINGS_PAGE.GROUP_MEDIA" },
@@ -114,6 +117,7 @@ function tabTitleFor(key, t) {
 const settingsTabHashes = {
   tabGeneral: "general",
   tabSecurity: "security",
+  tabSessions: "sessions",
   tabActivityMonitor: "activity-monitor",
   tabJellyfinDevices: "devices",
   tabJellyfinPlugins: "plugins",
@@ -137,6 +141,7 @@ const settingsTabHashes = {
 const settingsTabPaths = {
   tabGeneral: "general",
   tabSecurity: "security",
+  tabSessions: "sessions",
   tabActivityMonitor: "activity-monitor",
   tabJellyfinDevices: "devices",
   tabJellyfinPlugins: "plugins",
@@ -276,6 +281,8 @@ function isSettingsHubPath(pathname = "") {
 }
 
 function settingsTabAllowed(key, permissions = {}) {
+  // Everyone can see and sign out their own sessions; admins also see everyone's.
+  if (key === "tabSessions") return Boolean(permissions.dashboard || permissions.settings);
   if (key === "tabKeys" || key === "tabWidgets") return Boolean(permissions.apiKeys);
   if (key === "tabRepair") return Boolean(permissions.settings || permissions.repair);
   return Boolean(permissions.settings);
@@ -449,6 +456,12 @@ export default function Settings() {
         return (
           <SettingsPane>
             <ApiKeys />
+          </SettingsPane>
+        );
+      case "tabSessions":
+        return (
+          <SettingsPane>
+            <Sessions />
           </SettingsPane>
         );
       case "tabWidgets":

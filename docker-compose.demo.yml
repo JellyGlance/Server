@@ -1,0 +1,39 @@
+# JellyGlance demo server: a real JellyGlance on made-up fixture data, read-only, with no real
+# Jellyfin or Seerr needed. For screenshots, the companion app's emulator tests and trying things out.
+#
+#   docker compose -f docker-compose.demo.yml up --build
+#
+# Then open http://localhost:3456 and sign in with apps/api/demo/demo-login.json.
+# The database is recreated on every start. Nothing here is a real credential.
+services:
+  jellyglance-demo-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: jellyglance_demo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --dbname=jellyglance_demo --username=demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  jellyglance-demo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    entrypoint: ["node", "apps/api/demo/run.js"]
+    environment:
+      POSTGRES_IP: jellyglance-demo-db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: jellyglance_demo
+      DEMO_PORT: 3456
+      # The address clients use; artwork links point here. The Android emulator wants http://10.0.2.2:3456.
+      DEMO_PUBLIC_URL: ${DEMO_PUBLIC_URL:-http://localhost:3456}
+    ports:
+      - "3456:3456"
+    depends_on:
+      jellyglance-demo-db:
+        condition: service_healthy

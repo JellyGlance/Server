@@ -17,6 +17,7 @@ const TaskScheduler = require("../classes/task-scheduler-singleton");
 const { sendSafeError } = require("../utils/security");
 const { filterLibraryItems } = require("../classes/library-types");
 
+const { jsonActionTwin } = require("../utils/json-action");
 const router = express.Router();
 
 const { jf_libraries_columns, jf_libraries_mapping } = require("../models/jf_libraries");
@@ -1156,7 +1157,7 @@ async function partialSync(triggertype) {
 ////////////////////////////////////////API Calls
 
 ///////////////////////////////////////Sync All
-router.get("/beginSync", async (req, res) => {
+const beginSyncAction = async (req, res) => {
   try {
     const taskManager = new TaskManager().getInstance();
     const taskScheduler = new TaskScheduler().getInstance();
@@ -1191,7 +1192,9 @@ router.get("/beginSync", async (req, res) => {
     console.error(error);
     res.status(500).send("Full Sync failed");
   }
-});
+};
+router.get("/beginSync", beginSyncAction);
+router.post("/beginSync", jsonActionTwin(beginSyncAction));
 
 router.get("/beginPartialSync", async (req, res) => {
   try {

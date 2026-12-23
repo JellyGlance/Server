@@ -115,7 +115,7 @@ async function searchTmdbCollections(query) {
   const tmdb = await getTmdbClient();
   if (!tmdb) throw httpError("Add a TMDB API key first", 503, "TMDB_MISSING");
   const results = await tmdb.searchCollections(String(query || "").trim());
-  return results.slice(0, 12).map((row) => ({ id: row.id, name: row.name, poster: row.poster_path ? `https://image.tmdb.org/t/p/w185${row.poster_path}` : null }));
+  return results.slice(0, 12).map((row) => ({ id: row.id, name: row.name, poster: row.poster_path ? `${require("./tmdb-image").tmdbImageBase()}/w185${row.poster_path}` : null }));
 }
 
 function matchLibraryItem(entry, libraryItems) {

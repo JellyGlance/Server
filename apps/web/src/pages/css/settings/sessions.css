@@ -1,0 +1,58 @@
+.sessions-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.sessions-toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sessions-scope {
+  width: auto;
+  min-width: 180px;
+}
+
+.sessions-current-badge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+  font-size: 11px;
+  font-weight: 750;
+  vertical-align: middle;
+}
+
+.api-key-card.is-current {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.sessions-legacy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 11px;
+}
+
+.sessions-legacy p {
+  margin: 4px 0 0;
+  max-width: 68ch;
+  color: #9aa7bb;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.sessions-legacy .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

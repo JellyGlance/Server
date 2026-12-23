@@ -12,6 +12,7 @@ const SETTINGS_INDEX = [
   { tab: "tabGeneral", title: "Navbar order", anchor: "Navbar order", keywords: "menu sidebar navigation reorder hide tabs" },
   { tab: "tabSecurity", title: "Login method (Jellyfin, Quick Connect, local)", anchor: "Authentication", keywords: "sign in login auth quick connect password" },
   { tab: "tabSecurity", title: "Single sign-on (OIDC)", anchor: "Issuer URL", keywords: "sso oidc oauth authentik authelia keycloak client id secret redirect" },
+  { tab: "tabSessions", title: "Signed-in sessions", keywords: "sessions sign out log out revoke devices browsers app logged in" },
   { tab: "tabSecurity", title: "Active sessions privacy", anchor: "Active Sessions privacy", keywords: "hide users privacy now playing" },
   { tab: "tabKiosk", title: "Kiosk page widgets", anchor: "Customise Kiosk Page", keywords: "tv display wall dashboard widgets order hidden" },
   { tab: "tabStatusPage", title: "Status Page builder", keywords: "status page public uptime blocks layout share builder" },

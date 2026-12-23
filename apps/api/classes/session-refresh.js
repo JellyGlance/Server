@@ -46,11 +46,17 @@ function refreshSession(secret) {
     if (!user || typeof user !== "object" || !exp) {
       return res.status(400).json({ message: "Only a signed-in session that expires can be renewed" });
     }
-    jwt.sign({ user, client }, secret, { algorithm: "HS256", expiresIn: sessionTtl(client) }, (err, token) => {
+    // The renewed token keeps the same sign-in session (sid), so it stays listed and revocable.
+    const sid = typeof claims.sid === "string" ? claims.sid : undefined;
+    const expiresIn = sessionTtl(client);
+    jwt.sign({ user, client, sid }, secret, { algorithm: "HS256", expiresIn }, (err, token) => {
       if (err) {
         console.log("[AUTH] session refresh failed", err.message);
         return res.sendStatus(500);
       }
+      require("./auth-sessions")
+        .renewSession(sid, expiresIn)
+        .catch((error) => console.warn("[AUTH] session renewal not recorded:", error.message));
       res.json({ token, user: publicUser(user) });
     });
   };

@@ -9,6 +9,7 @@ const { getIntegrations } = require("../classes/integration-store");
 const { listArrApps } = require("../classes/arr-instances");
 const { joinSafeHttpUrl, sendSafeError, toSafeHttpUrl, safeHttpGet} = require("../utils/security");
 const { isValidPluginId, pluginImageRequests, shouldTryNextPluginImage } = require("../utils/jellyfin-plugins");
+const { sendImage } = require("../classes/image-fetch");
 
 const router = express.Router();
 const SAFE_DEVICE_NAME = /^[A-Za-z0-9._-]{1,64}$/;
@@ -173,25 +174,7 @@ router.get("/Items/Images/Backdrop/", async (req, res) => {
   const encodedId = encodeURIComponent(id);
   let url = `${config.JF_HOST}/Items/${encodedId}/Images/Backdrop?fillWidth=${width}&quality=${imageQuality}&blur=${blurValue}`;
 
-  axios
-    .get(url, {
-      responseType: "arraybuffer",
-      headers: getJellyfinAuthHeaders(config),
-    })
-    .then((response) => {
-      res.set("Content-Type", "image/jpeg");
-      res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
-      res.status(200);
-
-      if (response.headers["content-type"].startsWith("image/")) {
-        res.send(response.data);
-      } else {
-        res.status(500).send("Error fetching image");
-      }
-    })
-    .catch((error) => {
-      res.status(error?.response?.status || 500).send("Error fetching image: " + error);
-    });
+  await sendImage(res, url, getJellyfinAuthHeaders(config));
 });
 
 router.get("/Items/Images/Primary/", async (req, res) => {
@@ -213,25 +196,7 @@ router.get("/Items/Images/Primary/", async (req, res) => {
   const encodedId = encodeURIComponent(id);
   let url = `${config.JF_HOST}/Items/${encodedId}/Images/Primary?fillWidth=${width}&quality=${imageQuality}`;
 
-  axios
-    .get(url, {
-      responseType: "arraybuffer",
-      headers: getJellyfinAuthHeaders(config),
-    })
-    .then((response) => {
-      res.set("Content-Type", "image/jpeg");
-      res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
-      res.status(200);
-
-      if (response.headers["content-type"].startsWith("image/")) {
-        res.send(response.data);
-      } else {
-        res.status(500).send("Error fetching image");
-      }
-    })
-    .catch((error) => {
-      res.status(error?.response?.status || 500).send("Error fetching image: " + error);
-    });
+  await sendImage(res, url, getJellyfinAuthHeaders(config));
 });
 
 router.get("/Users/Images/Primary/", async (req, res) => {
@@ -254,26 +219,7 @@ router.get("/Users/Images/Primary/", async (req, res) => {
   const imageQuality = toUnsignedInt(quality, 100);
   let url = `${config.JF_HOST}/Users/${encodedId}/Images/Primary?fillWidth=${width}&quality=${imageQuality}${encodedTag}`;
 
-  axios
-    .get(url, {
-      responseType: "arraybuffer",
-      headers: getJellyfinAuthHeaders(config),
-    })
-    .then((response) => {
-      const contentType = response.headers["content-type"] || "";
-      res.set("Content-Type", contentType.startsWith("image/") ? contentType : "image/jpeg");
-      res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
-      res.status(200);
-
-      if (contentType.startsWith("image/")) {
-        res.send(response.data);
-      } else {
-        res.status(500).send("Error fetching image");
-      }
-    })
-    .catch((error) => {
-      res.status(error?.response?.status || 500).send("Error fetching image: " + error);
-    });
+  await sendImage(res, url, getJellyfinAuthHeaders(config), { useServerType: true });
 });
 
 router.get("/Plugins/Images/", async (req, res) => {

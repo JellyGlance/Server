@@ -4,8 +4,19 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret";
+const path = require("node:path");
 const jwt = require("jsonwebtoken");
 const { io: connect } = require("socket.io-client");
+
+// Sign-in sessions without a database: the sids in revokedSids have been signed out.
+const revokedSids = new Set(["revoked-sid"]);
+const authSessionsPath = require.resolve(path.join(__dirname, "..", "classes", "auth-sessions"));
+require.cache[authSessionsPath] = {
+  id: authSessionsPath,
+  filename: authSessionsPath,
+  loaded: true,
+  exports: { checkClaims: async (claims) => (revokedSids.has(claims?.sid) ? { ok: false, reason: "revoked" } : { ok: true, sid: claims?.sid }) },
+};
 const { setupWebSocketServer, closeWebSocketServer } = require("../ws");
 
 const SECRET = process.env.JWT_SECRET;
@@ -141,5 +152,21 @@ test("an open socket is disconnected when its account is disabled", async () => 
   const leaked = nextEvent(client.socket, "sessions", 1000);
   internal.socket.emit("message", JSON.stringify({ tag: "sessions", message: LIVE }));
   assert.equal(await leaked, null, "no sessions are sent to a disabled account");
+  assert.equal(await Promise.race([dropped, new Promise((resolve) => setTimeout(() => resolve(false), 2000))]), true);
+});
+
+test("a signed-out session is refused", async () => {
+  const { error } = await open(jwt.sign({ user: VIEWER, sid: "revoked-sid" }, SECRET, { algorithm: "HS256" }));
+  assert.match(error, /signed out/);
+});
+
+test("an open socket is disconnected when its session is signed out", async () => {
+  const internal = await open(jwt.sign({ user: "internal" }, SECRET, { algorithm: "HS256" }));
+  const client = await open(jwt.sign({ user: VIEWER, sid: "live-sid" }, SECRET, { algorithm: "HS256" }));
+  assert.equal(client.error, null);
+
+  revokedSids.add("live-sid");
+  const dropped = new Promise((resolve) => client.socket.once("disconnect", () => resolve(true)));
+  internal.socket.emit("message", JSON.stringify({ tag: "sessions", message: LIVE }));
   assert.equal(await Promise.race([dropped, new Promise((resolve) => setTimeout(() => resolve(false), 2000))]), true);
 });
