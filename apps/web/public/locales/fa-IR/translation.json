@@ -1521,7 +1521,9 @@
     "VIEWER": "JellyGlance را نصب کنید. این حساب My Glance را از صفحهٔ اصلی باز می‌کند.",
     "IOS_HINT": "نصب JellyGlance: در Safari روی اشتراک‌گذاری بزنید، سپس افزودن به صفحهٔ اصلی را انتخاب کنید.",
     "INSTALL": "نصب",
-    "NOT_NOW": "اکنون نه"
+    "NOT_NOW": "اکنون نه",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "ادامهٔ تماشا",

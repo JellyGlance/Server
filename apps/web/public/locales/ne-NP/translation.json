@@ -1521,7 +1521,9 @@
     "VIEWER": "JellyGlance स्थापना गर्नुहोस्। यो खाताले गृह स्क्रिनबाट My Glance खोल्छ।",
     "IOS_HINT": "JellyGlance स्थापना गर्न: Safari मा सेयर थिच्नुहोस्, त्यसपछि होम स्क्रिनमा थप्नुहोस् रोज्नुहोस्।",
     "INSTALL": "स्थापना गर्नुहोस्",
-    "NOT_NOW": "अहिले होइन"
+    "NOT_NOW": "अहिले होइन",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "हेर्न जारी राख्नुहोस्",

@@ -1527,7 +1527,9 @@
     "VIEWER": "Инсталирајте JellyGlance. Овај налог са почетног екрана отвара Мој Glance.",
     "IOS_HINT": "Инсталирање JellyGlance-а: додирните Дели у Safari-ју, затим Додај на почетни екран.",
     "INSTALL": "Инсталирај",
-    "NOT_NOW": "Не сада"
+    "NOT_NOW": "Не сада",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "Настави гледање",

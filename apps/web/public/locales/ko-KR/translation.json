@@ -1521,7 +1521,9 @@
     "VIEWER": "JellyGlance를 설치하세요. 이 계정은 홈 화면에서 My Glance를 엽니다.",
     "IOS_HINT": "JellyGlance 설치: Safari에서 공유를 탭한 다음 홈 화면에 추가를 선택하세요.",
     "INSTALL": "설치",
-    "NOT_NOW": "나중에"
+    "NOT_NOW": "나중에",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "이어서 보기",

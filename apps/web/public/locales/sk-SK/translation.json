@@ -1533,7 +1533,9 @@
     "VIEWER": "Nainštalujte si JellyGlance. Tento účet otvára z plochy Môj Glance.",
     "IOS_HINT": "Inštalácia JellyGlance: v Safari klepnite na Zdieľať a potom na Pridať na plochu.",
     "INSTALL": "Inštalovať",
-    "NOT_NOW": "Teraz nie"
+    "NOT_NOW": "Teraz nie",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "Pokračovať v sledovaní",

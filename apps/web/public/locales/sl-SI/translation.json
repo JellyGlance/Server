@@ -1533,7 +1533,9 @@
     "VIEWER": "Namestite JellyGlance. Ta račun z domačega zaslona odpre My Glance.",
     "IOS_HINT": "Namestitev JellyGlance: v Safariju tapnite Deli, nato Dodaj na domači zaslon.",
     "INSTALL": "Namesti",
-    "NOT_NOW": "Ne zdaj"
+    "NOT_NOW": "Ne zdaj",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "Nadaljuj z ogledom",

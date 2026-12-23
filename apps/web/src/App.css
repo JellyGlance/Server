@@ -673,13 +673,17 @@ select option:hover {
   font-weight: 650;
 }
 
-.pwa-install-banner button {
+.pwa-install-banner button,
+.pwa-install-banner .pwa-install-link {
+  display: inline-flex;
+  align-items: center;
   border: 0;
   border-radius: 999px;
   padding: 6px 12px;
   background: var(--primary-color);
   color: #fff;
   font-weight: 700;
+  text-decoration: none;
 }
 
 .pwa-install-banner button.is-quiet {
@@ -688,7 +692,8 @@ select option:hover {
 }
 
 @media (pointer: coarse) {
-  .pwa-install-banner button {
+  .pwa-install-banner button,
+  .pwa-install-banner .pwa-install-link {
     min-height: var(--jg-touch-min, 44px);
     padding: 0 16px;
   }

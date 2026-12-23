@@ -1521,7 +1521,9 @@
     "VIEWER": "Installera JellyGlance. Det här kontot öppnar Min Glance från hemskärmen.",
     "IOS_HINT": "Installera JellyGlance: tryck på Dela i Safari och sedan på Lägg till på hemskärmen.",
     "INSTALL": "Installera",
-    "NOT_NOW": "Inte nu"
+    "NOT_NOW": "Inte nu",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "Fortsätt titta",

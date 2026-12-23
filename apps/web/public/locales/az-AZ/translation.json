@@ -1521,7 +1521,9 @@
     "VIEWER": "JellyGlance-i quraşdırın. Bu hesab əsas ekrandan Mənim Glance-i açır.",
     "IOS_HINT": "JellyGlance-i quraşdırmaq üçün Safari-də Paylaş, sonra Əsas ekrana əlavə et düyməsinə toxunun.",
     "INSTALL": "Quraşdır",
-    "NOT_NOW": "İndi yox"
+    "NOT_NOW": "İndi yox",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "İzləməyə davam et",

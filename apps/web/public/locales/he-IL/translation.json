@@ -1533,7 +1533,9 @@
     "VIEWER": "התקינו את JellyGlance. החשבון הזה פותח את My Glance ממסך הבית.",
     "IOS_HINT": "להתקנת JellyGlance: הקישו על שיתוף ב-Safari ואז על הוספה למסך הבית.",
     "INSTALL": "התקנה",
-    "NOT_NOW": "לא עכשיו"
+    "NOT_NOW": "לא עכשיו",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "המשך צפייה",

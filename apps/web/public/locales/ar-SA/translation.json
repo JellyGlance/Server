@@ -1545,7 +1545,9 @@
     "VIEWER": "ثبّت JellyGlance. يفتح هذا الحساب «لمحتي» من الشاشة الرئيسية.",
     "IOS_HINT": "لتثبيت JellyGlance: اضغط «مشاركة» في Safari، ثم «إضافة إلى الشاشة الرئيسية».",
     "INSTALL": "تثبيت",
-    "NOT_NOW": "ليس الآن"
+    "NOT_NOW": "ليس الآن",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "متابعة المشاهدة",

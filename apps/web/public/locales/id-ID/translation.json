@@ -1521,7 +1521,9 @@
     "VIEWER": "Instal JellyGlance. Akun ini membuka Glance Saya dari layar utama.",
     "IOS_HINT": "Instal JellyGlance: ketuk Bagikan di Safari, lalu Tambah ke Layar Utama.",
     "INSTALL": "Instal",
-    "NOT_NOW": "Nanti saja"
+    "NOT_NOW": "Nanti saja",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "Lanjutkan menonton",

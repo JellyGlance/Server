@@ -1521,7 +1521,9 @@
     "VIEWER": "Εγκαταστήστε το JellyGlance. Αυτός ο λογαριασμός ανοίγει το Glance μου από την οθόνη αφετηρίας.",
     "IOS_HINT": "Εγκατάσταση JellyGlance: πατήστε Κοινοποίηση στο Safari και μετά Προσθήκη στην οθόνη Αφετηρίας.",
     "INSTALL": "Εγκατάσταση",
-    "NOT_NOW": "Όχι τώρα"
+    "NOT_NOW": "Όχι τώρα",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "Συνέχεια παρακολούθησης",

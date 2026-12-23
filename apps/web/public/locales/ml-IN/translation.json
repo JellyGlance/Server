@@ -1521,7 +1521,9 @@
     "VIEWER": "JellyGlance ഇൻസ്റ്റാൾ ചെയ്യുക. ഈ അക്കൗണ്ട് ഹോം സ്ക്രീനിൽ നിന്ന് എന്റെ ഗ്ലാൻസ് തുറക്കുന്നു.",
     "IOS_HINT": "JellyGlance ഇൻസ്റ്റാൾ ചെയ്യാൻ: Safari-യിൽ പങ്കിടുക ടാപ്പ് ചെയ്യുക, തുടർന്ന് ഹോം സ്ക്രീനിലേക്ക് ചേർക്കുക തിരഞ്ഞെടുക്കുക.",
     "INSTALL": "ഇൻസ്റ്റാൾ ചെയ്യുക",
-    "NOT_NOW": "ഇപ്പോൾ വേണ്ട"
+    "NOT_NOW": "ഇപ്പോൾ വേണ്ട",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "കാണൽ തുടരുക",

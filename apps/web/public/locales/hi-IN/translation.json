@@ -1521,7 +1521,9 @@
     "VIEWER": "JellyGlance इंस्टॉल करें। यह खाता होम स्क्रीन से मेरी झलक खोलता है।",
     "IOS_HINT": "JellyGlance इंस्टॉल करें: Safari में शेयर पर टैप करें, फिर होम स्क्रीन में जोड़ें चुनें।",
     "INSTALL": "इंस्टॉल करें",
-    "NOT_NOW": "अभी नहीं"
+    "NOT_NOW": "अभी नहीं",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "देखना जारी रखें",

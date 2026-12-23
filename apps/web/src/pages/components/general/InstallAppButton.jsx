@@ -1,10 +1,20 @@
 import { useState } from "react";
 import SmartphoneLineIcon from "remixicon-react/SmartphoneLineIcon";
-import { useInstallPrompt } from "../../../lib/pwa-install";
+import { COMPANION_APP_URL, useInstallPrompt } from "../../../lib/pwa-install";
 
 export default function InstallAppButton({ className = "" }) {
-  const { canInstall, iosManual, install } = useInstallPrompt();
+  const { canInstall, iosManual, androidApp, install } = useInstallPrompt();
   const [showHint, setShowHint] = useState(false);
+  if (androidApp) {
+    return (
+      <div className={`install-app ${className}`}>
+        <a className="install-app-button" href={COMPANION_APP_URL} target="_blank" rel="noopener noreferrer" title="Get the JellyGlance companion app for Android">
+          <SmartphoneLineIcon size={16} />
+          <span>Get the app</span>
+        </a>
+      </div>
+    );
+  }
   if (!canInstall && !iosManual) return null;
   return (
     <div className={`install-app ${className}`}>

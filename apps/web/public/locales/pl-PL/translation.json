@@ -1523,7 +1523,9 @@
     "VIEWER": "Install JellyGlance. This account opens My Glance from the home screen.",
     "IOS_HINT": "Install JellyGlance: tap Share in Safari, then Add to Home Screen.",
     "INSTALL": "Install",
-    "NOT_NOW": "Not now"
+    "NOT_NOW": "Not now",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "Continue Watching",

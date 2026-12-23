@@ -1533,7 +1533,9 @@
     "VIEWER": "Установите JellyGlance. Эта учётная запись открывает «Мой Glance» с главного экрана.",
     "IOS_HINT": "Чтобы установить JellyGlance, нажмите «Поделиться» в Safari, затем «На экран „Домой“».",
     "INSTALL": "Установить",
-    "NOT_NOW": "Не сейчас"
+    "NOT_NOW": "Не сейчас",
+    "ANDROID_APP": "Get the JellyGlance app for Android: notifications, widgets and stream controls.",
+    "GET_APP": "Get the app"
   },
   "USER_PROFILE": {
     "CONTINUE_WATCHING": "Продолжить просмотр",
