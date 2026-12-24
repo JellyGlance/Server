@@ -30,7 +30,7 @@
     "memoizee": "^0.4.17",
     "multer": "^2.5.0",
     "node-cron": "^4.2.1",
-    "nodemailer": "^10.1.4",
+    "nodemailer": "^11.0.0",
     "pg": "^8.23.0",
     "pg-promise": "^12.7.1",
     "sanitize-filename": "^1.6.3",
