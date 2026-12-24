@@ -1,14 +1,9 @@
 {
   "1.4.5": [
     {
-      "icon": "shield",
-      "title": "Back On Postgres 18",
-      "body": "The Compose files are back on postgres:18-alpine; the v1.4.3 and v1.4.4 files shipped postgres:19-alpine by mistake. Check which version your data uses with ls postgres-data. If it's only 18, there's nothing to do. If it's 19 (a fresh install on 1.4.3 or 1.4.4), set image: postgres:19-alpine in your own Compose file and keep it: Postgres won't start on another major version's data, so nothing is lost either way. Database and Full backups now work on Postgres 19 too, and JellyGlance refuses to start on an empty database when this install had data before, with a note saying where the data went."
-    },
-    {
-      "icon": "hammer",
+      "icon": "movie",
       "title": "Syncs Never Delete Data When Jellyfin Is Unreachable",
-      "body": "If Jellyfin can't be reached, or stops answering part-way through, a sync now stops and says so in the task log, instead of reading the failure as an empty server. Before, that could remove every user from JellyGlance and archive whole libraries. Movies inside Jellyfin collections are counted again too, so movie counts and storage are right."
+      "body": "If Jellyfin can't be reached, or stops answering part-way through, a sync now stops and says so in the task log, instead of reading the failure as an empty server. Before, that could remove every user from JellyGlance and archive whole libraries. Movies inside Jellyfin and Emby collections are counted again too, so movie counts and storage are right."
     },
     {
       "icon": "users",
@@ -19,6 +14,16 @@
       "icon": "rocket",
       "title": "Better With The Companion App",
       "body": "The companion app 1.0.10 gets cast and person pages, \"More like this\" and richer title details from Seerr, and JellyGlance now tells the app what it supports, so older and newer versions work together. Images load more reliably on poster-heavy screens."
+    },
+    {
+      "icon": "chat",
+      "title": "Phone Alerts With The Companion App",
+      "body": "Settings > Notifications has a Mobile app section. Phone alerts come from the companion app, which now reads and changes the same notification settings as this page. Scan the QR code on your phone to fill in this server on the app's setup screen, and see which phones are signed in. On Android, the install prompt now offers the companion app instead of the web app. Changing notification settings now needs the settings permission."
+    },
+    {
+      "icon": "magic",
+      "title": "Smaller Fixes",
+      "body": "Whisparr can be added in Integrations. JS_PREFER_IPV4=false now also stops JellyGlance preferring IPv4 for DNS lookups. The calendar digest's Send at hour shows the server's time zone, and the Duplicates and Automatic emails pages describe what they actually do. Dependency updates fix known security issues in axios and es-toolkit."
     }
   ],
   "1.4.4": [
