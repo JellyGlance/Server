@@ -252,6 +252,7 @@ class EmbyAPI {
             "X-MediaBrowser-Token": this.config.JF_API_KEY,
           },
           params: {
+            collapseBoxSetItems: false,
             fields: "MediaSources,DateCreated,Genres",
             startIndex: startIndex,
             recursive: recursive,
