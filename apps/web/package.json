@@ -21,7 +21,7 @@
     "@mui/x-date-pickers": "^9.14.0",
     "acorn": "8.19.2",
     "acorn-jsx": "5.3.2",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "bootstrap": "^5.2.3",
     "dayjs": "^1.11.13",
     "file-saver": "^2.0.5",

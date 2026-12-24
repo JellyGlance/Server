@@ -78,8 +78,7 @@
     "@eslint/config-array": {
       "minimatch": "11.0.10"
     },
-    "semver@6": "6.3.2",
-    "semver@7": "7.8.6"
+    "es-toolkit": "1.54.0"
   },
   "engines": {
     "node": ">=22"
