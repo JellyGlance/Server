@@ -51,7 +51,8 @@ runs:
       if: ${{ inputs.app-id != '' && inputs.private-key != '' }}
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
       with:
-        app-id: ${{ inputs.app-id }}
+        # Same value as before: the action accepts an App ID here; the app-id input is deprecated.
+        client-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}
         permission-pull-requests: ${{ inputs.permission-pull-requests }}
         permission-issues: ${{ inputs.permission-issues }}

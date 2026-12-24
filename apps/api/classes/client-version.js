@@ -17,7 +17,8 @@ function readClientVersion(req, res, next) {
     req.clientVersion = parsed.raw;
     if (!seen.has(parsed.raw) && seen.size < SEEN_LIMIT) {
       seen.add(parsed.raw);
-      console.log(`[CLIENT] ${parsed.raw} connected`);
+      // The regex already rules out line breaks; strip them again so the log line cannot be forged.
+      console.log(`[CLIENT] ${parsed.raw.replace(/[\r\n]/g, "")} connected`);
     }
   }
   next();
