@@ -117,7 +117,7 @@ async function getSeerrSource(sourceId) {
 
 function tmdbImage(path, size) {
   if (!path) return null;
-  return `https://image.tmdb.org/t/p/${size}${String(path).startsWith("/") ? path : `/${path}`}`;
+  return `${require("./tmdb-image").tmdbImageBase()}/${size}${String(path).startsWith("/") ? path : `/${path}`}`;
 }
 
 function mediaStatus(mediaInfo) {

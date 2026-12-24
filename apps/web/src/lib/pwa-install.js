@@ -10,6 +10,16 @@ export function isStandalone() {
   return window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
 }
 
+// On Android the install prompts offer the JellyGlance companion app (an APK from its GitHub
+// releases) instead of installing the web app.
+export const COMPANION_APP_URL = "https://github.com/JellyGlance/Companion-App/releases/latest";
+
+export function isAndroid() {
+  const platform = window.navigator.userAgentData?.platform;
+  if (platform) return /android/i.test(platform);
+  return /android/i.test(window.navigator.userAgent || "");
+}
+
 export function isIos() {
   const ua = window.navigator.userAgent || "";
   return /iphone|ipad|ipod/i.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
@@ -43,10 +53,12 @@ export function useInstallPrompt() {
     return () => listeners.delete(listener);
   }, []);
   const standalone = installed || isStandalone();
-  const iosManual = !standalone && !deferredPrompt && isIos() && window.isSecureContext;
+  const androidApp = !standalone && isAndroid();
+  const iosManual = !standalone && !androidApp && !deferredPrompt && isIos() && window.isSecureContext;
   return {
-    canInstall: !standalone && Boolean(deferredPrompt),
+    canInstall: !standalone && !androidApp && Boolean(deferredPrompt),
     iosManual,
+    androidApp,
     async install() {
       if (!deferredPrompt) return false;
       const prompt = deferredPrompt;

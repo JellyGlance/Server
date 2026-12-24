@@ -834,7 +834,9 @@ router.get("/getAllUserActivity", async (req, res) => {
     );
     res.send(rows);
   } catch (error) {
-    res.send([]);
+    console.error("getAllUserActivity failed:", error);
+    res.status(503);
+    sendSafeError(res, error);
   }
 });
 
@@ -1558,6 +1560,14 @@ router.post("/getLibraryLastPlayed", async (req, res) => {
   }
 });
 
+// YYYY-MM-DD in the server's time zone, the same calendar day toLocaleDateString shows.
+function isoLocalDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 router.get("/getViewsOverTime", async (req, res) => {
   try {
     const { days } = req.query;
@@ -1584,6 +1594,8 @@ router.get("/getViewsOverTime", async (req, res) => {
       if (!reorganizedData[date]) {
         reorganizedData[date] = {
           Key: date,
+          // The same day as YYYY-MM-DD, for clients that shouldn't parse the en-US Key.
+          DateIso: isoLocalDate(item.Date),
         };
       }
 

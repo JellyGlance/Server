@@ -2,7 +2,7 @@
 # or: docker compose -f /mnt/user/appdata/jellyglance/docker-compose.yml up -d
 services:
   jellyglance-db:
-    image: postgres:19-alpine
+    image: postgres:18-alpine
     container_name: jellyglance-db
     restart: unless-stopped
     shm_size: "1gb"
@@ -10,8 +10,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-jellyglance}
-    # Postgres 18 uses PGDATA=/var/lib/postgresql/18/docker.
-    # Fresh installs only: dump/restore before reusing data from another major version.
+    # Postgres 18 uses PGDATA=/var/lib/postgresql/18/docker. Keep the major version you installed with:
+    # if your data is in postgres-data/19/docker, set postgres:19-alpine here. Moving between major
+    # versions needs a dump and restore; the image refuses to start on another version's data.
     volumes:
       - ./postgres:/var/lib/postgresql
     healthcheck:

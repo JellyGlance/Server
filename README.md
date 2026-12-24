@@ -280,6 +280,8 @@ Create a `docker-compose.yml` (or start from the one in this repo):
 
 > **Postgres version:** Use `postgres:18-alpine` for new installations. The official Postgres 18 image defaults to `PGDATA=/var/lib/postgresql/18/docker`; mount the data volume at `/var/lib/postgresql`, not the old `/var/lib/postgresql/data` path used by Postgres 17 and earlier. See the [official image documentation](https://hub.docker.com/_/postgres#pgdata).
 >
+> **On Postgres 19?** The Compose files in v1.4.3 and v1.4.4 shipped `postgres:19-alpine` by mistake. Run `ls postgres-data` (or your volume): if your data is in `19/docker`, set `image: postgres:19-alpine` in your own Compose file and keep it. Postgres refuses to start on another major version's data, so nothing is lost; moving between versions needs a `pg_dump` and a restore. Database and Full backups work on Postgres 18 and 19. If JellyGlance ever finds an empty database where it had data before, it stops and says where the data went (set `JG_ACCEPT_EMPTY_DATABASE=1` to start fresh on purpose).
+>
 > **Existing databases:** Do not switch an existing volume between major versions just by changing the image tag or mount path. Back up with the old version, dump the database, restore into a fresh Postgres 18 volume, and verify the restore before retiring the old data. Changing the mount does not migrate the database.
 
 ```yaml

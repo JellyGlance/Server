@@ -298,6 +298,7 @@ async function query(text, params, refreshViews = false) {
         console.error("[JELLYSTAT]: Error occurred while executing query:", error.message);
       }
     }
+    require("./classes/request-context").markDbFailure();
     return [];
     // throw error;
   }

@@ -1,14 +1,15 @@
-# Mint a JellyGlance GitHub App token, or fall back to github-actions[bot].
+# Mint a JellyGlance GitHub App token. There is no fallback to github-actions[bot]: if the app
+# credentials are missing or invalid the step fails, so nothing is ever posted, labelled, merged or
+# released as github-actions[bot]. The JellyGlance apps and their secrets live at org level.
 #
-# Secrets expected per bot (create matching GitHub Apps first):
-#   CHECK_BOT_APP_ID / CHECK_BOT_PRIVATE_KEY         → JellyGlance Check Bot
-#   SECURITY_BOT_APP_ID / SECURITY_BOT_PRIVATE_KEY   → JellyGlance Security Bot
-#   BUILD_BOT_APP_ID / BUILD_BOT_PRIVATE_KEY         → JellyGlance Build Bot
-#   PUBLISH_BOT_APP_ID / PUBLISH_BOT_PRIVATE_KEY     → JellyGlance Publish Bot
-#   RELEASE_BOT_APP_ID / RELEASE_BOT_PRIVATE_KEY     → JellyGlance Release Bot
-#   DOCS_BOT_APP_ID / DOCS_BOT_PRIVATE_KEY           → JellyGlance Docs Bot
+# Secrets per bot (the apps are installed org-wide):
+#   CHECK_BOT_APP_ID / CHECK_BOT_PRIVATE_KEY         → JellyGlance Check Bot (check reports, labels, welcome, stale, issue triage)
+#   SECURITY_BOT_APP_ID / SECURITY_BOT_PRIVATE_KEY   → JellyGlance Security Bot (Renovate, security alert issues, merged-branch clean-up)
+#   BUILD_BOT_APP_ID / BUILD_BOT_PRIVATE_KEY         → JellyGlance Build Bot (Docker check reports)
+#   RELEASE_BOT_APP_ID / RELEASE_BOT_PRIVATE_KEY     → JellyGlance Release Bot (release drafts)
+#   PUBLISH_BOT_* and DOCS_BOT_* also exist for other workflows and repos.
 name: Mint JellyGlance bot token
-description: Create a GitHub App installation token for a JellyGlance bot, with GITHUB_TOKEN fallback
+description: Create a GitHub App installation token for a JellyGlance bot (fails rather than using GITHUB_TOKEN)
 
 inputs:
   app-id:
@@ -33,13 +34,13 @@ inputs:
 
 outputs:
   token:
-    description: App token or fallback github.token
+    description: The GitHub App installation token
     value: ${{ steps.resolve.outputs.token }}
   app-slug:
-    description: App slug when minted; empty on fallback
+    description: App slug
     value: ${{ steps.app.outputs.app-slug }}
   using-bot:
-    description: true when the GitHub App token was minted
+    description: Always true (kept for callers that check it); the step fails instead of falling back
     value: ${{ steps.resolve.outputs.using-bot }}
 
 runs:
@@ -48,10 +49,10 @@ runs:
     - name: Create GitHub App token
       id: app
       if: ${{ inputs.app-id != '' && inputs.private-key != '' }}
-      continue-on-error: true
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
       with:
-        app-id: ${{ inputs.app-id }}
+        # Same value as before: the action accepts an App ID here; the app-id input is deprecated.
+        client-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}
         permission-pull-requests: ${{ inputs.permission-pull-requests }}
         permission-issues: ${{ inputs.permission-issues }}
@@ -61,7 +62,6 @@ runs:
       shell: bash
       env:
         APP_TOKEN: ${{ steps.app.outputs.token }}
-        FALLBACK_TOKEN: ${{ github.token }}
         BOT_NAME: ${{ inputs.bot-name }}
         APP_OUTCOME: ${{ steps.app.outcome }}
       run: |
@@ -73,9 +73,6 @@ runs:
           } >> "$GITHUB_OUTPUT"
           echo "Authenticated as ${BOT_NAME}"
         else
-          {
-            echo "token=${FALLBACK_TOKEN}"
-            echo "using-bot=false"
-          } >> "$GITHUB_OUTPUT"
-          echo "::notice::${BOT_NAME} app credentials missing or invalid; using github-actions[bot] until secrets are configured."
+          echo "::error::${BOT_NAME} app credentials (org secrets *_APP_ID / *_PRIVATE_KEY) are missing or invalid. Not falling back to github-actions[bot]."
+          exit 1
         fi

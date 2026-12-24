@@ -31,6 +31,7 @@ const configClass = require("../classes/config");
 
 const { sendUpdate } = require("../ws");
 
+const { jsonActionTwin } = require("../utils/json-action");
 const router = express.Router();
 router.use(fileRateLimit);
 const TaskManager = require("../classes/task-manager-singleton");
@@ -378,7 +379,7 @@ async function runFirstRunRestore(filePath) {
 const DUPLICATE_WINDOW_MS = 15000;
 const lastManualStart = {};
 
-router.get("/beginBackup", async (req, res) => {
+const beginBackupAction = async (req, res) => {
   try {
     const requested = String(req.query.type || "json");
     if (!["json", "database", "full"].includes(requested)) {
@@ -428,7 +429,9 @@ router.get("/beginBackup", async (req, res) => {
     console.error(error);
     res.status(500).send("Backup failed");
   }
-});
+};
+router.get("/beginBackup", beginBackupAction);
+router.post("/beginBackup", jsonActionTwin(beginBackupAction));
 
 router.get("/restore/:filename", async (req, res) => {
   const uuid = randomUUID();

@@ -238,7 +238,7 @@ jobs:
               '',
               usingBot
                 ? '_Posted by **JellyGlance Build Bot**._'
-                : '_Posted by github-actions[bot] (configure BUILD_BOT_APP_ID / BUILD_BOT_PRIVATE_KEY to use JellyGlance Build Bot)._',
+                : '_Posted by **JellyGlance Build Bot**._',
             ].join('\n');
 
             core.setOutput('overall', overall);

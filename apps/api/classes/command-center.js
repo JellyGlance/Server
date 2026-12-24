@@ -149,7 +149,6 @@ async function fetchSeerrSnapshot() {
 // else the address the widget called (fine on HTTP dashboards; an HTTPS dashboard needs
 // JellyGlance on HTTPS too, or the browser blocks the image as mixed content).
 
-const TMDB_IMAGE = "https://image.tmdb.org/t/p";
 const SEERR_MEDIA_TTL_MS = 6 * 60 * 60 * 1000;
 const seerrMediaCache = new Map();
 
@@ -164,7 +163,7 @@ function artworkUrl(value) {
 }
 
 function tmdbImage(path, size = "w342") {
-  return path ? `${TMDB_IMAGE}/${size}${path}` : "";
+  return path ? `${require("./tmdb-image").tmdbImageBase()}/${size}${path}` : "";
 }
 
 // Jellyfin posters are only worth sending when the dashboard's browser can load them: a
@@ -698,13 +697,12 @@ async function buildRequestPayload(options = {}) {
     widgetLinkBase(options.requestBase),
   ]);
   const appsById = new Map(connectedSeerrApps(integrations).map((app) => [app.instanceId, app]));
-  const counts = { total: rows.length, pending: 0, approved: 0, available: 0, other: 0 };
+  // Seerr request statuses: 1 pending, 2 approved, 3 declined, 4 failed, 5 completed (available).
+  // Counted with the same mapping as the row labels, so 3 is no longer counted as available.
+  const counts = { total: rows.length, pending: 0, approved: 0, available: 0, declined: 0, failed: 0, other: 0 };
+  const countKey = { Pending: "pending", Approved: "approved", Available: "available", Declined: "declined", Failed: "failed" };
   for (const row of rows) {
-    const status = String(row.status ?? "").toLowerCase();
-    if (status === "1" || status.includes("pend")) counts.pending += 1;
-    else if (status === "3" || status.includes("avail") || status.includes("complete")) counts.available += 1;
-    else if (status === "2" || status.includes("approv")) counts.approved += 1;
-    else counts.other += 1;
+    counts[countKey[seerrStatusLabel(row.status)] || "other"] += 1;
   }
   // Seerr's request list has no titles, only TMDB ids: resolve the shown rows for a title and poster.
   let partial = false;

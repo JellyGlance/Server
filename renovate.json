@@ -108,6 +108,25 @@
         "postgres"
       ],
       "allowedVersions": "/^18([.-]|$)/"
+    },
+    {
+      "description": "Never propose a Postgres major version update: moving an install between majors needs a dump and restore, so it is a manual, documented change. Holds even if allowedVersions above is edited.",
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Label major updates so automerge-security-bot.yml leaves them for a person to review.",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "addLabels": [
+        "major-update"
+      ]
     }
   ]
 }

@@ -5,12 +5,13 @@ const http = require("http");
 const CacheableLookup = require("cacheable-lookup").default;
 
 // Prefer IPv4 when dual-stack DNS returns unreachable IPv6 (common on LAN/Cloudflare setups).
-if (typeof dns.setDefaultResultOrder === "function") {
+// JS_PREFER_IPV4=false turns all of it off: the HTTP agents and the process-wide DNS order.
+const preferIpv4 = String(process.env.JS_PREFER_IPV4 || "true").toLowerCase() !== "false";
+if (preferIpv4 && typeof dns.setDefaultResultOrder === "function") {
   dns.setDefaultResultOrder("ipv4first");
 }
 
 const cacheable = new CacheableLookup();
-const preferIpv4 = String(process.env.JS_PREFER_IPV4 || "true").toLowerCase() !== "false";
 const agentOptions = {
   rejectUnauthorized: (process.env.REJECT_SELF_SIGNED_CERTIFICATES || "true").toLowerCase() === "true",
   keepAlive: true,

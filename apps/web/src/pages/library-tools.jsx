@@ -126,7 +126,7 @@ function Duplicates({ libraries }) {
         <FileCopy2LineIcon />
         <div>
           <h1>Duplicate finder</h1>
-          <p>Movies stored more than once — same title, year and length — across or within your libraries. The best copy (resolution, HDR, audio, then size) is starred. Nothing is deleted from here.</p>
+          <p>Movies stored more than once — same title, year and length — across or within your libraries. The best copy (resolution, HDR, audio, then size) is starred. Delete this copy removes that file from disk after you confirm; nothing is deleted otherwise.</p>
         </div>
       </section>
 

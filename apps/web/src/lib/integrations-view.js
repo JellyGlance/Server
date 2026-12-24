@@ -63,7 +63,7 @@ export function displayUrl(value) {
 // Arr apps are shown in groups by what they do. Order inside a group follows the catalog, so
 // several instances of the same app sit next to each other.
 export const ARR_GROUPS = [
-  { id: "library", slugs: ["sonarr", "radarr", "lidarr", "readarr"] },
+  { id: "library", slugs: ["sonarr", "radarr", "lidarr", "readarr", "whisparr"] },
   { id: "indexers", slugs: ["prowlarr", "bazarr"] },
   { id: "tvAlternative", slugs: ["sickchill"] },
 ];

@@ -1,6 +1,6 @@
 {
   "name": "jellyglance",
-  "version": "1.4.4-beta.3",
+  "version": "1.4.5",
   "private": true,
   "description": "JellyGlance - a modern Jellyfin analytics and media control dashboard by Nerdy-Technician.",
   "keywords": [
@@ -38,6 +38,7 @@
     "dev": "concurrently \"npm run dev -w @jellyglance/api\" \"npm run dev -w @jellyglance/web\"",
     "dev:web": "npm run dev -w @jellyglance/web",
     "dev:api": "npm run dev -w @jellyglance/api",
+    "demo": "npm run demo -w @jellyglance/api",
     "build": "npm run build -w @jellyglance/web",
     "i18n:check": "node scripts/i18n-sync.mjs --check",
     "i18n:sync": "node scripts/i18n-sync.mjs",
@@ -77,8 +78,7 @@
     "@eslint/config-array": {
       "minimatch": "11.0.10"
     },
-    "semver@6": "6.3.2",
-    "semver@7": "7.8.6"
+    "es-toolkit": "1.54.0"
   },
   "engines": {
     "node": ">=22"

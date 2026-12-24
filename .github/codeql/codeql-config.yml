@@ -1,4 +1,7 @@
 name: "JellyGlance CodeQL"
+# Tests only run in CI against local fixtures and are not shipped.
+paths-ignore:
+  - apps/api/test
 queries:
   - uses: security-extended
 query-filters:

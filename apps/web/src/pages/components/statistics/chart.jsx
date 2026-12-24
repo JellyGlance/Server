@@ -29,7 +29,7 @@ function Chart({ stats, libraries, viewName }) {
   const flattenedStats = stats.map(item => {
     const flatItem = { Key: item.Key };
     for (const [libraryName, data] of Object.entries(item)) {
-      if (libraryName === "Key") continue;
+      if (libraryName === "Key" || libraryName === "DateIso") continue;
       flatItem[libraryName] = data[viewName] ?? 0;
     }
     return flatItem;

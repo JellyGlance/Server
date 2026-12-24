@@ -10,12 +10,14 @@ const jwt = require("jsonwebtoken");
 const swaggerUi = require("swagger-ui-express");
 const swaggerDocument = require("./swagger.json");
 const { mountSwaggerUi } = require("./swagger-page");
+const authSessions = require("./classes/auth-sessions");
 const sanitizeFilename = require("./utils/sanitizer");
 const { getBackupDir } = require("./utils/storage-paths");
 const {
   apiRateLimit,
   assertPathInside,
   fileRateLimit,
+  imageRateLimit,
   staticRateLimit,
   taskRateLimit,
 } = require("./utils/security");
@@ -151,6 +153,14 @@ if (JWT_SECRET === undefined) {
 // middlewares
 app.set("trust proxy", 1);
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "1mb" })); // middleware to parse JSON request bodies
+app.use(require("./classes/request-context").requestContext);
+app.use(require("./classes/request-context").guardEmptyAfterDbFailure);
+app.use(require("./classes/error-codes").attachErrorCodes);
+app.use(require("./classes/list-envelope").listEnvelope);
+// Demo mode (demo/run.js): read-only guard and offline placeholder artwork.
+app.use(require("./classes/demo-mode").demoReadOnlyGuard);
+if (require("./classes/demo-mode").isDemo()) app.use(require("./classes/demo-mode").demoImagesRouter());
+app.use(require("./classes/client-version").readClientVersion);
 app.use((req, res, next) =>
   cors({
     origin(origin, callback) {
@@ -337,7 +347,14 @@ function isBuiltAsset(req) {
   return Boolean(filePath && filePath.startsWith(path.join(root, "assets") + path.sep));
 }
 
-app.use((req, res, next) => (isBuiltAsset(req) ? next() : staticRateLimit(req, res, next)));
+// Image routes under /proxy; they are limited by imageRateLimit alone.
+const PROXY_IMAGE_REGEX = /\/proxy\/(?:Items\/Images|Users\/Images|Plugins\/Images|Audiobookshelf\/Images|Arr\/Images|web\/assets\/img\/devices)\//i;
+function isProxyImage(req) {
+  if (req.method !== "GET" && req.method !== "HEAD") return false;
+  return PROXY_IMAGE_REGEX.test(getRequestPathname(req));
+}
+
+app.use((req, res, next) => (isBuiltAsset(req) || isProxyImage(req) ? next() : staticRateLimit(req, res, next)));
 app.use((req, res, next) => {
   if (BASE_NAME && BASE_NAME != "" && (req.url == "/" || req.url == "")) {
     return res.redirect(BASE_NAME);
@@ -396,7 +413,7 @@ app.post("/auth/refresh", apiRateLimit, authenticate, refreshSession(JWT_SECRET)
 app.use(`/auth`, authRouter, () => {
   /*  #swagger.tags = ['Auth'] */
 }); // mount the API router at /auth
-app.use("/proxy", apiRateLimit, authenticateProxyAsset, restrictApiKeyScope, authorizeProxyRoute, proxyRouter, () => {
+app.use("/proxy", (req, res, next) => (isProxyImage(req) ? imageRateLimit : apiRateLimit)(req, res, next), authenticateProxyAsset, restrictApiKeyScope, authorizeProxyRoute, proxyRouter, () => {
   /*  #swagger.tags = ['Proxy']*/
 }); // mount the API router at /proxy
 app.use("/api/startTask", taskRateLimit);
@@ -416,7 +433,7 @@ app.get("/webhook-cards/:id.jpg", fileRateLimit, (req, res) => {
   return res.end(card.buffer);
 });
 app.use("/cleanuparr", apiRateLimit, cleanuparrInboundRouter);
-app.use("/api", apiRateLimit, authenticate, restrictApiKeyScope, authorizeApiRoute, commandCenterRouter, require("./routes/letterboxd"), apiRouter, () => {
+app.use("/api", apiRateLimit, authenticate, restrictApiKeyScope, authorizeApiRoute, commandCenterRouter, require("./routes/letterboxd"), require("./routes/login-sessions"), apiRouter, () => {
   /*  #swagger.tags = ['API']*/
 }); // mount the API router at /api, with JWT middleware
 app.use("/sync", apiRateLimit, authenticate, restrictApiKeyScope, requirePermission("settings"), syncRouter, () => {
@@ -594,11 +611,17 @@ async function authenticate(req, res, next) {
       decoded = jwt.verify(extractedToken, JWT_SECRET, { algorithms: ["HS256"] });
     } catch (error) {
       console.log("Invalid token");
-      return res.status(401).json({ message: "Invalid token" });
+      const code = error?.name === "TokenExpiredError" ? "SESSION_EXPIRED" : "AUTH_INVALID";
+      return res.status(401).json({ message: "Invalid token", code });
     }
     try {
       if (!decoded || typeof decoded !== "object" || decoded.user == null) {
         return res.status(401).json({ message: "Invalid token" });
+      }
+      // A session signed out from Settings > Sessions is refused like an expired token.
+      const session = await authSessions.checkClaims(decoded);
+      if (!session.ok) {
+        return res.status(401).json({ message: "This session was signed out", code: "SESSION_REVOKED" });
       }
       const access = await resolveTokenAccess(decoded.user);
       if (!access?.permissions?.dashboard) {
@@ -607,6 +630,10 @@ async function authenticate(req, res, next) {
 
       req.user = access.user;
       req.permissions = access.permissions;
+      if (session.sid) {
+        req.sessionId = session.sid;
+        authSessions.touchSession(session.sid, req);
+      }
       return next(); // codeql[js/user-controlled-bypass]
     } catch (error) {
       // A valid token whose role could not be looked up (database busy or down) is
@@ -847,6 +874,11 @@ function authorizeApiRoute(req, res, next) {
   }
 
 
+  // Notification settings are server-wide: anyone signed in may read them, only admins change them.
+  if (pathName === "/notification-settings" && req.method !== "GET" && req.method !== "HEAD") {
+    return requirePermission("settings")(req, res, next);
+  }
+
   // Primary owner username/password changes must stay Owner-only (GHSA-fcf4-f825-3347).
   if (pathName === "/updatecredentials" || pathName === "/updatepassword") {
     if (req.user?.role !== "Owner") {
@@ -934,6 +966,18 @@ function installShutdownHandlers(server) {
 // start server
 (async () => {
   try {
+    // An empty database where this install had data (a changed volume, database name or Postgres
+    // version) stops the start before anything is migrated. A check that can't run doesn't block it.
+    try {
+      await require("./classes/database-identity").assertDatabaseIdentity();
+    } catch (error) {
+      if (error.code === "JG_EMPTY_DATABASE") {
+        console.error(`\n[DATABASE] JellyGlance did not start.\n${error.message}\n`);
+        process.exit(1);
+      }
+      console.warn("[DATABASE] Database identity check skipped:", error.message);
+    }
+
     const created = await createdb.createDatabase();
     console.log(created ? "[JellyGlance] Database created" : "[JellyGlance] Database exists. Skipping creation");
 
@@ -966,6 +1010,10 @@ function installShutdownHandlers(server) {
       thresholdAlerts.start();
       require("./classes/status-page").startStatusChecks();
       require("./classes/background-jobs").start();
+      // Remember which database holds this install's data (see classes/database-identity.js).
+      const rememberDatabase = () => require("./classes/database-identity").rememberDatabaseIdentity().catch(() => {});
+      setTimeout(rememberDatabase, 30 * 1000).unref();
+      setInterval(rememberDatabase, 6 * 60 * 60 * 1000).unref();
       // Warm the widget caches once Jellyfin has had a moment to come up, then once more for
       // anything the first pass could not reach yet.
       for (const delay of [5000, 60000]) {

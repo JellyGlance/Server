@@ -17,6 +17,7 @@ const TaskScheduler = require("../classes/task-scheduler-singleton");
 const { sendSafeError } = require("../utils/security");
 const { filterLibraryItems } = require("../classes/library-types");
 
+const { jsonActionTwin } = require("../utils/json-action");
 const router = express.Router();
 
 const { jf_libraries_columns, jf_libraries_mapping } = require("../models/jf_libraries");
@@ -32,6 +33,7 @@ function isPlaybackReportingPlugin(plugin) {
 }
 
 const { jf_users_columns, jf_users_mapping } = require("../models/jf_users");
+const { MediaServerError } = require("../classes/media-server-error");
 const taskstate = require("../logging/taskstate");
 
 let syncTask;
@@ -115,6 +117,15 @@ class sync {
 }
 ////////////////////////////////////////API Methods
 
+// The task log line for a failed sync. A media server failure stops the sync before anything is
+// deleted or archived, and says so.
+function syncFailureMessage(error) {
+  if (error instanceof MediaServerError) {
+    return `Sync stopped: ${error.message}. Nothing was deleted or archived; it will run again on the next sync.`;
+  }
+  return getErrorLineNumber(error) + ": Error: " + error;
+}
+
 async function syncUserData() {
   sendUpdate(syncTask.wsKey, { type: "Update", message: "Syncing User Data" });
   syncTask.loggedData.push({ color: "lawngreen", Message: "Syncing... 1/4" });
@@ -122,9 +133,15 @@ async function syncUserData() {
 
   const _sync = new sync();
 
-  const data = await API.getUsers();
+  // Strict: a failed request throws (MediaServerError) instead of reading as "no users", which used to
+  // delete every user. A real server always has at least one user (its admin), so an empty list is
+  // treated as an error too.
+  const data = await API.getUsers(false, { strict: true });
 
   const existingIds = await _sync.getExistingIDsforTable("jf_users"); // get existing user Ids from the db
+  if (data.length === 0 && existingIds.length > 0) {
+    throw new MediaServerError("The media server returned no users; keeping the existing users", { what: "users" });
+  }
 
   let dataToInsert = await data.map(jf_users_mapping);
 
@@ -656,6 +673,7 @@ async function scanSingleLibrary(library) {
   sendUpdate(syncTask.wsKey, { type: "Update", message: wsMessage });
 
   let libraryItems = await API.getItemsFromParentId({
+    strict: true,
     id: library.Id,
     ws: sendUpdate,
     syncTask,
@@ -703,6 +721,7 @@ async function scanSingleLibrary(library) {
     startIndex += increment;
 
     libraryItems = await API.getItemsFromParentId({
+      strict: true,
       id: library.Id,
       ws: sendUpdate,
       syncTask,
@@ -733,9 +752,9 @@ async function fullSync(triggertype) {
     //syncUserData
     await syncUserData();
 
-    let libraries = await API.getLibraries();
+    let libraries = await API.getLibraries({ strict: true });
     if (libraries.length === 0) {
-      syncTask.loggedData.push({ Message: "Error: No Libararies found to sync." });
+      syncTask.loggedData.push({ Message: "Error: No Libraries found to sync." });
       await logging.updateLog(syncTask.uuid, syncTask.loggedData, taskstate.FAILED);
       sendUpdate(syncTask.wsKey, { type: "Success", message: triggertype + " " + taskName.fullsync + " Completed" });
       return;
@@ -786,6 +805,7 @@ async function fullSync(triggertype) {
       });
 
       let libraryItems = await API.getItemsFromParentId({
+        strict: true,
         id: item.Id,
         ws: sendUpdate,
         syncTask: syncTask,
@@ -851,6 +871,7 @@ async function fullSync(triggertype) {
         startIndex += increment;
 
         libraryItems = await API.getItemsFromParentId({
+          strict: true,
           id: item.Id,
           ws: sendUpdate,
           syncTask: syncTask,
@@ -923,7 +944,7 @@ async function fullSync(triggertype) {
 
     sendUpdate(syncTask.wsKey, { type: "Success", message: triggertype + " Sync Completed" });
   } catch (error) {
-    syncTask.loggedData.push({ color: "red", Message: getErrorLineNumber(error) + ": Error: " + error });
+    syncTask.loggedData.push({ color: "red", Message: syncFailureMessage(error) });
     await logging.updateLog(syncTask.uuid, syncTask.loggedData, taskstate.FAILED);
     sendUpdate(syncTask.wsKey, { type: "Error", message: triggertype + " Sync Halted with Errors" });
   }
@@ -947,10 +968,10 @@ async function partialSync(triggertype) {
       return { success: false, error: config.error };
     }
 
-    const libraries = await API.getLibraries();
+    const libraries = await API.getLibraries({ strict: true });
 
     if (libraries.length === 0) {
-      syncTask.loggedData.push({ Message: "Error: No Libararies found to sync." });
+      syncTask.loggedData.push({ Message: "Error: No Libraries found to sync." });
       await logging.updateLog(syncTask.uuid, syncTask.loggedData, taskstate.FAILED);
       sendUpdate(syncTask.wsKey, { type: "Success", message: triggertype + " " + taskName.fullsync + " Completed" });
       return { success: false, error: "No libraries found" };
@@ -1010,6 +1031,7 @@ async function partialSync(triggertype) {
       const wsMessage = "Syncing Library : " + library.Name + ` (${i + 1}/${filtered_libraries.length})`;
 
       let libraryItems = await API.getItemsFromParentId({
+        strict: true,
         id: library.Id,
         ws: sendUpdate,
         syncTask: syncTask,
@@ -1075,6 +1097,7 @@ async function partialSync(triggertype) {
         startIndex += increment;
 
         libraryItems = await API.getItemsFromParentId({
+          strict: true,
           id: library.Id,
           ws: sendUpdate,
           syncTask: syncTask,
@@ -1145,7 +1168,7 @@ async function partialSync(triggertype) {
       }
     };
   } catch (error) {
-    syncTask.loggedData.push({ color: "red", Message: getErrorLineNumber(error) + ": Error: " + error });
+    syncTask.loggedData.push({ color: "red", Message: syncFailureMessage(error) });
     await logging.updateLog(syncTask.uuid, syncTask.loggedData, taskstate.FAILED);
     sendUpdate(syncTask.wsKey, { type: "Error", message: triggertype + " Sync Halted with Errors" });
     
@@ -1156,7 +1179,7 @@ async function partialSync(triggertype) {
 ////////////////////////////////////////API Calls
 
 ///////////////////////////////////////Sync All
-router.get("/beginSync", async (req, res) => {
+const beginSyncAction = async (req, res) => {
   try {
     const taskManager = new TaskManager().getInstance();
     const taskScheduler = new TaskScheduler().getInstance();
@@ -1191,7 +1214,9 @@ router.get("/beginSync", async (req, res) => {
     console.error(error);
     res.status(500).send("Full Sync failed");
   }
-});
+};
+router.get("/beginSync", beginSyncAction);
+router.post("/beginSync", jsonActionTwin(beginSyncAction));
 
 router.get("/beginPartialSync", async (req, res) => {
   try {
@@ -1239,7 +1264,7 @@ router.post("/library/:libraryId", async (req, res) => {
       return;
     }
 
-    const libraries = await API.getLibraries();
+    const libraries = await API.getLibraries({ strict: true });
     const library = libraries.find((item) => item.Id === req.params.libraryId);
     if (!library) {
       res.status(404).send({ error: "Library not found" });
@@ -1271,7 +1296,7 @@ router.post("/library/:libraryId", async (req, res) => {
   } catch (error) {
     console.error(error);
     if (syncTask?.loggedData) {
-      syncTask.loggedData.push({ color: "red", Message: getErrorLineNumber(error) + ": Error: " + error });
+      syncTask.loggedData.push({ color: "red", Message: syncFailureMessage(error) });
       await logging.updateLog(uuid, syncTask.loggedData, taskstate.FAILED);
     }
     res.status(500).send({ error: "Manual library scan failed", message: error.message });
@@ -1307,6 +1332,7 @@ router.post("/fetchItem", async (req, res) => {
       const library = libraries[i];
 
       let libraryItems = await API.getItemsFromParentId({
+        strict: true,
         id: library.Id,
         itemid: itemId,
         params: { limit: itemId.length ?? 1 },

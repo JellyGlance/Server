@@ -117,6 +117,7 @@ const automationApps = [
   { name: "Radarr", slug: "radarr", purpose: "Movie automation", accent: "#f4c430" },
   { name: "Lidarr", slug: "lidarr", purpose: "Music automation", accent: "var(--secondary-color)" },
   { name: "Readarr", slug: "readarr", purpose: "Book automation", accent: "#e8a87c" },
+  { name: "Whisparr", slug: "whisparr", purpose: "Adult content automation", accent: "#e0567f" },
   { name: "Prowlarr", slug: "prowlarr", purpose: "Indexer management", accent: "#4aa8f0" },
   { name: "Bazarr", slug: "bazarr", purpose: "Subtitle automation", accent: "#84d160" },
   { name: "Jellyseerr", slug: "jellyseerr", purpose: "Request management", accent: "#6366f1" },
@@ -213,7 +214,7 @@ const initialAutomationApps = automationApps.map((app, index) => ({
 }));
 
 const repeatableArrApps = automationApps.filter((app) =>
-  ["sonarr", "radarr", "lidarr", "readarr", "prowlarr", "bazarr"].includes(app.slug)
+  ["sonarr", "radarr", "lidarr", "readarr", "whisparr", "prowlarr", "bazarr"].includes(app.slug)
 );
 
 function arrKind(app) {
@@ -262,6 +263,7 @@ const defaultAgentMeta = {
   Tdarr: { slug: "tdarr", accent: "#38bdf8", role: "Media processing" },
   Lidarr: { slug: "lidarr", accent: "var(--secondary-color)", role: "Music automation" },
   Readarr: { slug: "readarr", accent: "#e8a87c", role: "Book automation" },
+  Whisparr: { slug: "whisparr", accent: "#e0567f", role: "Adult content automation" },
   Jellyfin: { slug: "jellyfin", accent: "#8b5cf6", role: "Media server" },
 };
 

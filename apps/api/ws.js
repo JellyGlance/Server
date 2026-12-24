@@ -4,6 +4,7 @@ const webSocketServerSingleton = require("./ws-server-singleton.js");
 const SocketIoClient = require("./socket-io-client.js");
 const jwt = require("jsonwebtoken");
 const { visibleSessions } = require("./classes/session-visibility");
+const authSessions = require("./classes/auth-sessions");
 
 let socketClient;
 let io; // Store the socket.io server instance
@@ -64,10 +65,15 @@ async function authorizeSocket(socket) {
   }
 
   let access;
+  let session;
   try {
-    access = await resolveAccess(decoded.user);
+    session = await authSessions.checkClaims(decoded);
+    access = session.ok ? await resolveAccess(decoded.user) : null;
   } catch {
     throw new Error("JellyGlance is busy, try again in a moment");
+  }
+  if (!session.ok) {
+    throw new Error("Authentication error: This session was signed out");
   }
   if (!access?.permissions?.dashboard) {
     throw new Error("Authentication error: This account is disabled in JellyGlance");
@@ -77,6 +83,7 @@ async function authorizeSocket(socket) {
   socket.permissions = access.permissions;
   socket.internal = false;
   socket.tokenUser = decoded.user;
+  socket.tokenClaims = decoded;
   socket.tokenExp = typeof decoded.exp === "number" ? decoded.exp : null;
   socket.accessCheckedAt = Date.now();
 }
@@ -90,7 +97,11 @@ async function refreshSocketAccess(socket, now = Date.now()) {
   if (now - (socket.accessCheckedAt || 0) < accessRecheckMs) return true;
   if (!socket.accessPending) {
     socket.accessPending = Promise.resolve()
-      .then(() => resolveAccess(socket.tokenUser))
+      .then(async () => {
+        // A session signed out in Settings > Sessions loses its live updates too.
+        const session = await authSessions.checkClaims(socket.tokenClaims || { user: socket.tokenUser });
+        return session.ok ? resolveAccess(socket.tokenUser) : null;
+      })
       .then(
         (access) => {
           socket.accessCheckedAt = Date.now();

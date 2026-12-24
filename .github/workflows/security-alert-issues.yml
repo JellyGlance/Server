@@ -67,7 +67,8 @@ jobs:
           MAX_NEW_ISSUES: "15"
           DRY_RUN: ${{ inputs.dry-run || false }}
         with:
-          # Issues are written as the Security Bot (falls back to github-actions[bot]).
+          # Issues are written as the Security Bot only (no github-actions[bot] fallback).
+          # ACTIONS_TOKEN is used read-only, to read code scanning alerts (security-events: read).
           github-token: ${{ steps.bot.outputs.token }}
           script: |
             // Read alerts with the workflow token first (security-events: read),

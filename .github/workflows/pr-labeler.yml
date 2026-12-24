@@ -19,9 +19,17 @@ jobs:
     permissions:
       issues: write
     steps:
+      - name: Mint JellyGlance Check Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          app-id: ${{ secrets.CHECK_BOT_APP_ID }}
+          private-key: ${{ secrets.CHECK_BOT_PRIVATE_KEY }}
+
       - name: Create path + size labels if missing
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
+          github-token: ${{ steps.bot.outputs.token }}
           script: |
             const labels = [
               { name: 'ci', color: 'ededed', description: 'CI / GitHub Actions / workflows' },
@@ -55,10 +63,17 @@ jobs:
       contents: read
       pull-requests: write
     steps:
+      - name: Mint JellyGlance Check Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          app-id: ${{ secrets.CHECK_BOT_APP_ID }}
+          private-key: ${{ secrets.CHECK_BOT_PRIVATE_KEY }}
+
       - name: Label by paths
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7
         with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          repo-token: ${{ steps.bot.outputs.token }}
           sync-labels: true
 
   size:
@@ -68,9 +83,17 @@ jobs:
     permissions:
       pull-requests: write
     steps:
+      - name: Mint JellyGlance Check Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          app-id: ${{ secrets.CHECK_BOT_APP_ID }}
+          private-key: ${{ secrets.CHECK_BOT_PRIVATE_KEY }}
+
       - name: Apply size label
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
+          github-token: ${{ steps.bot.outputs.token }}
           script: |
             const pr = context.payload.pull_request;
             if (!pr) return;
@@ -112,9 +135,17 @@ jobs:
     permissions:
       pull-requests: write
     steps:
+      - name: Mint JellyGlance Check Bot token
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          app-id: ${{ secrets.CHECK_BOT_APP_ID }}
+          private-key: ${{ secrets.CHECK_BOT_PRIVATE_KEY }}
+
       - name: Assign Nerdy-Technician
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
+          github-token: ${{ steps.bot.outputs.token }}
           script: |
             const ASSIGNEE = 'Nerdy-Technician';
             const pr = context.payload.pull_request;

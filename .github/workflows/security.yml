@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, master]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, BETA]
   schedule:
     # Daily 08:00 Europe/London ≈ 07:00 UTC (BST is UTC+1; winter UTC+0 — close enough)
     - cron: "0 7 * * *"

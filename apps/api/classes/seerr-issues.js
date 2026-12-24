@@ -32,7 +32,7 @@ function issueTypeLabel(type) {
 function buildImageUrl(imagePath, size = "w342") {
   if (!imagePath) return null;
   const normalizedPath = String(imagePath).startsWith("/") ? imagePath : `/${imagePath}`;
-  return `https://image.tmdb.org/t/p/${size}${normalizedPath}`;
+  return `${require("./tmdb-image").tmdbImageBase()}/${size}${normalizedPath}`;
 }
 
 async function mapPool(items, limit, mapper) {

@@ -86,6 +86,7 @@ const {
   verifyPassword
 } = require("../utils/security");
 
+const { jsonActionTwin } = require("../utils/json-action");
 const router = express.Router();
 router.use(requestsExtrasRouter);
 const REQUEST_CACHE_TTL_MS = 45000;
@@ -2641,7 +2642,7 @@ async function fetchSeerrMediaDetails(app, media) {
 function buildSeerrImageUrl(imagePath, size = "w342") {
   if (!imagePath) return null;
   const normalizedPath = String(imagePath).startsWith("/") ? imagePath : `/${imagePath}`;
-  return `https://image.tmdb.org/t/p/${size}${normalizedPath}`;
+  return `${require("../classes/tmdb-image").tmdbImageBase()}/${size}${normalizedPath}`;
 }
 
 function buildSeerrImageUrls(imagePath) {
@@ -2993,6 +2994,122 @@ async function searchSeerrMedia({ query, sourceId }) {
   };
 }
 
+// Extra facts Seerr already sends with a title: who made it, where it airs, whether it's still going,
+// its age rating and money, so apps can show more than a poster and overview.
+function buildSeerrDetailExtras(details = {}, mediaType = "") {
+  const names = (list, limit = 6) => (Array.isArray(list) ? list : []).map((entry) => entry?.name || entry).filter((name) => typeof name === "string" && name).slice(0, limit);
+  const crew = Array.isArray(details.credits?.crew) ? details.credits.crew : [];
+  const byJob = (jobs) => [...new Set(crew.filter((person) => jobs.includes(person.job)).map((person) => person.name).filter(Boolean))].slice(0, 4);
+  const usRating = () => {
+    if (mediaType === "tv") {
+      const ratings = details.contentRatings?.results || [];
+      return (ratings.find((entry) => entry.iso_3166_1 === "US") || ratings[0])?.rating || "";
+    }
+    const releases = details.releases?.results || [];
+    const us = releases.find((entry) => entry.iso_3166_1 === "US") || releases[0];
+    return (us?.release_dates || []).map((entry) => entry.certification).find(Boolean) || "";
+  };
+  const money = (value) => (Number(value) > 0 ? Number(value) : null);
+  return {
+    tagline: details.tagline || "",
+    status: details.status || "",
+    networks: names(details.networks),
+    studios: names(details.productionCompanies || details.production_companies, 4),
+    creators: names(details.createdBy || details.created_by, 4),
+    directors: mediaType === "movie" ? byJob(["Director"]) : [],
+    writers: mediaType === "movie" ? byJob(["Screenplay", "Writer"]) : [],
+    contentRating: usRating(),
+    originalLanguage: details.originalLanguage || details.original_language || "",
+    budget: money(details.budget),
+    revenue: money(details.revenue),
+    numberOfSeasons: details.numberOfSeasons || details.number_of_seasons || null,
+    numberOfEpisodes: details.numberOfEpisodes || details.number_of_episodes || null,
+    lastAirDate: details.lastAirDate || details.last_air_date || "",
+    nextAirDate: details.nextEpisodeToAir?.airDate || details.next_episode_to_air?.air_date || "",
+    keywords: names(details.keywords, 8),
+    collection: details.collection?.name || details.belongs_to_collection?.name || "",
+  };
+}
+
+// A cached GET to Seerr's API (ten minutes), for the read-only lookups below.
+async function seerrGetJson(app, path) {
+  const url = cleanIntegrationUrl(app.values?.url);
+  const apiKey = app.values?.secret;
+  if (!url || !apiKey) return null;
+  const cacheKey = `${app.instanceId || app.name}:get:${path}`;
+  const cached = seerrMediaDetailCache.get(cacheKey);
+  if (cached?.expiresAt > Date.now()) return cached.data;
+  const response = await axios.get(`${url}/api/v1${path}`, { timeout: 10000, headers: { "X-Api-Key": apiKey } });
+  const data = response.data || {};
+  seerrMediaDetailCache.set(cacheKey, { data, expiresAt: Date.now() + SEERR_MEDIA_DETAIL_CACHE_TTL_MS });
+  return data;
+}
+
+async function getSeerrAppOrThrow(sourceId) {
+  const app = getSeerrAppById(await getConnectedSeerrApps(), sourceId);
+  if (!app) {
+    const error = new Error("Seerr source not found");
+    error.statusCode = 404;
+    throw error;
+  }
+  return app;
+}
+
+// Titles like this one: Seerr's recommendations, or "similar" when it has none.
+async function fetchSeerrRecommendations({ sourceId, mediaType, mediaId }) {
+  const app = await getSeerrAppOrThrow(sourceId);
+  const type = String(mediaType || "").toLowerCase();
+  const id = Number(mediaId);
+  if (!["movie", "tv"].includes(type) || !Number.isFinite(id)) {
+    const error = new Error("A valid movie or TV result is required");
+    error.statusCode = 400;
+    throw error;
+  }
+  const normalize = (data) =>
+    (data?.results || []).map((item) => normalizeSeerrSearchResult({ ...item, mediaType: item.mediaType || type }, app)).filter(Boolean);
+  let items = normalize(await seerrGetJson(app, `/${type}/${id}/recommendations?page=1`).catch(() => null));
+  if (!items.length) items = normalize(await seerrGetJson(app, `/${type}/${id}/similar?page=1`).catch(() => null));
+  return { items: items.slice(0, 20) };
+}
+
+// A person's page: who they are and what they've been in (acting first, then behind the camera).
+async function fetchSeerrPerson({ sourceId, personId }) {
+  const app = await getSeerrAppOrThrow(sourceId);
+  const id = Number(personId);
+  if (!Number.isFinite(id) || id <= 0) {
+    const error = new Error("A valid person is required");
+    error.statusCode = 400;
+    throw error;
+  }
+  const [person, credits] = await Promise.all([
+    seerrGetJson(app, `/person/${id}`),
+    seerrGetJson(app, `/person/${id}/combined_credits`).catch(() => ({})),
+  ]);
+  const credit = (item, role) => {
+    const base = normalizeSeerrSearchResult(item, app);
+    return base ? { ...base, role: role || "" } : null;
+  };
+  const dedupe = (list) => {
+    const seen = new Set();
+    return list.filter((item) => item && !seen.has(item.id) && seen.add(item.id));
+  };
+  const byPopularity = (a, b) => (b.popularity || 0) - (a.popularity || 0);
+  const cast = dedupe((credits?.cast || []).map((item) => credit(item, item.character))).sort(byPopularity).slice(0, 60);
+  const crew = dedupe((credits?.crew || []).map((item) => credit(item, item.job))).sort(byPopularity).slice(0, 30);
+  return {
+    id,
+    name: person?.name || "",
+    biography: person?.biography || "",
+    birthday: person?.birthday || "",
+    deathday: person?.deathday || "",
+    placeOfBirth: person?.placeOfBirth || person?.place_of_birth || "",
+    knownFor: person?.knownForDepartment || person?.known_for_department || "",
+    profileUrl: buildSeerrImageUrl(person?.profilePath || person?.profile_path || null, "w342"),
+    cast,
+    crew,
+  };
+}
+
 async function fetchSeerrMediaResultDetail({ sourceId, mediaType, mediaId }) {
   const seerrApps = await getConnectedSeerrApps();
   const app = getSeerrAppById(seerrApps, sourceId);
@@ -3048,6 +3165,7 @@ async function fetchSeerrMediaResultDetail({ sourceId, mediaType, mediaId }) {
     },
   };
 
+  Object.assign(detail, buildSeerrDetailExtras(mediaDetails, normalizedType));
   detail.availability = await getRequestAvailability(detail, { includeRatings: true });
   const [seerrRatings, omdbRatings, arrRatings] = await Promise.all([
     fetchSeerrRatings(app, detail),
@@ -4136,6 +4254,8 @@ async function buildServerManagementStatus() {
       error: systemInfoResponse.error ? getAxiosErrorMessage(systemInfoResponse.error) : "",
     },
     jellyfinTasks,
+    // Why the task list is empty, so apps can say "couldn't reach Jellyfin" rather than "no tasks".
+    jellyfinTasksError: tasksResponse.error ? getAxiosErrorMessage(tasksResponse.error) : "",
   };
 }
 
@@ -4977,6 +5097,25 @@ router.get("/requests/media-detail", async (req, res) => {
   }
 });
 
+router.get("/requests/recommendations", async (req, res) => {
+  try {
+    res.send(await fetchSeerrRecommendations({ sourceId: req.query?.sourceId, mediaType: req.query?.mediaType, mediaId: req.query?.mediaId }));
+  } catch (error) {
+    // The axios error carries the Seerr API key in its request headers: log only what went wrong.
+    console.error("Seerr recommendations failed:", getAxiosErrorMessage(error));
+    res.status(error.statusCode || 503).send({ error: error.message || "Unable to load recommendations" });
+  }
+});
+
+router.get("/requests/person", async (req, res) => {
+  try {
+    res.send(await fetchSeerrPerson({ sourceId: req.query?.sourceId, personId: req.query?.personId }));
+  } catch (error) {
+    console.error("Seerr person lookup failed:", getAxiosErrorMessage(error));
+    res.status(error.statusCode || 503).send({ error: error.message || "Unable to load this person" });
+  }
+});
+
 router.get("/requests/options", async (req, res) => {
   try {
     res.send(await fetchSeerrRequestOptions({ sourceId: req.query?.sourceId, mediaType: req.query?.mediaType }));
@@ -5319,6 +5458,7 @@ router.get("/getconfig", async (req, res) => {
       IS_JELLYFIN: config.IS_JELLYFIN,
       SERVER_TYPE: config.SERVER_TYPE,
       SERVER_TYPE_LOCKED: Boolean(envServerType()),
+      capabilities: require("../classes/capabilities").capabilities(),
     };
 
     res.send(payload);
@@ -8461,7 +8601,7 @@ router.post("/sessions/stop-with-message", async (req, res) => {
 
 //Tasks
 
-router.get("/stopTask", async (req, res) => {
+const stopTaskAction = async (req, res) => {
   const { task } = req.query;
 
   if (task === undefined) {
@@ -8487,7 +8627,9 @@ router.get("/stopTask", async (req, res) => {
     res.send("Task is not running");
     return;
   }
-});
+};
+router.get("/stopTask", stopTaskAction);
+router.post("/stopTask", jsonActionTwin(stopTaskAction));
 
 router.get("/server-management/status", async (req, res) => {
   try {
@@ -8603,7 +8745,7 @@ router.get("/jellyfin/plugins", async (req, res) => {
   }
 });
 
-router.get("/startTask", async (req, res) => {
+const startTaskAction = async (req, res) => {
   const { task } = req.query;
 
   if (task === undefined) {
@@ -8649,7 +8791,9 @@ router.get("/startTask", async (req, res) => {
   taskManager.startTask(taskConfig, triggertype.Manual);
   sendUpdate("GeneralAlert", { type: "Start", message: `${taskConfig.name} started`, triggerType: triggertype.Manual, taskName: taskConfig.name });
   res.send(`${taskConfig.name} started`);
-});
+};
+router.get("/startTask", startTaskAction);
+router.post("/startTask", jsonActionTwin(startTaskAction));
 
 router.get("/newsletter/my-subscriptions", async (req, res) => {
   try {

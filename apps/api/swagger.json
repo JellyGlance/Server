@@ -304,7 +304,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/auth/jellyfin-quick-connect/initiate": {
@@ -336,7 +337,8 @@
           "502": {
             "description": "Bad Gateway"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/auth/jellyfin-quick-connect/status": {
@@ -374,6 +376,19 @@
             "description": "Bad Gateway"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
       }
     },
     "/auth/jellyfin-quick-connect/complete": {
@@ -420,7 +435,8 @@
           "502": {
             "description": "Bad Gateway"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/auth/oidc/login": {
@@ -536,7 +552,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/auth/background-posters": {
@@ -826,7 +843,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/downloads/stitched": {
@@ -1011,7 +1029,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/sessions": {
@@ -1048,7 +1067,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/downloads": {
@@ -1085,7 +1105,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/calendar": {
@@ -1122,7 +1143,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/libraries": {
@@ -1159,7 +1181,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/health": {
@@ -1196,7 +1219,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/requests": {
@@ -1233,7 +1257,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/sessions/stop": {
@@ -1273,7 +1298,8 @@
           "503": {
             "description": "Unable to stop session"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/downloads/pause": {
@@ -1313,7 +1339,8 @@
           "503": {
             "description": "Unable to update download"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/requests/actions": {
@@ -1353,7 +1380,8 @@
           "503": {
             "description": "Unable to update request"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/repair/refresh": {
@@ -1393,7 +1421,8 @@
           "503": {
             "description": "Unable to refresh item"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/admin-audit/export": {
@@ -1651,7 +1680,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/preferences": {
@@ -1696,7 +1726,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       },
       "put": {
         "tags": [
@@ -1776,7 +1807,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/jellyfin/refresh-item": {
@@ -1869,7 +1901,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/health": {
@@ -2049,7 +2082,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/home": {
@@ -2184,7 +2218,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/media-detail": {
@@ -2229,7 +2264,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/options": {
@@ -2274,7 +2310,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/automation-health": {
@@ -2319,7 +2356,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/issues": {
@@ -2364,7 +2402,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/issues/{issueId}/actions": {
@@ -2415,7 +2454,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/{requestId}/detail": {
@@ -2466,7 +2506,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/media": {
@@ -2511,7 +2552,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/{requestId}/actions": {
@@ -2562,7 +2604,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/requests/{requestId}/edit": {
@@ -2613,7 +2656,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/users/{userId}/media-lists": {
@@ -2661,7 +2705,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/users/{userId}/media/{itemId}/actions": {
@@ -2718,7 +2763,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getconfig": {
@@ -2763,7 +2809,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/notification-settings": {
@@ -2808,7 +2855,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       },
       "post": {
         "tags": [
@@ -2851,7 +2899,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getLibraries": {
@@ -3003,7 +3052,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/setconfig": {
@@ -4039,7 +4089,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/setExcludedLibraries": {
@@ -4096,7 +4147,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/library-display-settings": {
@@ -4294,7 +4346,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       },
       "delete": {
         "tags": [
@@ -4349,7 +4402,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       },
       "post": {
         "tags": [
@@ -4404,7 +4458,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       },
       "patch": {
         "tags": [
@@ -4615,7 +4670,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/setActivityMonitorSettings": {
@@ -4678,7 +4734,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/CheckForUpdates": {
@@ -4720,7 +4777,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/CheckForUpdates/releases": {
@@ -4987,7 +5045,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getSeasons": {
@@ -5044,7 +5103,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getEpisodes": {
@@ -5101,7 +5161,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getItemDetails": {
@@ -5158,7 +5219,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/item/purge": {
@@ -5534,7 +5596,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getLibraryHistory": {
@@ -5733,7 +5796,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getUserHistory": {
@@ -5832,7 +5896,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/deletePlaybackActivity": {
@@ -5937,7 +6002,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/getActivityTimeLine": {
@@ -6006,7 +6072,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/integrations": {
@@ -6274,7 +6341,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/integrations/test": {
@@ -6490,7 +6558,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/wizarr/invitations": {
@@ -6586,7 +6655,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/wizarr/invitations/{id}": {
@@ -6637,7 +6707,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/tdarr/transcodes": {
@@ -6682,7 +6753,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/tdarr/actions": {
@@ -6727,7 +6799,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/integrations/calendar": {
@@ -6772,7 +6845,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/integrations/downloads": {
@@ -6817,7 +6891,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/downloads/add": {
@@ -6886,7 +6961,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/downloads/remove": {
@@ -6931,7 +7007,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/downloads/pause": {
@@ -6976,7 +7053,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/sessions/stop": {
@@ -7072,7 +7150,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/stopTask": {
@@ -7122,7 +7201,21 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
+      },
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
       }
     },
     "/api/server-management/status": {
@@ -7167,7 +7260,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/server-management/action": {
@@ -7230,7 +7324,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/jellyfin/devices": {
@@ -7275,7 +7370,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/jellyfin/plugins": {
@@ -7320,7 +7416,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/startTask": {
@@ -7373,7 +7470,21 @@
           "409": {
             "description": "Conflict"
           }
-        }
+        },
+        "x-companion": true
+      },
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
       }
     },
     "/api/newsletter/my-subscriptions": {
@@ -7518,7 +7629,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getLibraryOverview": {
@@ -7608,7 +7720,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getMostViewedByType": {
@@ -7668,7 +7781,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getMostPopularByType": {
@@ -7728,7 +7842,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getMostViewedLibraries": {
@@ -7785,7 +7900,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getMostUsedClient": {
@@ -7842,7 +7958,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getMostActiveUsers": {
@@ -7899,7 +8016,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getPlaybackActivity": {
@@ -8019,7 +8137,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getUserWrapUp": {
@@ -8399,7 +8518,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       },
       "post": {
         "tags": [
@@ -8581,7 +8701,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getLibraryItemsPlayMethodStats": {
@@ -8704,7 +8825,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getLibraryLastPlayed": {
@@ -8811,7 +8933,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getViewsByDays": {
@@ -8861,7 +8984,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getViewsByHour": {
@@ -8911,7 +9035,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getViewsByLibraryType": {
@@ -8961,7 +9086,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/stats/getGenreUserStats": {
@@ -9132,7 +9258,21 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
+      },
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
       }
     },
     "/backup/restore/{filename}": {
@@ -9228,7 +9368,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/backup/summary": {
@@ -9707,7 +9848,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/tautulli/unmatched-users": {
@@ -10198,7 +10340,8 @@
           "404": {
             "description": "Not Found"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/utils/geolocateIp": {
@@ -10490,7 +10633,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/webhooks/quiet-hours": {
@@ -10535,7 +10679,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       },
       "post": {
         "tags": [
@@ -10590,7 +10735,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/webhooks/retry/{id}": {
@@ -10641,7 +10787,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/webhooks/{id}": {
@@ -10789,7 +10936,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       },
       "delete": {
         "tags": [
@@ -10838,7 +10986,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/webhooks/{id}/test": {
@@ -10892,7 +11041,8 @@
           "500": {
             "description": "Internal Server Error"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/webhooks/{id}/trigger-monthly": {
@@ -11526,7 +11676,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/storage": {
@@ -11563,7 +11714,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/nowplaying": {
@@ -11600,7 +11752,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/viewers": {
@@ -11637,7 +11790,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/users": {
@@ -11674,7 +11828,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/activity": {
@@ -11711,7 +11866,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/watch": {
@@ -11748,7 +11904,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/statistics": {
@@ -11785,7 +11942,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/repair": {
@@ -11822,7 +11980,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/recent": {
@@ -11859,7 +12018,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/stalled": {
@@ -11896,7 +12056,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/stitched": {
@@ -11933,7 +12094,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/today": {
@@ -11970,7 +12132,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/issues": {
@@ -12007,7 +12170,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/invites": {
@@ -12044,7 +12208,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/autobrr": {
@@ -12081,7 +12246,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/transcodes": {
@@ -12118,7 +12284,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/maintainerr": {
@@ -12155,7 +12322,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/automation": {
@@ -12192,7 +12360,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/devices": {
@@ -12229,7 +12398,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/digest": {
@@ -12266,7 +12436,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/backup": {
@@ -12303,7 +12474,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/webhooks": {
@@ -12340,7 +12512,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/jobs": {
@@ -12377,7 +12550,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/jellyfin-jobs": {
@@ -12414,7 +12588,8 @@
           "503": {
             "description": "Unable to load widget"
           }
-        }
+        },
+        "x-companion": true
       }
     },
     "/api/widgets/newsletter": {
@@ -12451,7 +12626,910 @@
           "503": {
             "description": "Unable to load widget"
           }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/requests/recommendations": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "Seerr recommendations for a title, falling back to similar titles.",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "sourceId",
+            "in": "query",
+            "type": "string",
+            "description": "Seerr source id"
+          },
+          {
+            "name": "mediaType",
+            "in": "query",
+            "type": "string",
+            "description": "movie or tv"
+          },
+          {
+            "name": "mediaId",
+            "in": "query",
+            "type": "string",
+            "description": "TMDB id"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "x-api-token",
+            "in": "header",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/requests/person": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "A person's details and cast/crew credits from Seerr.",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "sourceId",
+            "in": "query",
+            "type": "string",
+            "description": "Seerr source id"
+          },
+          {
+            "name": "personId",
+            "in": "query",
+            "type": "string",
+            "description": "TMDB person id"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "x-api-token",
+            "in": "header",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/login-sessions": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "Signed-in JellyGlance sessions. Your own, or everyone's with scope=all (Owner/Admin with the Users permission).",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "type": "string",
+            "description": "mine (default) or all"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "x-api-token",
+            "in": "header",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/login-sessions/revoke-others": {
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "Sign out all of your sessions except the one making the request.",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "x-api-token",
+            "in": "header",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/login-sessions/revoke-user": {
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "Admin: sign out every session of one person.",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "userKey": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "x-api-token",
+            "in": "header",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
         }
+      }
+    },
+    "/api/login-sessions/revoke-legacy": {
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "Admin: refuse every token issued before session tracking.",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "x-api-token",
+            "in": "header",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/login-sessions/{id}": {
+      "delete": {
+        "tags": [
+          "API"
+        ],
+        "description": "Sign out one session; use \"current\" for the session making the request.",
+        "produces": [
+          "nosniff"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "x-api-token",
+            "in": "header",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/auth/media-server-login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/widgets/cleanuparr": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/widgets/sessions/pause": {
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/stats/home/diskRunway": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/stats/home/lastPlayback": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/stats/home/peakHours": {
+      "get": {
+        "tags": [
+          "Stats"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/wrapped": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/taste-map": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/up-next": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/library-health": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/streams": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/devices": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/achievements": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/for-you": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/wrapped/years": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/insights-data/achievements/goals": {
+      "put": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/home/appHealth": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/sync/beginSync": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      },
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/backup/files/{name}": {
+      "delete": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/sessions/stop-with-message": {
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/proxy/getSessions": {
+      "get": {
+        "tags": [
+          "Proxy"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/requests/discover": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/requests/discover/row": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/requests/trailer": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/requests/quota": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/requests/rules": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      },
+      "put": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/api/requests/bulk": {
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/incomplete-seasons/report": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      },
+      "post": {
+        "tags": [
+          "API"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/proxy/Items/Images/Primary": {
+      "get": {
+        "tags": [
+          "Proxy"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/proxy/Items/Images/Backdrop": {
+      "get": {
+        "tags": [
+          "Proxy"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/proxy/Users/Images/Primary": {
+      "get": {
+        "tags": [
+          "Proxy"
+        ],
+        "description": "",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
+      }
+    },
+    "/proxy/Arr/Images/{instanceId}": {
+      "get": {
+        "tags": [
+          "Proxy"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-companion": true
       }
     }
   },
