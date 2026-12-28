@@ -1,5 +1,6 @@
 const express = require("express");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { randomUUID } = require("crypto");
 const multer = require("multer");
@@ -9,7 +10,9 @@ const { assertPathInside, fileRateLimit } = require("../utils/security");
 
 const router = express.Router();
 router.use(fileRateLimit);
-const UPLOAD_DIR = path.join(__dirname, "..", "backup-data", "jellystat-uploads");
+// Uploads only live until they are imported, so they go to the temp dir rather than the app
+// tree, which is read-only when the container runs as a non-root user.
+const UPLOAD_DIR = path.join(os.tmpdir(), "jellyglance-jellystat-uploads");
 const IMPORT_COLUMNS = [
   "Id",
   "IsPaused",
@@ -36,7 +39,7 @@ const IMPORT_COLUMNS = [
   "imported",
 ];
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(UPLOAD_DIR, { recursive: true, mode: 0o700 });
 
 function isJellystatBackup(fileName) {
   return /\.json$/i.test(fileName);

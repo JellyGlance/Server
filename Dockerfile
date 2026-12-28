@@ -29,10 +29,13 @@ ENV NODE_ENV=production \
   BACKUP_DIR=/app/backups
 WORKDIR /app
 
+# The data dirs belong to the image's "node" user (1000) so a fresh named volume also works with
+# --user 1000:1000. Root, the default, can write them either way.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 wget fontconfig fonts-dejavu-core smbclient \
   && rm -rf /var/lib/apt/lists/* \
-  && mkdir -p /app/config /app/backups
+  && mkdir -p /app/config /app/backups \
+  && chown 1000:1000 /app/config /app/backups
 
 # pg_dump and pg_restore for Full (database) backups. They must be the same major version as the
 # database or newer, so the client comes from the PostgreSQL apt repository (Debian's own is older
