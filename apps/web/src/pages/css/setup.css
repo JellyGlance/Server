@@ -3266,3 +3266,135 @@
   gap: 14px;
   padding: 16px 18px;
 }
+
+/* First sync (step 5): a recap of what was set up beside the ordered list of what the sync does,
+   then what to expect. The old staggered fade-in left tiles half-faded in background tabs. */
+.setup-launch {
+  gap: 20px;
+  padding: 24px;
+}
+
+.setup-launch-hero h3 {
+  margin: 0 0 6px;
+}
+
+.setup-launch-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.setup-launch-body h4 {
+  margin: 0 0 12px;
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.setup-launch-recap,
+.setup-launch-steps {
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.setup-launch-recap dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.setup-launch-recap dl > div {
+  display: grid;
+  gap: 2px;
+}
+
+.setup-launch-recap dt {
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.setup-launch-recap dd {
+  margin: 0;
+  color: #f1f5f9;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* The sync runs these in order, so they are numbered. */
+.setup-launch-steps ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: launch-step;
+}
+
+.setup-launch-steps li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  counter-increment: launch-step;
+}
+
+.setup-launch-steps li + li::before {
+  position: absolute;
+  top: -12px;
+  left: 17px;
+  width: 2px;
+  height: 12px;
+  background: rgba(var(--primary-light-rgb), 0.25);
+  content: "";
+}
+
+.setup-launch-steps .setup-launch-task-icon {
+  position: relative;
+}
+
+.setup-launch-steps .setup-launch-task-icon::after {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  content: counter(launch-step);
+}
+
+.setup-launch-steps strong {
+  display: block;
+  color: #f1f5f9;
+  font-size: 13px;
+}
+
+.setup-launch-steps small {
+  display: block;
+  margin-top: 2px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.setup-launch-note {
+  margin: 0;
+  color: #b4c0d4;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .setup-launch-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

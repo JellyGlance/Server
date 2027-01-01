@@ -18,6 +18,7 @@ import { ImportSourceLabel } from "../lib/import-source-logos";
 import SetupShell from "./components/setup/SetupShell";
 import "./css/settings/settings.css";
 import { mediaServerName } from "../lib/media-server";
+import { appDisplayName } from "../lib/integrations-view";
 
 // Integrations are set up one group at a time; see firstRunGroups in integrations.jsx.
 const INTEGRATION_GROUPS = [
@@ -54,6 +55,37 @@ function initialPanel() {
 
 export default function FirstRunExtras() {
   const [activePanel, setActivePanel] = useState(initialPanel);
+  // What the final step recaps: the server, how people sign in, and which integrations are connected.
+  const [launchSummary, setLaunchSummary] = useState({ server: "", signIn: "", integrations: null });
+
+  useEffect(() => {
+    if (activePanel !== "sync") return undefined;
+    let ignore = false;
+    (async () => {
+      const next = { server: "", signIn: "", integrations: [] };
+      try {
+        const config = await Config.getConfig();
+        next.server = config?.hostUrl ? `${mediaServerName()} at ${String(config.hostUrl).replace(/^https?:\/\//, "")}` : "";
+        next.signIn = config?.settings?.auth?.label || "";
+      } catch {
+        /* the recap is a nicety; the step works without it */
+      }
+      try {
+        const { data } = await axios.get("/api/integrations", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
+        next.integrations = ["arrApps", "clients", "thirdParty"]
+          .flatMap((list) => (Array.isArray(data?.[list]) ? data[list] : []))
+          .filter((app) => app?.connected || String(app?.values?.url || "").trim())
+          .map((app) => String(app?.values?.label || appDisplayName(app) || "").trim())
+          .filter(Boolean);
+      } catch {
+        next.integrations = [];
+      }
+      if (!ignore) setLaunchSummary(next);
+    })();
+    return () => {
+      ignore = true;
+    };
+  }, [activePanel]);
 
   useEffect(() => {
     try {
@@ -231,39 +263,72 @@ export default function FirstRunExtras() {
             </>
           ) : null}
           {activePanel === "sync" ? (
-            <section className="setup-launch">
+            <section className="setup-launch" aria-labelledby="setup-launch-title">
               <div className="setup-launch-hero">
                 <span className="setup-launch-orb" aria-hidden="true">
                   <RocketLineIcon size={30} />
                 </span>
                 <div>
-                  <span className="setup-launch-kicker">Final step</span>
-                  <h3>Ready to build your dashboard</h3>
+                  <h3 id="setup-launch-title">Ready to build your dashboard</h3>
                   <p>
-                    One click and JellyGlance reads your {mediaServerName()} server. Anything you skipped can be set up later in
-                    Settings.
+                    JellyGlance reads everything from {mediaServerName()} once, then keeps it up to date. Anything you skipped can be
+                    set up later in Settings.
                   </p>
                 </div>
               </div>
 
-              <ol className="setup-launch-tasks">
-                {[
-                  { icon: ServerLineIcon, title: "Libraries and users", text: `Full ${mediaServerName()} library and user sync` },
-                  { icon: RefreshLineIcon, title: "Recently added", text: "Your newest media, ready on the home page" },
-                  { icon: Database2LineIcon, title: "Playback history", text: "Playback Reporting Plugin import, when installed" },
-                  { icon: DashboardLineIcon, title: "Dashboard stats", text: "Charts and totals refreshed with the new data" },
-                ].map((task, index) => (
-                  <li key={task.title} style={{ "--task-delay": `${index * 90}ms` }}>
-                    <span className="setup-launch-task-icon" aria-hidden="true">
-                      <task.icon size={18} />
-                    </span>
+              <div className="setup-launch-body">
+                <section className="setup-launch-recap" aria-labelledby="setup-launch-recap-title">
+                  <h4 id="setup-launch-recap-title">Your setup</h4>
+                  <dl>
                     <div>
-                      <strong>{task.title}</strong>
-                      <small>{task.text}</small>
+                      <dt>Media server</dt>
+                      <dd>{launchSummary.server || mediaServerName()}</dd>
                     </div>
-                  </li>
-                ))}
-              </ol>
+                    <div>
+                      <dt>Sign-in</dt>
+                      <dd>{launchSummary.signIn || "Set"}</dd>
+                    </div>
+                    <div>
+                      <dt>Integrations</dt>
+                      <dd>
+                        {launchSummary.integrations === null
+                          ? "Checking..."
+                          : launchSummary.integrations.length
+                            ? `${launchSummary.integrations.length} connected: ${launchSummary.integrations.slice(0, 4).join(", ")}${launchSummary.integrations.length > 4 ? "..." : ""}`
+                            : "None yet (add them any time in Settings)"}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+
+                <section className="setup-launch-steps" aria-labelledby="setup-launch-steps-title">
+                  <h4 id="setup-launch-steps-title">What the first sync does</h4>
+                  <ol>
+                    {[
+                      { icon: ServerLineIcon, title: "Libraries and users", text: `Reads every library and user from ${mediaServerName()}.` },
+                      { icon: RefreshLineIcon, title: "Recently added", text: "Fills the home page with your newest media." },
+                      { icon: Database2LineIcon, title: "Playback history", text: "Imports past plays from the Playback Reporting plugin, if it is installed." },
+                      { icon: DashboardLineIcon, title: "Dashboard stats", text: "Builds the charts and totals from all of the above." },
+                    ].map((task) => (
+                      <li key={task.title}>
+                        <span className="setup-launch-task-icon" aria-hidden="true">
+                          <task.icon size={18} />
+                        </span>
+                        <div>
+                          <strong>{task.title}</strong>
+                          <small>{task.text}</small>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              </div>
+
+              <p className="setup-launch-note">
+                Big libraries can take a few minutes. You can use JellyGlance straight away while it runs; progress is under Server
+                &rsaquo; Jobs.
+              </p>
             </section>
           ) : null}
         </div>
