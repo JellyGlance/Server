@@ -2,6 +2,7 @@ import { Tabs, Tab } from "react-bootstrap";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import axios from "../lib/axios_instance";
+import { daysSince, lastPlayHint, suggestStatsWindow } from "../lib/empty-window";
 import BarChartFillIcon from "remixicon-react/BarChartFillIcon";
 import CalendarLineIcon from "remixicon-react/CalendarLineIcon";
 import ComputerLineIcon from "remixicon-react/ComputerLineIcon";
@@ -72,7 +73,7 @@ function StatsRankList({ title, icon, items, emptyText }) {
   );
 }
 
-function StatsOverview({ days }) {
+function StatsOverview({ days, presets, onShowDays }) {
   const { isAdmin, permissions } = readAuth();
   const seesEveryone = isAdmin || Boolean(permissions.users);
   const [overview, setOverview] = useState({
@@ -179,8 +180,42 @@ function StatsOverview({ days }) {
     { label: "Top client", value: metrics.topClient?.Client || metrics.topClient?.Name || "No data", detail: `${formatNumber(getStatValue(metrics.topClient))} plays`, icon: <ComputerLineIcon /> },
   ];
 
+  // An empty window usually means nobody has watched lately, not that stats are broken: say when the
+  // last play was and offer a window that reaches it. Only admins can read the last playback.
+  const windowIsEmpty = status === "loaded" && Number(metrics.totalPlays || 0) === 0;
+  const [lastPlayDays, setLastPlayDays] = useState(null);
+  useEffect(() => {
+    if (!windowIsEmpty || !seesEveryone) return undefined;
+    let ignore = false;
+    axios
+      .get("/stats/home/lastPlayback", { headers: { Authorization: `Bearer ${token}` } })
+      .then((response) => {
+        if (!ignore) setLastPlayDays(daysSince(response.data?.endedAt));
+      })
+      .catch(() => {
+        if (!ignore) setLastPlayDays(null);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [windowIsEmpty, seesEveryone, token]);
+  const suggestedDays = suggestStatsWindow(lastPlayDays, presets);
+
   return (
     <section className="stats-overview">
+      {windowIsEmpty ? (
+        <div className="stats-empty-window" role="status">
+          <CalendarLineIcon />
+          <p>
+            No plays in the last {formatNumber(days)} days. {lastPlayHint(lastPlayDays)}
+          </p>
+          {suggestedDays && suggestedDays > Number(days) && onShowDays ? (
+            <button type="button" onClick={() => onShowDays(suggestedDays)}>
+              Show the last {formatNumber(suggestedDays)} days
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div className="stats-overview-kpis" aria-label="Playback overview">
         <article>
           <FilmLineIcon />
@@ -372,7 +407,7 @@ function Statistics() {
       </div>
 
       <main className="stats-workbench">
-        {activeTab === "tabOverview" && <StatsOverview days={days} />}
+        {activeTab === "tabOverview" && <StatsOverview days={days} presets={presets} onShowDays={applyDays} />}
 
         {(activeTab === "tabCount" || activeTab === "tabDuration") && (
           <div className="statistics-dashboard">

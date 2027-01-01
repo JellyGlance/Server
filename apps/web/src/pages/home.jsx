@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Modal } from "react-bootstrap";
 import axios from "../lib/axios_instance";
 import { formatDate as formatLocaleDate } from "../lib/format-date";
+import { attentionItemLabel, dismissAllAttention, groupAttentionItems } from "../lib/attention-items";
+import { daysSince, lastPlayHint } from "../lib/empty-window";
+import { rowEndsToFill } from "../lib/fill-rows";
 import { cachedGet } from "../lib/api-cache";
 import Config from "../lib/config";
 import { useTranslation } from "react-i18next";
@@ -34,7 +37,6 @@ import TimeLineIcon from "remixicon-react/TimeLineIcon";
 import TrophyLineIcon from "remixicon-react/TrophyLineIcon";
 import Tv2LineIcon from "remixicon-react/Tv2LineIcon";
 import User3LineIcon from "remixicon-react/User3LineIcon";
-import MenuLineIcon from "remixicon-react/MenuLineIcon";
 
 import Sessions from "./components/sessions/sessions";
 import {
@@ -49,6 +51,7 @@ import {
   DownloadQueueWidget,
   NowPlayingStrip,
   PeakHoursWidget,
+  useBalancedGrid,
   PlaybackQualityWidget,
   RecentlyAddedWidget,
   RequestsWidget,
@@ -450,7 +453,6 @@ export default function Home({ kioskMode = false }) {
   const [integrationWidgets, setIntegrationWidgets] = useState({ tdarr: null, wizarr: null, maintainerr: null, automation: null });
   const [integrationWidgetErrors, setIntegrationWidgetErrors] = useState({});
   const [isOrderingHome, setIsOrderingHome] = useState(false);
-  const [isHomeActionsOpen, setIsHomeActionsOpen] = useState(false);
   const [homeSettings, setHomeSettings] = useState(() => loadHomeSettings(kioskMode ? "kiosk" : "user"));
   const [rotateIndex, setRotateIndex] = useState(0);
   const [actionMessage, setActionMessage] = useState("");
@@ -619,7 +621,7 @@ export default function Home({ kioskMode = false }) {
   const directPlayCount = Math.max(0, activeSessionCount - transcodingSessionCount);
   const streamCap = Number(homeSettings.alertRules.streamCap || 0);
   const transcodeCap = Number(homeSettings.alertRules.transcodeCap || 0);
-  const attentionItems = [
+  const attentionItems = groupAttentionItems([
     requestUrgency >= Number(homeSettings.alertRules.requestThreshold || 1)
       ? { key: `requests:${requestUrgency}`, label: `${formatNumber(requestUrgency)} request${requestUrgency === 1 ? "" : "s"} need attention`, type: "requests" }
       : null,
@@ -673,8 +675,9 @@ export default function Home({ kioskMode = false }) {
       key: `digest:${item.type}:${item.label}`,
       label: item.label,
       type: item.type || "digest",
+      to: item.to,
     })),
-  ].filter((item) => item && !homeSettings.dismissedAlerts?.[item.key]);
+  ].filter((item) => item && !homeSettings.dismissedAlerts?.[item.key]));
   const seasonGaps = dashboard?.seasonGaps || [];
   const sonarrConnected = Boolean(dashboard?.sonarrConnected);
 
@@ -788,6 +791,14 @@ export default function Home({ kioskMode = false }) {
     updateHomeSettings((current) => ({
       ...current,
       dismissedAlerts: { ...(current.dismissedAlerts || {}), [alertKey]: new Date().toISOString() },
+      preset: "custom",
+    }));
+  }
+
+  function dismissAllHomeAlerts(items) {
+    updateHomeSettings((current) => ({
+      ...current,
+      dismissedAlerts: dismissAllAttention(current.dismissedAlerts, items),
       preset: "custom",
     }));
   }
@@ -916,6 +927,56 @@ export default function Home({ kioskMode = false }) {
     refreshMs: 15 * 60 * 1000,
   });
   const lastPlaybackWidget = useHomeWidgetData("/stats/home/lastPlayback", { enabled: sessionsIdle, refreshMs: 60 * 1000 });
+  const lastPlayDays = daysSince(lastPlaybackWidget.data?.endedAt);
+  // A widget that ends its row early (say a half-width card on its own) stretches to the row's end so
+  // Home has no empty holes. Skipped while editing, so sizes show as picked, and with "Fill gaps" on.
+  useLayoutEffect(() => {
+    const stack = homeStackRef.current;
+    if (!stack || typeof ResizeObserver === "undefined") return undefined;
+    let frame = null;
+    const apply = () => {
+      frame = null;
+      const children = [...stack.children];
+      for (const child of children) {
+        if (child.dataset.fillsRow) {
+          child.style.gridColumn = "";
+          delete child.dataset.fillsRow;
+        }
+      }
+      if (isOrderingHome || homeSettings.packGaps) return;
+      const tracks = getComputedStyle(stack).gridTemplateColumns.split(" ").map(parseFloat).filter(Number.isFinite);
+      if (tracks.length < 2) return;
+      const gap = parseFloat(getComputedStyle(stack).columnGap) || 0;
+      const rect = stack.getBoundingClientRect();
+      const boxes = children.map((child) => {
+        const box = child.getBoundingClientRect();
+        return { top: box.top - rect.top, left: box.left - rect.left, right: box.right - rect.left, width: box.width };
+      });
+      for (const index of rowEndsToFill(boxes, rect.width)) {
+        const span = Math.round((rect.width - boxes[index].left + gap) / (tracks[0] + gap));
+        if (span < 1 || span > tracks.length) continue;
+        children[index].style.gridColumn = `span ${span}`;
+        children[index].dataset.fillsRow = "1";
+      }
+    };
+    const schedule = () => {
+      if (frame === null) frame = requestAnimationFrame(apply);
+    };
+    const resize = new ResizeObserver(schedule);
+    const mutation = new MutationObserver(schedule);
+    resize.observe(stack);
+    mutation.observe(stack, { childList: true });
+    apply();
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      resize.disconnect();
+      mutation.disconnect();
+    };
+  }, [isOrderingHome, homeSettings.packGaps, homeSettings.sizes, homeSettings.order, homeSettings.hidden]);
+
+  const watchTonightListRef = useRef(null);
+  // Even rows: 8 picks show as 4 + 4 rather than 7 + 1. Too few to balance falls back to one row.
+  useBalancedGrid(watchTonightListRef, { minTile: 200, gap: 7, cssVar: "--watch-tonight-cols", allowScroll: false, refreshKey: `${shouldRenderSection("watchTonight")}:${watchTonight.length}` });
 
   useEffect(() => {
     if (!isOrderingHome) return undefined;
@@ -1080,24 +1141,15 @@ export default function Home({ kioskMode = false }) {
         <div>
           <strong>{homeSettings.title || (kioskMode ? "JellyGlance Kiosk" : "JellyGlance Home")}</strong>
         </div>
-        <button
-          type="button"
-          className="home-action-menu-trigger"
-          aria-expanded={isHomeActionsOpen}
-          aria-controls="home-action-menu"
-          onClick={() => setIsHomeActionsOpen((current) => !current)}
-        >
-          <MenuLineIcon size={18} />
-          Menu
-        </button>
-        <div id="home-action-menu" className={`home-order-actions ${isHomeActionsOpen ? "is-open" : ""}`}>
+        {/* One action, so it sits in the toolbar on every screen size instead of behind a "Menu" button
+            that duplicated the mobile tab bar's "More". */}
+        <div className="home-order-actions">
           <button
             type="button"
             onClick={() => {
               setIsOrderingHome((current) => !current);
               setLayoutHistory([]);
               setShowLayoutOptions(false);
-              setIsHomeActionsOpen(false);
             }}
             aria-pressed={isOrderingHome}
           >
@@ -1312,7 +1364,7 @@ export default function Home({ kioskMode = false }) {
 
       {shouldRenderSection("peakHours") && !ownActivityOnly ? (
         <section className={getHomeSectionClass("peakHours", "home-peak-hours home-glass-card")} style={getHomeSectionStyle("peakHours")}>
-          <PeakHoursWidget data={peakWidget.data} error={peakWidget.error} />
+          <PeakHoursWidget data={peakWidget.data} error={peakWidget.error} lastPlayDays={lastPlayDays} />
         </section>
       ) : null}
 
@@ -1534,11 +1586,6 @@ export default function Home({ kioskMode = false }) {
             <small className="home-detail-skeleton" />
           )}
         </article>
-        <article className="home-glass-card home-balance-card">
-          <p>Usage concentration</p>
-          <strong className={!dashboard ? "home-value-skeleton" : ""}>{dashboard ? `${concentration.toFixed(1)}%` : ""}</strong>
-          {dashboard ? <small>Watched share in the busiest library.</small> : <small className="home-detail-skeleton" />}
-        </article>
       </section> : null}
 
       {shouldRenderSection("catalog") ? <section className={getHomeSectionClass("catalog", "home-catalog-grid")} aria-label="Catalog totals" style={getHomeSectionStyle("catalog")}>
@@ -1606,7 +1653,7 @@ export default function Home({ kioskMode = false }) {
           <article className="home-week-feature">
             <span>Top item</span>
             <strong className={!dashboard ? "home-value-skeleton" : ""}>{dashboard ? topItem?.name || "No plays yet" : ""}</strong>
-            {dashboard ? <small>{topItem ? `${formatNumber(topItem.plays)} plays · ${formatDuration(topItem.watchSeconds)}` : "Waiting for this week's viewing history."}</small> : <small className="home-detail-skeleton" />}
+            {dashboard ? <small>{topItem ? `${formatNumber(topItem.plays)} plays · ${formatDuration(topItem.watchSeconds)}` : lastPlayDays > 6 ? lastPlayHint(lastPlayDays) : "Waiting for this week's viewing history."}</small> : <small className="home-detail-skeleton" />}
           </article>
           {ownActivityOnly ? (
             <article>
@@ -1640,11 +1687,16 @@ export default function Home({ kioskMode = false }) {
           <div className="home-attention-list">
             {attentionItems.length ? attentionItems.map((item) => (
               <span key={item.key}>
-                {item.label}
+                {item.to ? <Link to={item.to}>{attentionItemLabel(item)}</Link> : attentionItemLabel(item)}
                 <button type="button" onClick={() => dismissHomeAlert(item.key)}>Dismiss</button>
               </span>
             )) : <span>Nothing urgent right now.</span>}
           </div>
+          {attentionItems.length > 1 ? (
+            <button type="button" className="home-attention-dismiss-all" onClick={() => dismissAllHomeAlerts(attentionItems)}>
+              Dismiss all
+            </button>
+          ) : null}
         </section>
       ) : null}
 
@@ -1693,7 +1745,7 @@ export default function Home({ kioskMode = false }) {
             <PlayCircleLineIcon size={20} />
             <h2>{t("FEATURES.WATCH_TONIGHT.TITLE")}</h2>
           </div>
-          <div className="home-watch-party-list">
+          <div className={`home-watch-party-list${watchTonight.length > 1 ? " is-balanced" : ""}`} ref={watchTonightListRef}>
             {watchTonight.length ? watchTonight.map((item) => (
               <article key={`${item.itemId}-${item.name}`}>
                 <Link to={`/libraries/item/${item.itemId}`} className="home-watch-tonight-card">

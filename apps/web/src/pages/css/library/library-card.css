@@ -44,6 +44,18 @@
   transition: transform 220ms ease, opacity 220ms ease;
 }
 
+/* While artwork loads, the type tile underneath stays visible and the image waits on top of it. */
+.library-card-banner.is-loading,
+.library-list-image.is-loading {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.library-list-thumb {
+  position: relative;
+}
+
 .lib-card:hover .library-card-banner,
 .lib-card:hover .default_library_image {
   transform: scale(1.04);

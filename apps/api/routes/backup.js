@@ -1153,22 +1153,86 @@ const firstRunStorage = multer.diskStorage({
     cb(null, firstRunTempDir);
   },
   filename: function (req, file, cb) {
-    cb(null, `${randomUUID()}.json`);
+    cb(null, `${randomUUID()}${FIRST_RUN_EXTENSIONS[firstRunBackupKind(file.originalname)] || ".json"}`);
   },
 });
+
+// Setup accepts every backup JellyGlance makes: JSON (.json, .json.gz), Database (.dump) and Full (.zip).
+// Settings files (.jgsettings) have their own form and route.
+const FIRST_RUN_EXTENSIONS = { json: ".json", database: ".dump", full: ".zip" };
+
+function firstRunBackupKind(originalName) {
+  const kind = classifyBackupFile(sanitizeFilename(originalName || ""));
+  return Object.prototype.hasOwnProperty.call(FIRST_RUN_EXTENSIONS, kind) ? kind : null;
+}
 
 const firstRunUpload = multer({
   storage: firstRunStorage,
   fileFilter: function (req, file, cb) {
-    const safeName = sanitizeFilename(file.originalname);
-    if (!/\.json(\.gz)?$/i.test(safeName)) {
-      cb(new Error("Only JSON backup files can be uploaded"));
+    if (!firstRunBackupKind(file.originalname)) {
+      cb(new Error("Only JSON (.json, .json.gz), Database (.dump) or Full (.zip) backup files can be restored here"));
       return;
     }
     cb(null, true);
   },
-  limits: { fileSize: 1024 * 1024 * 512 },
+  // Database and Full backups hold the whole database, so they get more room than JSON exports.
+  limits: { fileSize: 1024 * 1024 * 1024 * 4 },
 });
+
+// Reads the first bytes so a renamed file is caught before anything is restored.
+function readFileHead(filePath, length = 5) {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    const buffer = Buffer.alloc(length);
+    fs.readSync(fd, buffer, 0, length, 0);
+    fs.closeSync(fd);
+    return buffer;
+  } catch {
+    return Buffer.alloc(0);
+  }
+}
+
+async function checkFirstRunUpload(filePath, kind) {
+  if (kind === "database" && readFileHead(filePath).toString("latin1") !== "PGDMP") {
+    return "That file is not a PostgreSQL custom-format dump (.dump).";
+  }
+  if (kind === "full") {
+    const checked = await verifyZip(filePath);
+    if (!checked.ok) return `That zip is not a valid Full backup: ${checked.error}`;
+  }
+  return null;
+}
+
+// Database and Full backups go through the same restore as Settings > Backups: a compatibility check,
+// a safety copy of the current database, then one pg_restore in a transaction.
+async function runFirstRunDatabaseRestore(filePath) {
+  if (fullRestoreRunning) {
+    const error = new Error("A restore is already running");
+    error.statusCode = 409;
+    throw error;
+  }
+  fullRestoreRunning = true;
+  const uuid = randomUUID();
+  const refLog = { logData: [], uuid };
+  Logging.insertLog(uuid, triggertype.Manual, taskName.restore);
+  refLog.logData.push({ color: "yellow", Message: "First-run database restore" });
+  try {
+    const result = await fullBackup.restoreBackup(filePath, {
+      dir: getBackupDir(),
+      log: (message) => refLog.logData.push({ color: "dodgerblue", Message: message }),
+    });
+    refLog.logData.push({ color: "lawngreen", Message: "Restore Complete" });
+    Logging.updateLog(uuid, refLog.logData, taskstate.SUCCESS);
+    const config = await new configClass().getConfig().catch(() => ({}));
+    return { setupState: config.state ?? 0, restoredRows: null, wholeDatabase: true, safetyCopy: result.safetyCopy };
+  } catch (error) {
+    refLog.logData.push({ color: "red", Message: `Restore failed: ${error.message}` });
+    Logging.updateLog(uuid, refLog.logData, taskstate.FAILED);
+    throw error;
+  } finally {
+    fullRestoreRunning = false;
+  }
+}
 
 const discardFirstRunUpload = multer({
   storage: multer.memoryStorage(),
@@ -1260,17 +1324,30 @@ async function firstRunRestoreHandler(req, res) {
       await assertFirstRunAvailable();
 
       if (!req.file) {
-        res.status(400).json({ error: "No backup file received. Choose a .json backup file and try again." });
+        res.status(400).json({ error: "No backup file received. Choose a backup file and try again." });
         return;
       }
 
       const filePath = req.file.path;
       const filename = req.file.filename;
+      const kind = firstRunBackupKind(req.file.originalname) || "json";
+      const invalid = await checkFirstRunUpload(filePath, kind);
+      if (invalid) {
+        unlinkQuietly(filePath);
+        res.status(400).json({ error: invalid });
+        return;
+      }
+      if (kind !== "json" && fullRestoreRunning) {
+        unlinkQuietly(filePath);
+        res.status(409).json({ error: "A restore is already running" });
+        return;
+      }
 
       setFirstRunRestoreStatus({
         status: "running",
         setupState: null,
         restoredRows: 0,
+        wholeDatabase: false,
         error: null,
       });
 
@@ -1280,17 +1357,19 @@ async function firstRunRestoreHandler(req, res) {
         filename,
       });
 
-      runFirstRunRestore(filePath)
+      (kind === "json" ? runFirstRunRestore(filePath) : runFirstRunDatabaseRestore(filePath))
         .then(async (restoreResult) => {
           unlinkQuietly(filePath);
           setFirstRunRestoreStatus({
             status: "complete",
             setupState: restoreResult?.setupState ?? 0,
             restoredRows: restoreResult?.restoredRows || 0,
+            wholeDatabase: Boolean(restoreResult?.wholeDatabase),
             error: null,
           });
           await addAuditEntry(req, "backup.first_run_restored", {
             filename,
+            kind,
             restoredRows: restoreResult?.restoredRows || 0,
             setupState: restoreResult?.setupState,
           }).catch(() => {});
@@ -1310,6 +1389,7 @@ async function firstRunRestoreHandler(req, res) {
             status: "failed",
             setupState: null,
             restoredRows: 0,
+            wholeDatabase: false,
             error: restoreError.message || "Restore failed",
           });
           sendUpdate("BackupRestore", {

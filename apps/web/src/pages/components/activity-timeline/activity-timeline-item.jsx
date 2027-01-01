@@ -23,7 +23,7 @@ const localization = localStorage.getItem("i18nextLng");
 
 const dateFormatOptions = {
   year: "numeric",
-  month: "numeric",
+  month: "short",
   day: "numeric",
 };
 
