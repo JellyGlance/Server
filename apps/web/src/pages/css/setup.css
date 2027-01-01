@@ -3197,3 +3197,72 @@
 .setup-restore-code code {
   font-size: 0.76rem;
 }
+
+/* History import and first sync (steps 4 and 5): more room. The card was as narrow as the
+   integrations step, the four import sources squeezed into a 2x2 block beside the intro, and the
+   sections sat tight against each other. */
+@media (min-width: 981px) {
+  .setup-card:has(.setup-extras:not(.is-integrations-step)) {
+    width: min(1120px, calc(100vw - 40px));
+  }
+}
+
+.setup-extras:not(.is-integrations-step) {
+  gap: 18px;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-intro {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 0;
+  padding: 18px 20px;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-intro > div:first-child {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-intro span {
+  max-width: 72ch;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-source-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-source-tabs button {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+/* Some logos (Jellystat) are light purple and fade into the purple selected tab; a dark backing keeps
+   every logo visible on both the selected and the plain tabs. */
+.setup-import-source-tabs .import-source-label img {
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(4, 7, 12, 0.55);
+}
+
+@media (max-width: 560px) {
+  .setup-extras:not(.is-integrations-step) .setup-import-source-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Inside the import panels: a little more room between the file tile, fields and actions. */
+.setup-extras:not(.is-integrations-step) .legacy-import-page {
+  gap: 16px;
+}
+
+.setup-extras:not(.is-integrations-step) .legacy-import-panel,
+.setup-extras:not(.is-integrations-step) .legacy-import-review {
+  gap: 14px;
+  padding: 16px 18px;
+}

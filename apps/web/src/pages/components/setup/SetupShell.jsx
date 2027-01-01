@@ -33,7 +33,7 @@ const steps = [
   {
     id: 4,
     title: "History import",
-    hint: "Jellystat, Tautulli, Trakt",
+    hint: "Old watch history",
     icon: Database2LineIcon,
   },
   {
