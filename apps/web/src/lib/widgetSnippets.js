@@ -1062,7 +1062,7 @@ export const WIDGET_PACK = [
     path: "/api/widgets/requests",
     summary: "Seerr request counts by status",
     name: "JellyGlance requests",
-    description: "Jellyseerr and Overseerr request counts.",
+    description: "Jellyseerr and Seerr/Overseerr request counts.",
     jsx: LAYOUTS["requests"],
     homarrActions: {
       approve: { path: "/api/widgets/requests/actions", body: { requestId: { $param: "requestId" }, sourceId: { $param: "sourceId" }, action: "approve" }, confirmation: "Approve this request?" },
@@ -1080,7 +1080,7 @@ export const WIDGET_PACK = [
     group: "Calendar",
     tone: "red",
     title: "Issues",
-    detail: "Open Jellyseerr and Overseerr media issues.",
+    detail: "Open Jellyseerr and Seerr/Overseerr media issues.",
     filename: "jellyglance-homarr-issues.json",
     path: "/api/widgets/issues",
     summary: "Seerr issue counts by status",
