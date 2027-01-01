@@ -2317,6 +2317,15 @@
       "UPCOMING_TITLE": "Coming up",
       "UPCOMING_NONE": "Nothing is scheduled. Switch a schedule on to see its next runs here.",
       "NOTIFY_NAMES": "Messages name the schedule that ran."
+    },
+    "STATUS": {
+      "OK": "Backed up {{when}}",
+      "OLD": "The last backup is {{days}} days old",
+      "NONE": "No backups yet, so nothing is protected",
+      "FAILED": "The last backup failed",
+      "NEXT": "Next backup {{when}}.",
+      "NO_SCHEDULE": "No schedule is set, so backups only happen when you make one.",
+      "SET_SCHEDULE": "Set a schedule"
     }
   },
   "LETTERBOXD": {

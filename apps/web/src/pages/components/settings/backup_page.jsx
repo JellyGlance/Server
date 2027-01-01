@@ -720,6 +720,32 @@ function BackupPage() {
   })();
   const lastHealth = lastRun && !lastRun.ok ? "error" : latestAge !== null && latestAge > 7 ? "warn" : "ok";
 
+  // One plain answer to "am I protected?" above the numbers, coloured by how worrying it is.
+  const statusTone = lastRun && !lastRun.ok ? "error" : !summary.latest || (latestAge !== null && latestAge > 7) ? "warn" : "ok";
+  const statusHeadline =
+    lastRun && !lastRun.ok
+      ? t("BACKUPS_PAGE.STATUS.FAILED")
+      : !summary.latest
+        ? t("BACKUPS_PAGE.STATUS.NONE")
+        : latestAge !== null && latestAge > 7
+          ? t("BACKUPS_PAGE.STATUS.OLD", { days: latestAge })
+          : t("BACKUPS_PAGE.STATUS.OK", { when: formatWhen(summary.latest.datecreated) });
+  // The create menu lives in the header; the empty state opens it there rather than duplicating it.
+  const emptyCreateButton = (
+    <button
+      type="button"
+      className="bk-btn is-primary"
+      disabled={busy}
+      onClick={() => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        setTimeout(() => { setRowMenu(null); setMenuOpen(true); }, 0);
+      }}
+    >
+      <AddLineIcon size={15} aria-hidden="true" />
+      {t("BACKUPS_PAGE.ACTIONS.CREATE")}
+    </button>
+  );
+
   return (
     <div className="backup-page bk-page">
       <header className="bk-head">
@@ -818,6 +844,21 @@ function BackupPage() {
         </div>
       ) : null}
 
+      <section className={`bk-status is-${statusTone}`} aria-labelledby={`${uid}-status`}>
+        <div className="bk-status-verdict">
+          <span className="bk-status-dot" aria-hidden="true" />
+          <div>
+            <h2 id={`${uid}-status`}>{statusHeadline}</h2>
+            <p>
+              {nextRun ? t("BACKUPS_PAGE.STATUS.NEXT", { when: formatWhen(nextRun) }) : t("BACKUPS_PAGE.STATUS.NO_SCHEDULE")}{" "}
+              {!nextRun ? (
+                <button type="button" className="bk-link" onClick={() => setTab("schedule")}>
+                  {t("BACKUPS_PAGE.STATUS.SET_SCHEDULE")}
+                </button>
+              ) : null}
+            </p>
+          </div>
+        </div>
       <ul className="bk-stats" aria-label={t("BACKUPS_PAGE.STATS.LABEL")}>
         <li>
           <span>{t("BACKUPS_PAGE.STATS.LATEST")}</span>
@@ -845,7 +886,9 @@ function BackupPage() {
           <small>{t("BACKUPS_PAGE.FILES.COUNT", { count: summary.count })}</small>
         </li>
       </ul>
+      </section>
 
+      <div className="bk-alerts">
       {envBannerKey ? (
         <p className="bk-env" role="status">
           <InformationLineIcon size={16} aria-hidden="true" />
@@ -881,6 +924,7 @@ function BackupPage() {
           </button>
         </span>
       </p>
+      </div>
       {rollback ? (
         <div className={`bk-confirm bk-rollback${rollback.done ? " is-done" : ""}`} role={rollback.done ? "status" : "alertdialog"} aria-label={t("BACKUPS_PAGE.FILES.ROLLBACK_TITLE", { version: previousVersion })}>
           {rollback.done ? (
@@ -938,6 +982,7 @@ function BackupPage() {
                     <ArchiveDrawerFillIcon size={26} aria-hidden="true" />
                     <strong>{t("BACKUPS_PAGE.FILES.EMPTY_TITLE")}</strong>
                     <span>{t("BACKUPS_PAGE.FILES.EMPTY_BODY")}</span>
+                    {emptyCreateButton}
                   </div>
                 )}
                 {sortedSafety.length ? (
@@ -957,6 +1002,7 @@ function BackupPage() {
                 <ArchiveDrawerFillIcon size={26} aria-hidden="true" />
                 <strong>{t("BACKUPS_PAGE.FILES.EMPTY_TITLE")}</strong>
                 <span>{t("BACKUPS_PAGE.FILES.EMPTY_BODY")}</span>
+                {emptyCreateButton}
               </div>
             ) : (
               <div className="bk-skeleton" role="status" aria-busy="true">
@@ -1023,7 +1069,16 @@ function BackupPage() {
         </div>
       ) : null}
 
-      <BackupSchedule pane={tab} onOverview={setScheduleOverview} locations={remoteLocations} onManageLocations={() => setTab("locations")} retention={savedRetention} busy={busy} />
+      {/* Always mounted: it also feeds the status panel's "next backup". It only draws on its own tabs,
+          where it gets the same panel as the other tabs. */}
+      <div
+        className={tab === "schedule" || tab === "notifications" ? "bk-schedule-host bk-pane" : "bk-schedule-host"}
+        role={tab === "notifications" ? "tabpanel" : undefined}
+        id={tab === "notifications" ? `${uid}-panel-notifications` : undefined}
+        aria-labelledby={tab === "notifications" ? `${uid}-tab-notifications` : undefined}
+      >
+        <BackupSchedule pane={tab} onOverview={setScheduleOverview} locations={remoteLocations} onManageLocations={() => setTab("locations")} retention={savedRetention} busy={busy} />
+      </div>
 
       {tab === "schedule" ? (
         <div className="bk-pane" role="tabpanel" id={`${uid}-panel-schedule`} aria-labelledby={`${uid}-tab-schedule`}>
