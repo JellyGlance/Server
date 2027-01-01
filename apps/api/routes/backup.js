@@ -1409,6 +1409,38 @@ async function firstRunRestoreHandler(req, res) {
   });
 }
 
+// Saved keys restored from a server with a different JWT_SECRET / INTEGRATION_SECRET_KEY cannot be read
+// here. status counts them; unlock takes the old server's secret once and re-encrypts them with this
+// server's key. The secret is only used in memory and never logged or stored.
+router.get("/secrets/status", async (req, res) => {
+  try {
+    res.json(await require("../classes/secret-rekey").getLockedSecretStatus());
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Unable to check saved keys" });
+  }
+});
+
+router.post("/secrets/unlock", async (req, res) => {
+  const secret = typeof req.body?.secret === "string" ? req.body.secret : "";
+  if (!secret.trim()) {
+    res.status(400).json({ error: "Enter the old server's JWT_SECRET or INTEGRATION_SECRET_KEY." });
+    return;
+  }
+  try {
+    const result = await require("../classes/secret-rekey").unlockSecrets(secret);
+    await addAuditEntry(req, "backup.secrets_unlocked", { unlocked: result.unlocked, stillLocked: result.stillLocked }).catch(() => {});
+    if (result.unlocked === 0) {
+      res.status(400).json({ ...result, error: "That secret did not unlock any saved keys. Check it is the one the backup's server used." });
+      return;
+    }
+    res.json(result);
+  } catch (error) {
+    console.error("[BACKUP] Unlocking saved keys failed:", error.message);
+    res.status(error.statusCode || 500).json({ error: error.statusCode ? error.message : "Unable to unlock saved keys" });
+  }
+});
+
 // Handle other routes
 router.use((req, res) => {
   res.status(404).send({ error: "Not Found" });

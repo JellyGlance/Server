@@ -422,7 +422,11 @@ async function buildOpsDigest() {
   });
   const webhookFails = (deliveries || []).filter((row) => !row.ok).slice(0, 8);
   const recentFails = (audit || []).filter((row) => String(row.action || "").includes("fail")).slice(0, 6);
+  const lockedSecrets = await require("./secret-rekey").getLockedSecretStatus().catch(() => ({ locked: 0 }));
   const items = [
+    ...(lockedSecrets.locked > 0
+      ? [{ type: "secrets", label: `${lockedSecrets.locked} saved key${lockedSecrets.locked === 1 ? "" : "s"} from a restored backup need unlocking`, to: "/settings/backup" }]
+      : []),
     ...stuck.map((item) => ({ type: "download", label: item.stalledReason ? `${item.name}: ${item.stalledReason}` : `${item.name} is ${item.state}`, to: "/downloads" })),
     ...webhookFails.map((row) => ({ type: "webhook", label: `${row.name || "Webhook"} delivery failed`, to: "/settings/webhooks" })),
     ...recentFails.map((row) => ({ type: "audit", label: row.action, to: "/settings/health" })),
