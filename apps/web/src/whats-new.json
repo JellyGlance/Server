@@ -1,4 +1,41 @@
 {
+  "1.4.6": [
+    {
+      "icon": "shield",
+      "title": "Security Fixes",
+      "body": "Updated ws, minimatch and related packages to close the open security advisories, including two high-severity ws issues. Restoring a Database or Full backup from the setup page now needs a one-time setup code from the server log, so nobody who can merely reach the setup page can run one."
+    },
+    {
+      "icon": "upload",
+      "title": "Restore Any Backup During Setup",
+      "body": "\"Moving from another install?\" on the setup page now takes Database (.dump) and Full (.zip) backups as well as JSON. JSON restores during setup work again (they used to clear the data and then fail), and integrations restored from a backup are kept instead of being reset by the integrations step."
+    },
+    {
+      "icon": "shield",
+      "title": "Unlock Saved Keys From Another Server",
+      "body": "Saved keys are encrypted with each server's JWT_SECRET, so a backup restored elsewhere brought integrations back without their keys. Settings > Backups and Integrations now show when keys are locked, and the old server's secret unlocks them once. Backups still never hold keys in plain text."
+    },
+    {
+      "icon": "rocket",
+      "title": "First Sync With Progress",
+      "body": "The last setup step recaps your setup and, after Start first sync, shows a progress bar with each stage and live detail, then opens the dashboard. The setup history step offers every import source (Jellystat, Tautulli, Jellyfin and Trakt), and the wizard remembers its step across reloads and sign-in."
+    },
+    {
+      "icon": "download",
+      "title": "Playback Reporting Imports Fixed",
+      "body": "Importing history from Jellystat, Tautulli, Trakt or Jellyfin no longer stops the Playback Reporting plugin import. Plugin rows that are not already there are imported, including ones dated inside a range an earlier import covered."
+    },
+    {
+      "icon": "palette",
+      "title": "A Tidier Home And Backups Page",
+      "body": "Home groups repeated alerts, balances Watch tonight, fills row gaps and says when the last play was. The Backups page leads with a clear status and keeps everything in panels. Users gets a Permissions button, dates use a written month, Overseerr shows as Seerr/Overseerr, and phones get Edit Home in the toolbar."
+    },
+    {
+      "icon": "hammer",
+      "title": "Under The Hood",
+      "body": "The image can run as a non-root user. Settings saves no longer undo changes made at the same moment. Setup uploads and import files stay out of the shared temp folder, and the first sync no longer skips a stage."
+    }
+  ],
   "1.4.5": [
     {
       "icon": "movie",
