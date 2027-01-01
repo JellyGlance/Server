@@ -655,6 +655,15 @@
   line-height: 22px;
 }
 
+.home-runway-libraries-label {
+  margin: 10px 0 4px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .home-runway-libraries {
   display: grid;
   gap: 0.3rem;

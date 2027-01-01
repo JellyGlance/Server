@@ -11,7 +11,9 @@ import { libraryTypeMeta } from "../../../lib/library-types";
 import { formatLastPlayedLabel, formatLastPlayedLine, libraryCardStatTiles, libraryListStatColumns, LIBRARY_LIST_STAT_COLUMNS } from "./library-card-format";
 
 function LibraryCard(props) {
-  const [imageLoaded, setImageLoaded] = useState(true);
+  // "loading" keeps the type tile visible under the artwork until it arrives, so a slow or
+  // unreachable Jellyfin never leaves an empty black card.
+  const [imageState, setImageState] = useState("loading");
   const libraryMeta = libraryTypeMeta(props.data.CollectionType);
   const TypeIcon = libraryMeta.icon;
   const libraryIcon = <TypeIcon size={"50%"} color="white" />;
@@ -78,17 +80,17 @@ function LibraryCard(props) {
       <article className="library-list-row library-list-grid">
         <Link to={`/libraries/${props.data.Id}`} className="library-list-main">
           <div className="library-list-thumb">
-            {imageLoaded ? (
+            {imageState !== "loaded" && default_image}
+            {imageState !== "failed" && (
               <img
-                className="library-list-image"
+                className={`library-list-image${imageState === "loaded" ? "" : " is-loading"}`}
                 src={baseUrl + "/proxy/Items/Images/Primary?id=" + props.data.Id + "&fillWidth=320&quality=55"}
                 alt=""
                 loading="lazy"
                 decoding="async"
-                onError={() => setImageLoaded(false)}
+                onLoad={() => setImageState("loaded")}
+                onError={() => setImageState("failed")}
               />
-            ) : (
-              default_image
             )}
           </div>
           <span className="library-list-icon">{libraryIcon}</span>
@@ -128,17 +130,17 @@ function LibraryCard(props) {
     <Card className="lib-card">
       <div className="library-card-image">
         <Link to={`/libraries/${props.data.Id}`} className="library-card-link">
-          {imageLoaded ? (
+          {imageState !== "loaded" && default_image}
+          {imageState !== "failed" && (
             <Card.Img
               variant="top"
-              className="library-card-banner library-card-banner-hover"
+              className={`library-card-banner library-card-banner-hover${imageState === "loaded" ? "" : " is-loading"}`}
               src={baseUrl + "/proxy/Items/Images/Primary?id=" + props.data.Id + "&fillWidth=560&quality=55"}
               loading="lazy"
               decoding="async"
-              onError={() => setImageLoaded(false)}
+              onLoad={() => setImageState("loaded")}
+              onError={() => setImageState("failed")}
             />
-          ) : (
-            default_image
           )}
           <div className="library-card-image-overlay" />
         </Link>

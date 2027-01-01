@@ -113,6 +113,8 @@ export default function Users() {
   const [roleFilter, setRoleFilter] = useState("All");
   const [sourceFilter, setSourceFilter] = useState("All");
   const [viewMode, setViewMode] = useState(localStorage.getItem("PREF_USERS_ViewMode") || "cards");
+  // The permissions editor is opened on demand so the user cards get the full width the rest of the time.
+  const [permissionsOpen, setPermissionsOpen] = useState(localStorage.getItem("PREF_USERS_PermissionsOpen") === "true");
   const [showHiddenUsers, setShowHiddenUsers] = useState(localStorage.getItem("PREF_USERS_ShowHidden") === "true");
   const [savingUserId, setSavingUserId] = useState("");
   const [alert, setAlert] = useState(null);
@@ -631,6 +633,11 @@ export default function Users() {
     setAlert({ variant: "success", message: "Password reset." });
   }
 
+  function togglePermissions(nextOpen = !permissionsOpen) {
+    setPermissionsOpen(nextOpen);
+    localStorage.setItem("PREF_USERS_PermissionsOpen", String(nextOpen));
+  }
+
   function updateViewMode(nextMode) {
     setViewMode(nextMode);
     localStorage.setItem("PREF_USERS_ViewMode", nextMode);
@@ -759,6 +766,15 @@ export default function Users() {
             <PriceTag3LineIcon size={17} />
             Roles
           </Button>
+          <Button
+            className={`users-primary-action${permissionsOpen ? " is-active" : ""}`}
+            onClick={() => togglePermissions()}
+            aria-expanded={permissionsOpen}
+            aria-controls="users-permissions-panel"
+          >
+            <ShieldKeyholeLineIcon size={17} />
+            Permissions
+          </Button>
         </div>
       </section>
 
@@ -791,7 +807,7 @@ export default function Users() {
         </div>
       </section>
 
-      <section className="users-management-grid">
+      <section className={`users-management-grid${permissionsOpen ? "" : " is-permissions-closed"}`}>
         <div className="users-panel users-table-panel">
           <div className="users-panel-header">
             <div>
@@ -955,15 +971,14 @@ export default function Users() {
           </div>
         </div>
 
-        <aside className="users-panel users-access-panel">
+        {permissionsOpen ? <aside className="users-panel users-access-panel" id="users-permissions-panel">
           <div className="users-panel-header compact">
             <div>
               <h2>Permissions</h2>
               <p>Role access is saved to the backend and checked on protected API routes.</p>
             </div>
-            <Button className="users-primary-action" onClick={() => setShowRolesManager(true)}>
-              <PriceTag3LineIcon size={17} />
-              Roles
+            <Button className="users-primary-action" onClick={() => togglePermissions(false)} aria-label="Close permissions">
+              Close
             </Button>
           </div>
 
@@ -1001,7 +1016,7 @@ export default function Users() {
           ) : (
             <p className="users-permission-note">Changes save immediately and apply the next time that user calls a protected route.</p>
           )}
-        </aside>
+        </aside> : null}
       </section>
 
       <Modal show={showUsersManager} onHide={() => setShowUsersManager(false)} centered size="lg" contentClassName="users-modal users-manager-modal">

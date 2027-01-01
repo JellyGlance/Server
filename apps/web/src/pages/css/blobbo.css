@@ -114,7 +114,10 @@
 .blobbo-chat-input input::placeholder { color: var(--subtle-text-color, #94a3b8); }
 .blobbo-chat-input input:focus-visible { outline: 2px solid var(--primary-color, #9b6ac8); outline-offset: 1px; }
 @keyframes blobbo-pop { from { opacity: 0; transform: translateY(6px) scale(0.96); } to { opacity: 1; transform: none; } }
-@media (max-width: 900px) { .blobbo { bottom: 84px; right: 12px; } }
+/* Sit just above the mobile tab bar, using the same breakpoints and safe-area inset as the bar itself. */
+@media (max-width: 900px), (max-width: 1024px) and (hover: none) and (pointer: coarse) {
+  .blobbo { bottom: calc(var(--jg-tabbar-h, 64px) + var(--jg-safe-bottom, 0px) + 12px); right: 12px; }
+}
 @media (prefers-reduced-motion: reduce) { .blobbo-bubble { animation: none; } .blobbo-avatar { transition: none; } }
 .blobbo-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .blobbo-links--line { margin-top: 4px; gap: 4px; }
