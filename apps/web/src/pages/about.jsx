@@ -293,7 +293,7 @@ export default function SettingsAbout() {
                 <h2>What to configure</h2>
                 <ul>
                   <li>{mediaServerName()} connection and authentication mode for the main dashboard.</li>
-                  <li>Optional Jellyseerr or Overseerr instances for request management, approvals, user queues, issue reports, and request trends.</li>
+                  <li>Optional Jellyseerr or Seerr/Overseerr instances for request management, approvals, user queues, issue reports, and request trends.</li>
                   <li>Optional qBittorrent, Transmission, Deluge, SABnzbd, NZBGet, or similar clients for download monitoring.</li>
                   <li>Optional Tdarr for active transcodes, queue, history, conversion detail, thumbnails, and live progress.</li>
                   <li>Optional Bazarr and Prowlarr for subtitle gaps, subtitle history, indexer health, failed indexers, and app sync status.</li>

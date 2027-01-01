@@ -2951,7 +2951,7 @@ async function searchSeerrMedia({ query, sourceId }) {
   const seerrApps = await getConnectedSeerrApps();
   const apps = sourceId ? [getSeerrAppById(seerrApps, sourceId)].filter(Boolean) : seerrApps;
   if (!apps.length) {
-    const error = new Error("No connected Jellyseerr or Overseerr source found");
+    const error = new Error("No connected Jellyseerr or Seerr/Overseerr source found");
     error.statusCode = 404;
     throw error;
   }

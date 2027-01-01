@@ -414,7 +414,7 @@ export const HOME_WIDGET_BLURBS = {
   diskRunway: "Days until the media disks are full at the current rate.",
   recentlyAdded: "Posters of the newest movies and shows across your libraries.",
   downloadQueue: "Active downloads from your download clients, with progress and stalls.",
-  requests: "Latest Jellyseerr or Overseerr requests and how many are pending.",
+  requests: "Latest Jellyseerr or Seerr/Overseerr requests and how many are pending.",
   playbackQuality: "How much plays direct, and what forces a transcode, over 30 days.",
   topClients: "The apps people watch with over the last 30 days.",
   clock: "A big clock and date, handy on a wall display.",

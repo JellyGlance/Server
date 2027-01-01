@@ -27,7 +27,7 @@ const SETTINGS_INDEX = [
   { tab: "tabIntegrations", sub: "media-server", title: "Media server (Jellyfin) connection", keywords: "jellyfin emby server url api key connection" },
   { tab: "tabIntegrations", sub: "automation", title: "Sonarr, Radarr, Lidarr and other Arr apps", keywords: "arr sonarr radarr lidarr readarr whisparr prowlarr bazarr" },
   { tab: "tabIntegrations", sub: "automation", title: "Automation health", anchor: "Automation health", keywords: "arr health checks" },
-  { tab: "tabIntegrations", sub: "seerr", title: "Jellyseerr / Overseerr (requests)", keywords: "seerr jellyseerr overseerr requests" },
+  { tab: "tabIntegrations", sub: "seerr", title: "Jellyseerr / Seerr/Overseerr (requests)", keywords: "seerr jellyseerr overseerr requests" },
   { tab: "tabIntegrations", sub: "downloads", title: "Download clients", keywords: "qbittorrent sabnzbd nzbget transmission deluge downloads" },
   { tab: "tabIntegrations", sub: "invites", title: "Invites and transcodes (Wizarr, Tdarr)", keywords: "wizarr tdarr invites transcodes maintainerr" },
   { tab: "tabKeys", title: "API keys", keywords: "api key token access swagger docs developer" },

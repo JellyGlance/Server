@@ -1075,7 +1075,7 @@
       "TITLE": "Find or request media",
       "ISSUES_TITLE": "Seerr issues",
       "INTRO": "Search once to filter existing requests and request new media from Seerr results.",
-      "ISSUES_INTRO": "Review, comment, resolve, or delete issue reports from Jellyseerr and Overseerr.",
+      "ISSUES_INTRO": "Review, comment, resolve, or delete issue reports from Jellyseerr and Seerr/Overseerr.",
       "QUEUE": "Queue",
       "ISSUES": "Issues",
       "SEARCH": "Search",
@@ -1128,7 +1128,7 @@
       "ROOT_FOLDER": "Root folder",
       "OPEN_IN": "Open in {{source}}",
       "EMPTY_FILTER": "Try a different search, sort, or status filter.",
-      "EMPTY_SETUP": "Enable and test Jellyseerr or Overseerr in Settings > Integrations > Seerr Apps.",
+      "EMPTY_SETUP": "Enable and test Jellyseerr or Seerr/Overseerr in Settings > Integrations > Seerr Apps.",
       "EMPTY_ISSUE_FILTER": "Try a different status filter.",
       "EMPTY_ISSUES": "No Seerr issue reports yet.",
       "RESOLVE": "Resolve",
@@ -1669,7 +1669,7 @@
       },
       "SEERR": {
         "TITLE": "Request apps",
-        "DESCRIPTION": "Jellyseerr and Overseerr request management."
+        "DESCRIPTION": "Jellyseerr and Seerr/Overseerr request management."
       },
       "DOWNLOADS": {
         "TITLE": "Download clients",

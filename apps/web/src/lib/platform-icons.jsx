@@ -32,7 +32,7 @@ const iconMap = [
   { match: ["reclaimerr"], imageSlug: "reclaimerr", title: "Reclaimerr" },
   { match: ["jellystat"], imageSlug: "jellystat", title: "Jellystat" },
   { match: ["jellyseerr"], imageSlug: "jellyseerr", title: "Jellyseerr" },
-  { match: ["overseerr"], imageSlug: "overseerr", title: "Overseerr" },
+  { match: ["overseerr"], imageSlug: "overseerr", title: "Seerr/Overseerr" },
   { match: ["seerr"], imageSlug: "seerr", title: "Seerr" },
   { match: ["jellyfin-uwp", "xbox"], imageSlug: "xbox", title: "Xbox" },
   { match: ["roku"], icon: siRoku },

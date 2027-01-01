@@ -176,7 +176,7 @@ async function fetchSeerrIssues() {
   const errors = [];
 
   if (!apps.length) {
-    return { issues: [], errors: [{ source: "Seerr", message: "No connected Jellyseerr or Overseerr source" }], syncedAt: new Date().toISOString() };
+    return { issues: [], errors: [{ source: "Seerr", message: "No connected Jellyseerr or Seerr/Overseerr source" }], syncedAt: new Date().toISOString() };
   }
 
   for (const app of apps) {

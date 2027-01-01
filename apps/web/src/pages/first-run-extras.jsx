@@ -12,6 +12,8 @@ import { FIRST_RUN_EXTRAS_KEY } from "../lib/first-run";
 import Integrations from "./integrations";
 import JellystatImport from "./components/settings/JellystatImport";
 import TautulliImport from "./components/settings/TautulliImport";
+import JellyfinSyncImport from "./components/settings/JellyfinSyncImport";
+import TraktImport from "./components/settings/TraktImport";
 import { ImportSourceLabel } from "../lib/import-source-logos";
 import SetupShell from "./components/setup/SetupShell";
 import "./css/settings/settings.css";
@@ -23,6 +25,14 @@ const INTEGRATION_GROUPS = [
   { id: "requests", label: "Requests" },
   { id: "download", label: "Download clients" },
   { id: "third", label: "Other apps" },
+];
+
+// Step 4 offers the same history sources as Settings > Imports.
+const IMPORT_SOURCES = [
+  { id: "jellystat", label: "Jellystat" },
+  { id: "tautulli", label: "Tautulli" },
+  { id: "jellyfin", label: "media-server" },
+  { id: "trakt", label: "Trakt" },
 ];
 
 // The wizard's step is kept in the address (?step=imports) and for the browser tab, so a reload or a
@@ -171,7 +181,7 @@ export default function FirstRunExtras() {
         activePanel === "integrations"
           ? ""
           : activePanel === "imports"
-            ? `Import Jellystat or Tautulli history and match legacy users before the initial ${mediaServerName()} sync fills the rest of the dashboard.`
+            ? `Import history from Jellystat, Tautulli, ${mediaServerName()} or Trakt and match users before the initial ${mediaServerName()} sync fills the rest of the dashboard.`
             : `JellyGlance will run the first full ${mediaServerName()} sync, recently added sync, Playback Reporting import, and dashboard stat refresh.`
       }
       minimal
@@ -195,32 +205,29 @@ export default function FirstRunExtras() {
                     Bring in old watch history <span className="setup-optional-badge">Optional</span>
                   </strong>
                   <span>
-                    Moving from Jellystat or Tautulli? Import its history so your stats start with the full picture. Starting
-                    fresh? Just continue.
+                    Moving from Jellystat or Tautulli, already tracking plays in {mediaServerName()}, or logging on Trakt? Import it so
+                    your stats start with the full picture. Starting fresh? Just continue.
                   </span>
                 </div>
                 <div className="setup-import-source-tabs" role="tablist" aria-label="History import source">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeImportSource === "jellystat"}
-                    className={activeImportSource === "jellystat" ? "is-active" : ""}
-                    onClick={() => setActiveImportSource("jellystat")}
-                  >
-                    <ImportSourceLabel source="jellystat" label="Jellystat" />
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeImportSource === "tautulli"}
-                    className={activeImportSource === "tautulli" ? "is-active" : ""}
-                    onClick={() => setActiveImportSource("tautulli")}
-                  >
-                    <ImportSourceLabel source="tautulli" label="Tautulli" />
-                  </button>
+                  {IMPORT_SOURCES.map((source) => (
+                    <button
+                      key={source.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeImportSource === source.id}
+                      className={activeImportSource === source.id ? "is-active" : ""}
+                      onClick={() => setActiveImportSource(source.id)}
+                    >
+                      <ImportSourceLabel source={source.id} label={source.label === "media-server" ? mediaServerName() : source.label} />
+                    </button>
+                  ))}
                 </div>
               </div>
-              {activeImportSource === "jellystat" ? <JellystatImport compact /> : <TautulliImport compact />}
+              {activeImportSource === "jellystat" ? <JellystatImport compact /> : null}
+              {activeImportSource === "tautulli" ? <TautulliImport compact /> : null}
+              {activeImportSource === "jellyfin" ? <JellyfinSyncImport compact /> : null}
+              {activeImportSource === "trakt" ? <TraktImport compact /> : null}
             </>
           ) : null}
           {activePanel === "sync" ? (

@@ -585,7 +585,7 @@ async function syncUserFolderOverridesToSeerr(userKey, foldersInput) {
   const integrations = await getIntegrations();
   const apps = (integrations.arrApps || []).filter((integration) => integration.connected && isSeerrIntegration(integration));
   if (!apps.length) {
-    return { updated: 0, skipped: 0, errors: [{ source: "Seerr", message: "No connected Jellyseerr or Overseerr source" }] };
+    return { updated: 0, skipped: 0, errors: [{ source: "Seerr", message: "No connected Jellyseerr or Seerr/Overseerr source" }] };
   }
 
   const { rows } = await db.query('SELECT "Id", "Name" FROM jf_users WHERE "Id"=$1', [String(userKey)]).catch(() => ({ rows: [] }));

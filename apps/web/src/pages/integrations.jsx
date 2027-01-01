@@ -111,6 +111,15 @@ function normalizeIntegrationTabSlug(value = "") {
   return aliases[normalized] || (integrationTabKeys.includes(normalized) ? normalized : "");
 }
 
+// Display names that differ from the stored name. Saved integrations keep their original name (it is
+// matched on), so renames happen only here (defined before the option lists below use it): Overseerr is shown as Seerr/Overseerr since Seerr took over.
+const APP_DISPLAY_NAMES = { overseerr: "Seerr/Overseerr" };
+
+function appName(app) {
+  const key = String(app?.slug || app?.name || "").toLowerCase();
+  return APP_DISPLAY_NAMES[key] || app?.name || "";
+}
+
 const automationApps = [
   { name: "Sonarr", slug: "sonarr", purpose: "Series automation", accent: "#35c5f4" },
   { name: "SickChill", slug: "sickchill", purpose: "Series automation", accent: "#d35b5b" },
@@ -158,7 +167,7 @@ const firstRunIntegrationPickerOptions = [
   ...automationApps.map((app) => ({
     ...app,
     key: `arr:${app.slug}`,
-    label: app.name,
+    label: appName(app),
     description: app.purpose,
     kind: seerrAppNames.has(app.slug) ? "Requests" : "Arr Apps",
   })),
@@ -169,7 +178,7 @@ const firstRunIntegrationPickerOptions = [
 // First-run setup walks through the picker options one group at a time.
 const firstRunGroups = [
   { id: "arr", kind: "Arr Apps", label: "Arr apps", hint: "Library automation, indexers and subtitles." },
-  { id: "requests", kind: "Requests", label: "Requests", hint: "Jellyseerr or Overseerr, so requests show up in JellyGlance." },
+  { id: "requests", kind: "Requests", label: "Requests", hint: "Jellyseerr or Seerr/Overseerr, so requests show up in JellyGlance." },
   { id: "download", kind: "Download Clients", label: "Download clients", hint: "Torrent and Usenet clients. Add the same one more than once if you run several." },
   { id: "third", kind: "3rd party apps", label: "Other apps", hint: "Extra apps JellyGlance can show status for." },
 ];
@@ -223,7 +232,7 @@ function arrKind(app) {
 
 function arrDisplayName(app) {
   const label = String(app?.values?.label || "").trim();
-  return label || app?.name || "Arr";
+  return label || appName(app) || "Arr";
 }
 
 function nextArrLabel(name, existing = []) {
@@ -614,8 +623,8 @@ function AttentionStrip({ items, onJump, onRekey }) {
       <ul>
         {shown.map(({ tab, app }) => (
           <li key={app.instanceId}>
-            <button type="button" onClick={() => onJump(tab, app)} aria-label={t("INTEGRATIONS_PAGE.ATTENTION.JUMP", { name: app.values?.label || app.name })}>
-              {app.values?.label || app.name}
+            <button type="button" onClick={() => onJump(tab, app)} aria-label={t("INTEGRATIONS_PAGE.ATTENTION.JUMP", { name: app.values?.label || appName(app) })}>
+              {app.values?.label || appName(app)}
             </button>
           </li>
         ))}
@@ -662,7 +671,7 @@ function RekeyPanel({ apps, onSave, onCancel }) {
       <p>{t("INTEGRATIONS_PAGE.ATTENTION.REKEY_HELP")}</p>
       <ul>
         {apps.map((app) => {
-          const name = app.values?.label || app.name;
+          const name = app.values?.label || appName(app);
           return (
             <li key={app.instanceId}>
               <label htmlFor={`${uid}-${app.instanceId}`}>
@@ -801,9 +810,9 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
   const statusLabel = connected ? "Connected" : isSetUp ? "Not connected" : "Not set up";
   const statusKey = connected ? "is-connected" : isSetUp ? "is-disconnected" : "is-unset";
   const state = integrationState(app);
-  const displayName = type === "automation" ? arrDisplayName(app) : app.name;
+  const displayName = type === "automation" ? arrDisplayName(app) : appName(app);
   const subtitle = type === "download" ? app.protocol : app.purpose;
-  const showKindChip = type === "automation" && arrDisplayName(app) !== app.name;
+  const showKindChip = type === "automation" && arrDisplayName(app) !== appName(app);
   const urlState = urlStatus(values.url);
   const urlProblem = urlState === "invalid";
 
@@ -826,7 +835,7 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
           </span>
           <div>
             <h2>{displayName}</h2>
-            <p>{subtitle}{showKindChip ? ` · ${app.name}` : ""}</p>
+            <p>{subtitle}{showKindChip ? ` · ${appName(app)}` : ""}</p>
           </div>
           <span className={`integration-status ${statusKey}`} title={statusLabel}>
             <span className={`integration-status-light ${statusKey}`} aria-hidden="true" />
@@ -948,7 +957,7 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
           <strong title={displayName}>{displayName}</strong>
           <span>
             {subtitle}
-            {showKindChip ? <span className="jg-int-chip">{t("INTEGRATIONS_PAGE.CARD.INSTANCE_OF", { app: app.name })}</span> : null}
+            {showKindChip ? <span className="jg-int-chip">{t("INTEGRATIONS_PAGE.CARD.INSTANCE_OF", { app: appName(app) })}</span> : null}
           </span>
         </div>
         <div className="jg-int-addr">

@@ -88,7 +88,7 @@ function Summary({ data, result }) {
   );
 }
 
-export default function TraktImport() {
+export default function TraktImport({ compact = false }) {
   const fileInputRef = useRef(null);
   const pollRef = useRef(null);
   const [settings, setSettings] = useState(null);
@@ -258,16 +258,19 @@ export default function TraktImport() {
 
   return (
     <div className="legacy-import-page external-import-page">
-      <header className="settings-section-header">
-        <div>
-          <span>Watch history</span>
-          <h2>Trakt Import</h2>
-          <p>
-            Connect Trakt accounts, or upload a Trakt export, and bring their watch history in as plays for a Jellyfin user. Items are matched by IMDb,
-            TMDb and TVDb IDs, then by title and year. Re-running is safe because duplicates are skipped.
-          </p>
-        </div>
-      </header>
+      {/* The first-run wizard shows its own heading, so compact drops this one. */}
+      {!compact ? (
+        <header className="settings-section-header">
+          <div>
+            <span>Watch history</span>
+            <h2>Trakt Import</h2>
+            <p>
+              Connect Trakt accounts, or upload a Trakt export, and bring their watch history in as plays for a Jellyfin user. Items are matched by IMDb,
+              TMDb and TVDb IDs, then by title and year. Re-running is safe because duplicates are skipped.
+            </p>
+          </div>
+        </header>
+      ) : null}
 
       {message ? (
         <Alert variant={message.type} onClose={() => setMessage(null)} dismissible>

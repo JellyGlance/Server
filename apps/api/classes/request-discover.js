@@ -108,7 +108,7 @@ async function getSeerrSource(sourceId) {
   const apps = (integrations.arrApps || []).filter((app) => app.connected && isSeerrIntegration(app));
   const app = sourceId ? apps.find((item) => item.instanceId === sourceId) : apps[0];
   if (!app) {
-    const error = new Error("No connected Jellyseerr or Overseerr source found");
+    const error = new Error("No connected Jellyseerr or Seerr/Overseerr source found");
     error.statusCode = 404;
     throw error;
   }

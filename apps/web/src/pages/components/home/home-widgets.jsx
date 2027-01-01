@@ -512,7 +512,7 @@ export function DownloadQueueWidget({ data, error }) {
   );
 }
 
-// Latest Jellyseerr / Overseerr requests with status counts.
+// Latest Jellyseerr / Seerr/Overseerr requests with status counts.
 export function RequestsWidget({ data, error }) {
   const requests = Array.isArray(data?.requests) ? data.requests : [];
   const counts = requests.reduce((total, request) => {
@@ -546,7 +546,7 @@ export function RequestsWidget({ data, error }) {
         <p className="home-widget-note">
           {Array.isArray(data.sources) && !data.sources.length ? (
             <>
-              Connect Jellyseerr or Overseerr in <Link to="/integrations">Integrations</Link> to see requests here.
+              Connect Jellyseerr or Seerr/Overseerr in <Link to="/integrations">Integrations</Link> to see requests here.
             </>
           ) : (
             "No requests yet."
