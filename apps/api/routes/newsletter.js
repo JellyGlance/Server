@@ -3,6 +3,7 @@ const nodemailer = require("nodemailer");
 const fs = require("fs");
 const path = require("path");
 const db = require("../db");
+const appSettings = require("../classes/app-settings");
 const { axios } = require("../classes/axios");
 const { addAuditEntry } = require("../classes/admin-history");
 const campaigns = require("../classes/newsletter-campaigns");
@@ -31,8 +32,10 @@ async function getSettings() {
   return rows[0]?.settings || {};
 }
 
-async function saveSettings(settings) {
-  await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+// Changes settings under the row lock so a newsletter save can't undo a change made since it
+// read them (see app-settings.js).
+function updateSettings(mutate) {
+  return appSettings.updateSettings(mutate, db);
 }
 
 function defaultNewsletterSettings() {
@@ -518,14 +521,14 @@ function buildNewsletterText(data) {
 }
 
 async function addNewsletterHistory(req, entry) {
-  const settings = await getSettings();
-  const newsletter = settings[SETTINGS_KEY] || defaultNewsletterSettings();
-  const history = Array.isArray(newsletter.history) ? newsletter.history : [];
-  settings[SETTINGS_KEY] = {
-    ...newsletter,
-    history: [{ ...entry, timestamp: new Date().toISOString() }, ...history].slice(0, HISTORY_LIMIT),
-  };
-  await saveSettings(settings);
+  await updateSettings((settings) => {
+    const newsletter = settings[SETTINGS_KEY] || defaultNewsletterSettings();
+    const history = Array.isArray(newsletter.history) ? newsletter.history : [];
+    settings[SETTINGS_KEY] = {
+      ...newsletter,
+      history: [{ ...entry, timestamp: new Date().toISOString() }, ...history].slice(0, HISTORY_LIMIT),
+    };
+  });
   await addAuditEntry(req, entry.ok ? "newsletter.sent" : "newsletter.failed", {
     recipients: entry.recipientCount,
     mode: entry.mode,
@@ -813,14 +816,15 @@ router.get("/settings", async (req, res) => {
 
 router.post("/settings", async (req, res) => {
   try {
-    const settings = await getSettings();
-    const next = mergeNewsletterSettings(settings, req.body || {});
-    const validationError = next.enabled ? validateSmtpSettings(next) : "";
+    const { settings, next, validationError } = await updateSettings((settings) => {
+      const next = mergeNewsletterSettings(settings, req.body || {});
+      const validationError = next.enabled ? validateSmtpSettings(next) : "";
+      if (!validationError) settings[SETTINGS_KEY] = next;
+      return { settings, next, validationError };
+    });
     if (validationError) {
       return res.status(400).json({ error: validationError });
     }
-    settings[SETTINGS_KEY] = next;
-    await saveSettings(settings);
     await addAuditEntry(req, "newsletter.settings.updated", { enabled: next.enabled, recipients: next.recipients.length });
     res.json(publicSettings(settings));
   } catch (error) {

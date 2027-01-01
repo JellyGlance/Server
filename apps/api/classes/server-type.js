@@ -107,12 +107,12 @@ async function chooseServerType(requested, url, options = {}) {
 async function saveServerType(type) {
   const db = require("../db");
   const configClass = require("./config");
-  const { rows } = await db.query('SELECT settings FROM app_config where "ID"=1');
+  const { mergeSettings } = require("./app-settings");
+  const { rows } = await db.query('SELECT 1 FROM app_config where "ID"=1');
   if (!rows.length) return;
-  const settings = rows[0].settings || {};
-  settings.ServerType = normalizeServerType(type);
-  await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
-  setActiveServerType(settings.ServerType);
+  const serverType = normalizeServerType(type);
+  await mergeSettings({ ServerType: serverType }, db);
+  setActiveServerType(serverType);
   new configClass().clearCache();
 }
 

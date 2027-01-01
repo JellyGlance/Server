@@ -1,4 +1,5 @@
 const db = require("../db");
+const { updateSettings } = require("./app-settings");
 
 // Request quotas and auto-approve rules for requests made through JellyGlance.
 // Seerr requests made with the JellyGlance API key count as the Seerr admin, so these rules are
@@ -125,11 +126,10 @@ async function getRules() {
 }
 
 async function saveRules(next = {}) {
-  const { rows } = await db.query('SELECT settings FROM app_config where "ID"=1');
-  const settings = rows[0]?.settings || {};
-  settings.RequestRules = normalizeRules({ ...DEFAULT_RULES, ...(settings.RequestRules || {}), ...next });
-  await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
-  return settings.RequestRules;
+  return updateSettings((settings) => {
+    settings.RequestRules = normalizeRules({ ...DEFAULT_RULES, ...(settings.RequestRules || {}), ...next });
+    return settings.RequestRules;
+  }, db);
 }
 
 function effectiveLimits(rules, user) {

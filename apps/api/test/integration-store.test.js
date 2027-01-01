@@ -2,18 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 // In-memory app_config row in place of Postgres.
-const row = { settings: {} };
-const writes = [];
-require.cache[require.resolve("../db")] = {
-  exports: {
-    query: async (sql, params) => {
-      if (/^\s*SELECT/i.test(sql)) return { rows: [{ settings: structuredClone(row.settings) }] };
-      writes.push(params[0]);
-      row.settings = { ...row.settings, ...structuredClone(params[0]) };
-      return { rows: [] };
-    },
-  },
-};
+const { db: fakeDb, row } = require("./fake-app-config").createFakeAppConfig();
+require.cache[require.resolve("../db")] = { exports: fakeDb };
 
 const store = require("../classes/integration-store");
 
