@@ -154,39 +154,57 @@ function normalizeNotificationSettings(value = {}) {
   return settings;
 }
 
+// The setup wizard's last step shows this sync's progress (GET /first-run/sync-status).
+const firstRunProgress = require("../classes/first-run-progress");
+firstRunProgress.listen();
+
 function queueFirstRunJellyfinTasks() {
   const taskManager = new TaskManager().getInstance();
   const taskQueue = ["JellyfinSync", "PartialJellyfinSync", "JellyfinPlaybackReportingPluginSync", "RefreshDashboardStats"];
   let index = 0;
+  firstRunProgress.start();
 
   const startNextTask = () => {
     const taskKey = taskQueue[index];
     index += 1;
 
     if (!taskKey) {
+      firstRunProgress.finish();
       return;
     }
 
     const task = taskManager.taskList[taskKey];
     if (!task || taskManager.isTaskRunning(task.name)) {
+      firstRunProgress.stepFinished(taskKey, "skipped");
       startNextTask();
       return;
     }
+
+    // A task can report both completion and exit; only the first report moves the queue on.
+    let settled = false;
+    const settle = (status) => {
+      if (settled) return;
+      settled = true;
+      firstRunProgress.stepFinished(taskKey, status);
+      startNextTask();
+    };
 
     const added = taskManager.addTask({
       task,
-      onComplete: startNextTask,
+      onComplete: () => settle("done"),
       onError: (error) => {
         console.log(`[FIRST-RUN] ${task.name} failed: ${error.message}`);
-        startNextTask();
+        settle("failed");
       },
-      onExit: startNextTask,
+      onExit: () => settle("done"),
     });
 
     if (!added) {
+      firstRunProgress.stepFinished(taskKey, "skipped");
       startNextTask();
       return;
     }
+    firstRunProgress.stepStarted(taskKey);
 
     taskManager.startTask(task, triggertype.Automatic);
   };
@@ -8004,6 +8022,10 @@ router.post("/first-run/start-sync", async (req, res) => {
     console.error("Start first-run sync failed:", error);
     res.status(503).send({ error: "Unable to start first sync" });
   }
+});
+
+router.get("/first-run/sync-status", (req, res) => {
+  res.json(firstRunProgress.snapshot());
 });
 
 router.get("/integrations/health-history", async (req, res) => {

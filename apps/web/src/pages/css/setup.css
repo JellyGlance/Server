@@ -3398,3 +3398,169 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* First sync progress (shown after "Start first sync"). */
+.setup-launch-progress {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid rgba(var(--primary-light-rgb), 0.22);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.setup-launch-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setup-launch-progress-head strong {
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.setup-launch-progress-head span {
+  color: var(--primary-light-color, #c4b5fd);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+}
+
+.setup-launch-bar {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.setup-launch-bar > span {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  transition: width 0.6s ease;
+}
+
+.setup-launch-bar.is-running > span::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  content: "";
+  animation: setup-launch-shimmer 1.6s linear infinite;
+}
+
+.setup-launch-bar.is-complete > span {
+  background: linear-gradient(90deg, #22c55e, #4ade80);
+}
+
+.setup-launch-bar.is-finished_with_errors > span {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+@keyframes setup-launch-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.setup-launch-progress-steps {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-launch-progress-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.setup-launch-progress-steps strong {
+  display: block;
+  color: #e2e8f0;
+  font-size: 13px;
+}
+
+.setup-launch-progress-steps small {
+  display: block;
+  margin-top: 2px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.setup-launch-progress-steps li.is-pending strong {
+  color: #94a3b8;
+}
+
+.setup-launch-step-state {
+  position: relative;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  margin-top: 1px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.is-running > .setup-launch-step-state {
+  border-color: rgba(var(--primary-light-rgb), 0.3);
+  border-top-color: var(--primary-light-color);
+  animation: setup-launch-spin 0.9s linear infinite;
+}
+
+.is-done > .setup-launch-step-state {
+  border-color: #22c55e;
+  background: #22c55e;
+}
+
+.is-done > .setup-launch-step-state::after {
+  content: "✓";
+}
+
+.is-failed > .setup-launch-step-state {
+  border-color: #f59e0b;
+  background: #f59e0b;
+}
+
+.is-failed > .setup-launch-step-state::after {
+  content: "!";
+}
+
+.is-skipped > .setup-launch-step-state::after {
+  color: #94a3b8;
+  content: "–";
+}
+
+@keyframes setup-launch-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-launch-bar > span,
+  .setup-launch-bar.is-running > span::after,
+  .is-running > .setup-launch-step-state {
+    transition: none;
+    animation: none;
+  }
+}

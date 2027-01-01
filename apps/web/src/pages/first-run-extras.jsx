@@ -28,6 +28,14 @@ const INTEGRATION_GROUPS = [
   { id: "third", label: "Other apps" },
 ];
 
+// The first sync's stages, in the order they run (matches classes/first-run-progress.js).
+const LAUNCH_STEPS = [
+  { key: "JellyfinSync", label: "Libraries and users" },
+  { key: "PartialJellyfinSync", label: "Recently added" },
+  { key: "JellyfinPlaybackReportingPluginSync", label: "Playback history" },
+  { key: "RefreshDashboardStats", label: "Dashboard stats" },
+];
+
 // Step 4 offers the same history sources as Settings > Imports.
 const IMPORT_SOURCES = [
   { id: "jellystat", label: "Jellystat" },
@@ -107,6 +115,22 @@ export default function FirstRunExtras() {
 
   const currentStep = activePanel === "integrations" ? 3 : activePanel === "imports" ? 4 : 5;
 
+  // After "Start first sync" the wizard stays here and shows the sync's progress, then opens the
+  // dashboard when it is done (or straight away with "Continue in the background").
+  const [syncProgress, setSyncProgress] = useState(null);
+
+  async function openDashboard() {
+    localStorage.removeItem(FIRST_RUN_EXTRAS_KEY);
+    try {
+      sessionStorage.removeItem(EXTRAS_STEP_KEY);
+    } catch {
+      /* nothing to clear */
+    }
+    localStorage.removeItem("config");
+    await Config.setConfig().catch(() => {});
+    window.location.assign(`${baseUrl || ""}/`);
+  }
+
   async function startFirstSync() {
     try {
       setBusy(true);
@@ -121,20 +145,42 @@ export default function FirstRunExtras() {
           },
         }
       );
-      localStorage.removeItem(FIRST_RUN_EXTRAS_KEY);
-      try {
-        sessionStorage.removeItem(EXTRAS_STEP_KEY);
-      } catch {
-        /* nothing to clear */
-      }
-      localStorage.removeItem("config");
-      await Config.setConfig();
-      window.location.assign(`${baseUrl || ""}/`);
+      setSyncProgress({ status: "running", percent: 0, steps: [] });
     } catch (error) {
       setMessage(error.response?.data?.error || "Unable to start the first sync.");
       setBusy(false);
     }
   }
+
+  const syncFinished = syncProgress?.status === "complete" || syncProgress?.status === "finished_with_errors";
+
+  useEffect(() => {
+    if (!syncProgress || syncFinished) return undefined;
+    let ignore = false;
+    const poll = async () => {
+      try {
+        const { data } = await axios.get("/api/first-run/sync-status", {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        });
+        if (!ignore && data) setSyncProgress(data);
+      } catch {
+        /* keep the last known progress; the next poll tries again */
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 1500);
+    return () => {
+      ignore = true;
+      clearInterval(timer);
+    };
+  }, [Boolean(syncProgress), syncFinished]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A clean finish opens the dashboard on its own after a moment; with errors, people read first.
+  useEffect(() => {
+    if (syncProgress?.status !== "complete") return undefined;
+    const timer = setTimeout(openDashboard, 2500);
+    return () => clearTimeout(timer);
+  }, [syncProgress?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function goNext() {
     if (activePanel === "integrations") {
@@ -172,7 +218,18 @@ export default function FirstRunExtras() {
     }
   }
 
-  const actionRow = (
+  const actionRow = syncProgress ? (
+    <div className="setup-button-row setup-extra-actions">
+      {!syncFinished ? (
+        <Button type="button" className="setup-secondary-button" onClick={openDashboard}>
+          Continue in the background
+        </Button>
+      ) : null}
+      <Button type="button" className="setup-button setup-launch-button" onClick={openDashboard} disabled={!syncFinished}>
+        {syncFinished ? "Open dashboard" : `Syncing... ${syncProgress.percent || 0}%`}
+      </Button>
+    </div>
+  ) : (
     <div className="setup-button-row setup-extra-actions">
       {activePanel !== "integrations" || groupIndex > 0 ? (
         <Button type="button" className="setup-secondary-button" onClick={goBack} disabled={busy}>
@@ -269,65 +326,113 @@ export default function FirstRunExtras() {
                   <RocketLineIcon size={30} />
                 </span>
                 <div>
-                  <h3 id="setup-launch-title">Ready to build your dashboard</h3>
+                  <h3 id="setup-launch-title">{syncProgress ? "First sync" : "Ready to build your dashboard"}</h3>
                   <p>
-                    JellyGlance reads everything from {mediaServerName()} once, then keeps it up to date. Anything you skipped can be
-                    set up later in Settings.
+                    {syncProgress
+                      ? `Reading your libraries, users and history from ${mediaServerName()}.`
+                      : `JellyGlance reads everything from ${mediaServerName()} once, then keeps it up to date. Anything you skipped can be set up later in Settings.`}
                   </p>
                 </div>
               </div>
 
-              <div className="setup-launch-body">
-                <section className="setup-launch-recap" aria-labelledby="setup-launch-recap-title">
-                  <h4 id="setup-launch-recap-title">Your setup</h4>
-                  <dl>
-                    <div>
-                      <dt>Media server</dt>
-                      <dd>{launchSummary.server || mediaServerName()}</dd>
-                    </div>
-                    <div>
-                      <dt>Sign-in</dt>
-                      <dd>{launchSummary.signIn || "Set"}</dd>
-                    </div>
-                    <div>
-                      <dt>Integrations</dt>
-                      <dd>
-                        {launchSummary.integrations === null
-                          ? "Checking..."
-                          : launchSummary.integrations.length
-                            ? `${launchSummary.integrations.length} connected: ${launchSummary.integrations.slice(0, 4).join(", ")}${launchSummary.integrations.length > 4 ? "..." : ""}`
-                            : "None yet (add them any time in Settings)"}
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
-
-                <section className="setup-launch-steps" aria-labelledby="setup-launch-steps-title">
-                  <h4 id="setup-launch-steps-title">What the first sync does</h4>
-                  <ol>
-                    {[
-                      { icon: ServerLineIcon, title: "Libraries and users", text: `Reads every library and user from ${mediaServerName()}.` },
-                      { icon: RefreshLineIcon, title: "Recently added", text: "Fills the home page with your newest media." },
-                      { icon: Database2LineIcon, title: "Playback history", text: "Imports past plays from the Playback Reporting plugin, if it is installed." },
-                      { icon: DashboardLineIcon, title: "Dashboard stats", text: "Builds the charts and totals from all of the above." },
-                    ].map((task) => (
-                      <li key={task.title}>
-                        <span className="setup-launch-task-icon" aria-hidden="true">
-                          <task.icon size={18} />
-                        </span>
+              {syncProgress ? (
+                <div className="setup-launch-progress" role="status" aria-live="polite">
+                  <div className="setup-launch-progress-head">
+                    <strong>
+                      {syncProgress.status === "complete"
+                        ? "Your dashboard is ready"
+                        : syncProgress.status === "finished_with_errors"
+                          ? "Finished, with some problems"
+                          : "Building your dashboard..."}
+                    </strong>
+                    <span>{syncProgress.percent || 0}%</span>
+                  </div>
+                  <div
+                    className={`setup-launch-bar is-${syncProgress.status}`}
+                    role="progressbar"
+                    aria-label="First sync progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={syncProgress.percent || 0}
+                  >
+                    <span style={{ width: `${Math.max(3, syncProgress.percent || 0)}%` }} />
+                  </div>
+                  <ol className="setup-launch-progress-steps">
+                    {(syncProgress.steps?.length ? syncProgress.steps : LAUNCH_STEPS.map((step) => ({ ...step, status: "pending" }))).map((step) => (
+                      <li key={step.key || step.label} className={`is-${step.status}`}>
+                        <span className="setup-launch-step-state" aria-hidden="true" />
                         <div>
-                          <strong>{task.title}</strong>
-                          <small>{task.text}</small>
+                          <strong>{step.label}</strong>
+                          <small>
+                            {step.status === "running"
+                              ? step.detail || "Working..."
+                              : step.status === "done"
+                                ? "Done"
+                                : step.status === "failed"
+                                  ? "Did not finish. You can run it again later under Server › Jobs."
+                                  : step.status === "skipped"
+                                    ? "Skipped (already running or not needed)"
+                                    : "Waiting"}
+                          </small>
                         </div>
                       </li>
                     ))}
                   </ol>
-                </section>
-              </div>
-
+                </div>
+              ) : (
+              <div className="setup-launch-body">
+                  <section className="setup-launch-recap" aria-labelledby="setup-launch-recap-title">
+                    <h4 id="setup-launch-recap-title">Your setup</h4>
+                    <dl>
+                      <div>
+                        <dt>Media server</dt>
+                        <dd>{launchSummary.server || mediaServerName()}</dd>
+                      </div>
+                      <div>
+                        <dt>Sign-in</dt>
+                        <dd>{launchSummary.signIn || "Set"}</dd>
+                      </div>
+                      <div>
+                        <dt>Integrations</dt>
+                        <dd>
+                          {launchSummary.integrations === null
+                            ? "Checking..."
+                            : launchSummary.integrations.length
+                              ? `${launchSummary.integrations.length} connected: ${launchSummary.integrations.slice(0, 4).join(", ")}${launchSummary.integrations.length > 4 ? "..." : ""}`
+                              : "None yet (add them any time in Settings)"}
+                        </dd>
+                      </div>
+                    </dl>
+                  </section>
+  
+                  <section className="setup-launch-steps" aria-labelledby="setup-launch-steps-title">
+                    <h4 id="setup-launch-steps-title">What the first sync does</h4>
+                    <ol>
+                      {[
+                        { icon: ServerLineIcon, title: "Libraries and users", text: `Reads every library and user from ${mediaServerName()}.` },
+                        { icon: RefreshLineIcon, title: "Recently added", text: "Fills the home page with your newest media." },
+                        { icon: Database2LineIcon, title: "Playback history", text: "Imports past plays from the Playback Reporting plugin, if it is installed." },
+                        { icon: DashboardLineIcon, title: "Dashboard stats", text: "Builds the charts and totals from all of the above." },
+                      ].map((task) => (
+                        <li key={task.title}>
+                          <span className="setup-launch-task-icon" aria-hidden="true">
+                            <task.icon size={18} />
+                          </span>
+                          <div>
+                            <strong>{task.title}</strong>
+                            <small>{task.text}</small>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                </div>
+  
+              )}
               <p className="setup-launch-note">
-                Big libraries can take a few minutes. You can use JellyGlance straight away while it runs; progress is under Server
-                &rsaquo; Jobs.
+                {syncFinished
+                  ? "You can run any stage again later under Server › Jobs."
+                  : "Big libraries can take a few minutes. You can use JellyGlance straight away while it runs; progress is under Server › Jobs."}
               </p>
             </section>
           ) : null}
