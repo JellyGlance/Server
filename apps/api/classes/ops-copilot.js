@@ -5,7 +5,7 @@
 // approve. Every question, plan, approval, cancel and undo is appended to OpsCopilotAudit.
 const { randomUUID } = require("crypto");
 const db = require("../db");
-const { getSettings, mergeSettings } = require("./admin-history");
+const { getSettings, updateSettings } = require("./admin-history");
 
 const AUDIT_KEY = "OpsCopilotAudit";
 const PLANS_KEY = "OpsCopilotPlans";
@@ -269,10 +269,11 @@ async function loadDownloads() {
 // ---- audit + plans -----------------------------------------------------------------
 
 async function appendAudit(actor, type, details = {}) {
-  const settings = await getSettings();
-  const current = Array.isArray(settings[AUDIT_KEY]) ? settings[AUDIT_KEY] : [];
   const entry = { id: randomUUID(), type, actor, details, timestamp: new Date().toISOString() };
-  await mergeSettings({ [AUDIT_KEY]: [entry, ...current].slice(0, MAX_AUDIT) });
+  await updateSettings((settings) => {
+    const current = Array.isArray(settings[AUDIT_KEY]) ? settings[AUDIT_KEY] : [];
+    settings[AUDIT_KEY] = [entry, ...current].slice(0, MAX_AUDIT);
+  });
   return entry;
 }
 
@@ -282,10 +283,11 @@ async function getAudit(limit = 100) {
 }
 
 async function savePlans(plans) {
-  const settings = await getSettings();
   const now = Date.now();
-  const current = (Array.isArray(settings[PLANS_KEY]) ? settings[PLANS_KEY] : []).filter((p) => now - new Date(p.createdAt).getTime() < PLAN_TTL_MS || p.status === "executed");
-  await mergeSettings({ [PLANS_KEY]: [...plans, ...current].slice(0, MAX_PLANS) });
+  await updateSettings((settings) => {
+    const current = (Array.isArray(settings[PLANS_KEY]) ? settings[PLANS_KEY] : []).filter((p) => now - new Date(p.createdAt).getTime() < PLAN_TTL_MS || p.status === "executed");
+    settings[PLANS_KEY] = [...plans, ...current].slice(0, MAX_PLANS);
+  });
 }
 
 async function findPlan(id) {
@@ -294,10 +296,11 @@ async function findPlan(id) {
 }
 
 async function updatePlan(id, patch) {
-  const settings = await getSettings();
-  const plans = (Array.isArray(settings[PLANS_KEY]) ? settings[PLANS_KEY] : []).map((p) => (p.id === id ? { ...p, ...patch } : p));
-  await mergeSettings({ [PLANS_KEY]: plans });
-  return plans.find((p) => p.id === id);
+  return updateSettings((settings) => {
+    const plans = (Array.isArray(settings[PLANS_KEY]) ? settings[PLANS_KEY] : []).map((p) => (p.id === id ? { ...p, ...patch } : p));
+    settings[PLANS_KEY] = plans;
+    return plans.find((p) => p.id === id);
+  });
 }
 
 // ---- public API ----------------------------------------------------------------------

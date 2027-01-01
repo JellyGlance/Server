@@ -23,7 +23,7 @@ const { uploadBackupRemote } = require("../classes/command-center");
 const { store: locationStore } = require("../classes/backup-copy");
 const backupLocations = require("../classes/backup-locations");
 const fullBackup = require("../classes/full-backup");
-const { getSettings, mergeSettings } = require("../classes/admin-history");
+const { getSettings, mergeSettings, updateSettings } = require("../classes/admin-history");
 const { assertPathInside, safeJoin, fileRateLimit } = require("../utils/security");
 const db = require("../db");
 const { addAuditEntry } = require("../classes/admin-history");
@@ -539,8 +539,9 @@ router.post("/settings/create", async (req, res) => {
     const passphrase = String(req.body?.passphrase || "");
     require("../classes/settings-bundle").buildBundle({ config: {}, tables: {} }, passphrase); // checks the passphrase first
     const created = await require("../classes/backup").createSettingsBackup({ backuppath: getBackupDir(), passphrase, refLog: { logData: [] } });
-    const settings = await getSettings().catch(() => ({}));
-    await mergeSettings({ BackupOrigins: scheduleList.recordOrigin(settings.BackupOrigins || {}, created.name, { trigger: "Manual" }) });
+    await updateSettings((settings) => {
+      settings.BackupOrigins = scheduleList.recordOrigin(settings.BackupOrigins || {}, created.name, { trigger: "Manual" });
+    });
     await addAuditEntry(req, "backup.settings_created", { filename: created.name }).catch(() => {});
     res.json({ name: created.name, size: created.size });
   } catch (error) {

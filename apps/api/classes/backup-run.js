@@ -31,6 +31,7 @@ function defaultDeps() {
     now: () => new Date(),
     getSettings: admin.getSettings,
     mergeSettings: admin.mergeSettings,
+    updateSettings: admin.updateSettings,
     getTaskManager: () => {
       const TaskManager = require("./task-manager");
       return new TaskManager().getInstance();
@@ -61,7 +62,11 @@ function defaultDeps() {
 }
 
 function withDefaults(deps = {}) {
-  return { ...defaultDeps(), ...deps };
+  const merged = { ...defaultDeps(), ...deps };
+  if (!deps.updateSettings && (deps.getSettings || deps.mergeSettings)) {
+    merged.updateSettings = require("./app-settings").updateVia(merged.getSettings, merged.mergeSettings);
+  }
+  return merged;
 }
 
 // Settings writes go one after another so two quick updates cannot overwrite each other.
@@ -73,7 +78,10 @@ function serial(task) {
 }
 
 async function loadAll(deps) {
-  const settings = (await deps.getSettings()) || {};
+  return describeSettings((await deps.getSettings()) || {});
+}
+
+function describeSettings(settings) {
   const migrated = lists.migrateLegacy(settings);
   return {
     settings,
@@ -87,14 +95,17 @@ async function loadAll(deps) {
   };
 }
 
-// Reads the current settings, lets change() say what to store, and stores it together with any pending migration.
+// Lets change() say what to store, from the settings as stored now (under the row lock), and
+// stores it together with any pending migration.
 function update(deps, change) {
-  return serial(async () => {
-    const all = await loadAll(deps);
-    const outcome = await change(all);
-    if (outcome?.patch) await deps.mergeSettings({ ...(all.migration || {}), ...outcome.patch });
-    return outcome?.result;
-  });
+  return serial(() =>
+    deps.updateSettings(async (settings) => {
+      const all = describeSettings(settings);
+      const outcome = await change(all);
+      if (outcome?.patch) Object.assign(settings, all.migration || {}, outcome.patch);
+      return outcome?.result;
+    })
+  );
 }
 
 // True when a schedule has been set up at least once. Until then the old fixed-interval backup task keeps running.

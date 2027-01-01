@@ -1,6 +1,6 @@
 // Outbound webhook rules: storage, delivery log and the hook the webhook event bus calls.
 // Rule URLs and header values can hold tokens, so they are encrypted at rest and masked for the browser.
-const { getSettings, mergeSettings } = require("./admin-history");
+const { getSettings, updateSettings } = require("./admin-history");
 const { encryptSecret, decryptSecret } = require("./integration-store");
 const { assertDeliverableUrl } = require("./alert-actions");
 const rulesLib = require("./webhook-out-rules");
@@ -26,9 +26,12 @@ function decodeRule(stored = {}) {
   return rulesLib.normalizeRule({ ...stored, url: safeDecrypt(stored.urlSecret), headers });
 }
 
-async function loadRules() {
-  const settings = await getSettings();
+function rulesIn(settings) {
   return (Array.isArray(settings.WebhookOutRules) ? settings.WebhookOutRules : []).map(decodeRule);
+}
+
+async function loadRules() {
+  return rulesIn(await getSettings());
 }
 
 async function getLog() {
@@ -73,19 +76,25 @@ async function saveRules(incoming) {
     if (rule.url) await assertDeliverableUrl(rule.url);
     if (rule.bodyTemplate) rulesLib.buildRequest(rule, rulesLib.buildContext("test", rulesLib.sampleData(rule.trigger), rule.trigger));
   }
-  const stored = merged.map(({ url, headers, ...rest }) => ({
-    ...rest,
-    urlSecret: url ? encryptSecret(url) : "",
-    headersSecret: Object.keys(headers).length ? encryptSecret(JSON.stringify(headers)) : "",
-  }));
-  await mergeSettings({ WebhookOutRules: stored });
-  return merged;
+  // Blank fields are filled again from the rules as stored now, so saved secrets re-encrypted
+  // since the check above (the saved-key unlock) are kept, not put back as they were.
+  return updateSettings((settings) => {
+    const current = mergeSecrets(incoming, rulesIn(settings));
+    settings.WebhookOutRules = current.map(({ url, headers, ...rest }) => ({
+      ...rest,
+      urlSecret: url ? encryptSecret(url) : "",
+      headersSecret: Object.keys(headers).length ? encryptSecret(JSON.stringify(headers)) : "",
+    }));
+    return current;
+  });
 }
 
 async function appendLog(entries) {
   if (!entries.length) return;
-  const log = await getLog();
-  await mergeSettings({ WebhookOutLog: [...entries, ...log].slice(0, rulesLib.MAX_LOG) });
+  await updateSettings((settings) => {
+    const log = Array.isArray(settings.WebhookOutLog) ? settings.WebhookOutLog : [];
+    settings.WebhookOutLog = [...entries, ...log].slice(0, rulesLib.MAX_LOG);
+  });
 }
 
 async function send(rule, context, { http } = {}) {

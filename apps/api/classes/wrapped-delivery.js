@@ -3,7 +3,7 @@
 // WrappedRecaps task runs hourly and only sends a period once, so restarts never double-send.
 const { randomUUID } = require("crypto");
 const db = require("../db");
-const { getSettings, mergeSettings } = require("./admin-history");
+const { getSettings, updateSettings } = require("./admin-history");
 const { isValidEmail } = require("../utils/security");
 
 const SETTINGS_KEY = "WrappedDelivery";
@@ -104,14 +104,23 @@ function validateSubscription(sub) {
   return "";
 }
 
-async function readSubscriptions() {
-  const settings = await getSettings();
+function subscriptionsIn(settings) {
   const list = settings[SETTINGS_KEY]?.subscriptions;
   return Array.isArray(list) ? list : [];
 }
 
-async function writeSubscriptions(subscriptions) {
-  await mergeSettings({ [SETTINGS_KEY]: { subscriptions } });
+async function readSubscriptions() {
+  return subscriptionsIn(await getSettings());
+}
+
+// Runs change(subscriptions) on the list as stored now, under the row lock, and stores what it
+// returns (or nothing when it returns undefined). Resolves to what it returned.
+async function updateSubscriptions(change) {
+  return updateSettings((settings) => {
+    const next = change(subscriptionsIn(settings));
+    if (next !== undefined) settings[SETTINGS_KEY] = { subscriptions: next };
+    return next;
+  });
 }
 
 function sameUser(a, b) {
@@ -132,8 +141,7 @@ function httpError(message, statusCode) {
 }
 
 async function saveSubscription(input, scope) {
-  const all = await readSubscriptions();
-  const existing = input.id ? all.find((sub) => sub.id === input.id) : null;
+  const existing = input.id ? (await readSubscriptions()).find((sub) => sub.id === input.id) : null;
   if (input.id && !existing) throw httpError("Recap delivery not found", 404);
   if (!scope.admin) {
     if (!scope.userId) throw httpError("Your account isn't linked to a media server user", 403);
@@ -152,18 +160,25 @@ async function saveSubscription(input, scope) {
     const { rows } = await db.query(`SELECT "Name" FROM jf_users WHERE "Id" = $1`, [sub.userId]).catch(() => ({ rows: [] }));
     sub.userName = rows[0]?.Name || null;
   }
-  const next = existing ? all.map((row) => (row.id === sub.id ? sub : row)) : [...all, sub];
-  if (next.length > MAX_SUBSCRIPTIONS) throw httpError("Too many recap deliveries", 400);
-  await writeSubscriptions(next);
+  await updateSubscriptions((all) => {
+    const stored = existing ? all.find((row) => row.id === sub.id) : null;
+    if (existing && !stored) throw httpError("Recap delivery not found", 404);
+    // A send may have finished since the read above: keep its result.
+    if (stored) Object.assign(sub, { lastSentPeriod: stored.lastSentPeriod || null, lastResult: stored.lastResult || null });
+    const next = existing ? all.map((row) => (row.id === sub.id ? sub : row)) : [...all, sub];
+    if (next.length > MAX_SUBSCRIPTIONS) throw httpError("Too many recap deliveries", 400);
+    return next;
+  });
   return sub;
 }
 
 async function deleteSubscription(id, scope) {
-  const all = await readSubscriptions();
-  const existing = all.find((sub) => sub.id === id);
-  if (!existing) throw httpError("Recap delivery not found", 404);
-  if (!scope.admin && !sameUser(existing.userId, scope.userId)) throw httpError("Forbidden", 403);
-  await writeSubscriptions(all.filter((sub) => sub.id !== id));
+  await updateSubscriptions((all) => {
+    const existing = all.find((sub) => sub.id === id);
+    if (!existing) throw httpError("Recap delivery not found", 404);
+    if (!scope.admin && !sameUser(existing.userId, scope.userId)) throw httpError("Forbidden", 403);
+    return all.filter((sub) => sub.id !== id);
+  });
   return true;
 }
 
@@ -241,8 +256,7 @@ async function deliverSubscription(sub, date) {
 }
 
 async function recordResult(id, patch) {
-  const all = await readSubscriptions();
-  await writeSubscriptions(all.map((sub) => (sub.id === id ? { ...sub, ...patch } : sub)));
+  await updateSubscriptions((all) => all.map((sub) => (sub.id === id ? { ...sub, ...patch } : sub)));
 }
 
 async function sendNow(id, scope) {

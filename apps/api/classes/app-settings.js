@@ -58,4 +58,21 @@ async function updateSettings(mutate, database = require("../db")) {
   }
 }
 
-module.exports = { mergeSettings, updateSettings, parseSettings };
+// An updateSettings built from injected getSettings/mergeSettings deps, for code that tests swap
+// those in on. It writes back only the top-level keys mutate changed, but it is not locked:
+// production code gets the real updateSettings.
+function updateVia(getSettings, mergeSettings) {
+  return async (mutate) => {
+    const settings = structuredClone((await getSettings()) || {});
+    const before = structuredClone(settings);
+    const result = await mutate(settings, { exists: true });
+    const patch = {};
+    for (const key of new Set([...Object.keys(before), ...Object.keys(settings)])) {
+      if (JSON.stringify(before[key]) !== JSON.stringify(settings[key])) patch[key] = settings[key] === undefined ? null : settings[key];
+    }
+    if (Object.keys(patch).length) await mergeSettings(patch);
+    return result;
+  };
+}
+
+module.exports = { mergeSettings, updateSettings, updateVia, parseSettings };
