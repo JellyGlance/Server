@@ -2,7 +2,6 @@ const express = require("express");
 const { Pool } = require("pg");
 const fs = require("fs");
 const path = require("path");
-const os = require("os");
 const zlib = require("zlib");
 const { randomUUID } = require("crypto");
 const multer = require("multer");
@@ -13,7 +12,7 @@ const triggertype = require("../logging/triggertype");
 const taskstate = require("../logging/taskstate");
 const taskName = require("../logging/taskName");
 const sanitizeFilename = require("../utils/sanitizer");
-const { getBackupDir } = require("../utils/storage-paths");
+const { getBackupDir, getConfigDir } = require("../utils/storage-paths");
 const { listBackupFiles, classifyBackupFile, normalizeRetention, isSafetyCopy, settleScans } = require("../utils/backup-files");
 const backupRun = require("../classes/backup-run");
 const scheduleList = require("../classes/backup-schedule-list");
@@ -1143,13 +1142,16 @@ router.post("/upload", (req, res) => {
 
 
 // First-run restores must never land in the live backup directory before we know
-// setup is still open (GHSA-pjwm-mr57-hjv4). Temp + random name, then unlink on failure.
-// A private folder made with mkdtemp (random name, owner-only permissions) rather than a fixed,
-// guessable name under the shared temp directory that another local user could create first.
+// setup is still open (GHSA-pjwm-mr57-hjv4). Random name, then unlink on failure.
+// The folder lives under the app's own config directory with owner-only permissions, not in the
+// shared OS temp directory, where other local users could read or pre-create files.
 let firstRunTempDir = null;
 function getFirstRunTempDir() {
   if (!firstRunTempDir || !fs.existsSync(firstRunTempDir)) {
-    firstRunTempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jellyglance-first-run-"));
+    const dir = path.join(getConfigDir(), ".first-run-uploads");
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.chmodSync(dir, 0o700);
+    firstRunTempDir = dir;
   }
   return firstRunTempDir;
 }
