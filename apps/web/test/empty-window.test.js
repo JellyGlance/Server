@@ -14,13 +14,14 @@ describe("daysSince", () => {
 });
 
 describe("suggestStatsWindow", () => {
-  test("picks the smallest preset that covers the last play", () => {
+  test("picks the smallest preset that covers the last play with calendar-day margin", () => {
     assert.equal(suggestStatsWindow(31), 90);
-    assert.equal(suggestStatsWindow(6), 7);
-    assert.equal(suggestStatsWindow(7), 30);
+    assert.equal(suggestStatsWindow(5), 7);
+    // 6 rounded days can be a play late on the day before the 7-day window starts at midnight.
+    assert.equal(suggestStatsWindow(6), 30);
   });
   test("falls back to the exact span past every preset", () => {
-    assert.equal(suggestStatsWindow(120), 121);
+    assert.equal(suggestStatsWindow(120), 122);
     assert.equal(suggestStatsWindow(null), null);
   });
 });

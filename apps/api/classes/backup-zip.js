@@ -138,7 +138,9 @@ function isSafeEntryName(name) {
   return !name.startsWith("/") && !name.includes("..") && !name.includes("\\") && !name.includes(":");
 }
 
-function validateManifest(manifest, entries) {
+// maxEntryBytes (optional) caps the unpacked size of each file, so an upload that is small on disk
+// cannot force unpacking and hashing far more than that (used where uploads are not signed in).
+function validateManifest(manifest, entries, { maxEntryBytes = null } = {}) {
   if (!manifest || typeof manifest !== "object" || manifest.format !== MANIFEST_FORMAT) {
     throw new BackupZipError("manifest.json is not a JellyGlance Full backup manifest", "invalid");
   }
@@ -156,11 +158,14 @@ function validateManifest(manifest, entries) {
     if (entries.get(name).uncompressedSize !== declared.size) {
       throw new BackupZipError(`${name} does not match the size in the manifest`, "checksum");
     }
+    if (maxEntryBytes && declared.size > maxEntryBytes) {
+      throw new BackupZipError(`${name} is larger than this server accepts here`, "too-large");
+    }
   }
 }
 
 // Structure check, cheap: opens the zip, reads the manifest, checks names and sizes. Checksums are verified on restore.
-async function inspectZip(zipPath) {
+async function inspectZip(zipPath, options = {}) {
   let zipfile;
   try {
     zipfile = await openZip(zipPath);
@@ -178,7 +183,7 @@ async function inspectZip(zipPath) {
       if (error instanceof BackupZipError) throw error;
       throw new BackupZipError("manifest.json is not valid JSON", "invalid");
     }
-    validateManifest(manifest, entries);
+    validateManifest(manifest, entries, options);
     return { ok: true, manifest };
   } catch (error) {
     if (error instanceof BackupZipError) return { ok: false, code: error.code, error: error.message };
@@ -216,8 +221,8 @@ async function extractVerified(zipPath, tempDir) {
 }
 
 // Full check without writing anything: structure, then the checksum of each file by streaming it from the zip.
-async function verifyZip(zipPath) {
-  const structure = await inspectZip(zipPath);
+async function verifyZip(zipPath, { maxEntryBytes = null } = {}) {
+  const structure = await inspectZip(zipPath, { maxEntryBytes });
   if (!structure.ok) return structure;
   let zipfile;
   try {
@@ -226,7 +231,16 @@ async function verifyZip(zipPath) {
     for (const name of [CONFIG_NAME, DUMP_NAME]) {
       const hash = crypto.createHash("sha256");
       const stream = await openEntry(zipfile, entries.get(name));
-      for await (const chunk of stream) hash.update(chunk);
+      let total = 0;
+      for await (const chunk of stream) {
+        // Counted as well as declared: never hash past the cap even if the metadata lies.
+        total += chunk.length;
+        if (maxEntryBytes && total > maxEntryBytes) {
+          stream.destroy();
+          return { ok: false, code: "too-large", error: `${name} is larger than this server accepts here` };
+        }
+        hash.update(chunk);
+      }
       if (hash.digest("hex") !== structure.manifest.files[name].sha256) {
         return { ok: false, code: "checksum", error: `${name} does not match its checksum, the backup is damaged` };
       }

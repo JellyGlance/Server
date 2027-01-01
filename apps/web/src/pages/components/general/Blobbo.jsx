@@ -135,8 +135,12 @@ function waitForFirstRunModals(version) {
       const modalOpen = Boolean(document.querySelector(FIRST_RUN_MODAL_SELECTOR));
       const timedOut = Date.now() - startedAt > FIRST_RUN_WAIT_LIMIT_MS;
       if (!modalOpen && (timedOut || (!whatsNewPending && !meetPending))) {
-        // A short pause after a dialog closes so the greeting does not pop in on the same frame.
-        timer = setTimeout(resolve, 600);
+        // A short pause after a dialog closes so the greeting does not pop in on the same frame. A dialog
+        // reopened during the pause (What's New from the menu) sends it back to waiting.
+        timer = setTimeout(() => {
+          if (document.querySelector(FIRST_RUN_MODAL_SELECTOR)) check();
+          else resolve();
+        }, 600);
         return;
       }
       timer = setTimeout(check, 500);
@@ -164,6 +168,7 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
   const [moreTopics, setMoreTopics] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [teaser, setTeaser] = useState(null);
+  const greetingConsumedRef = useRef(false);
   const [mood, setMood] = useState(null);
   const [reaction, setReaction] = useState(null);
   const sessionKeysRef = useRef(null);
@@ -214,7 +219,7 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
       cleanupWait = wait.cleanup;
       await wait.ready;
       cleanupWait();
-      if (cancelled) return;
+      if (cancelled || greetingConsumedRef.current) return;
       const lastVersion = getFlag("lastVersion");
       if (version) setFlag("lastVersion", version);
       const today = new Date().toISOString().slice(0, 10);
@@ -324,6 +329,8 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
   function openChat() {
     setOpen(true);
     setTeaser(null);
+    // Opening chat answers the greeting: one still waiting behind a dialog must not appear afterwards.
+    greetingConsumedRef.current = true;
     setMessages((m) => (m.length ? m : [{ from: "blobbo", ...greeting() }]));
   }
 

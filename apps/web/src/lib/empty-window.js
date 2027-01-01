@@ -9,11 +9,12 @@ export function daysSince(value, now = Date.now()) {
   return Math.max(0, Math.round((now - time) / DAY_MS));
 }
 
-// The smallest preset that reaches back past the last play, or the exact number of days (plus one)
-// when the last play is older than every preset.
+// The smallest preset that reaches back past the last play, or the exact span when the last play is
+// older than every preset. The stats API starts a window at midnight (CURRENT_DATE - (days - 1)) and
+// lastPlayDays is rounded for display, so two days of margin keep the last play inside the window.
 export function suggestStatsWindow(lastPlayDays, presets = [7, 30, 90]) {
   if (!Number.isFinite(lastPlayDays)) return null;
-  const needed = lastPlayDays + 1;
+  const needed = lastPlayDays + 2;
   const preset = [...presets].sort((a, b) => a - b).find((value) => value >= needed);
   return preset || needed;
 }

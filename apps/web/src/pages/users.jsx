@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "../lib/axios_instance";
 import Config from "../lib/config";
 import { Link } from "react-router-dom";
@@ -115,6 +115,7 @@ export default function Users() {
   const [viewMode, setViewMode] = useState(localStorage.getItem("PREF_USERS_ViewMode") || "cards");
   // The permissions editor is opened on demand so the user cards get the full width the rest of the time.
   const [permissionsOpen, setPermissionsOpen] = useState(localStorage.getItem("PREF_USERS_PermissionsOpen") === "true");
+  const permissionsToggleRef = useRef(null);
   const [showHiddenUsers, setShowHiddenUsers] = useState(localStorage.getItem("PREF_USERS_ShowHidden") === "true");
   const [savingUserId, setSavingUserId] = useState("");
   const [alert, setAlert] = useState(null);
@@ -633,9 +634,11 @@ export default function Users() {
     setAlert({ variant: "success", message: "Password reset." });
   }
 
-  function togglePermissions(nextOpen = !permissionsOpen) {
+  function togglePermissions(nextOpen = !permissionsOpen, { returnFocus = false } = {}) {
     setPermissionsOpen(nextOpen);
     localStorage.setItem("PREF_USERS_PermissionsOpen", String(nextOpen));
+    // Close unmounts the focused button; hand focus back to the toggle so keyboard users stay in place.
+    if (returnFocus) requestAnimationFrame(() => permissionsToggleRef.current?.focus());
   }
 
   function updateViewMode(nextMode) {
@@ -767,6 +770,7 @@ export default function Users() {
             Roles
           </Button>
           <Button
+            ref={permissionsToggleRef}
             className={`users-primary-action${permissionsOpen ? " is-active" : ""}`}
             onClick={() => togglePermissions()}
             aria-expanded={permissionsOpen}
@@ -977,7 +981,7 @@ export default function Users() {
               <h2>Permissions</h2>
               <p>Role access is saved to the backend and checked on protected API routes.</p>
             </div>
-            <Button className="users-primary-action" onClick={() => togglePermissions(false)} aria-label="Close permissions">
+            <Button className="users-primary-action" onClick={() => togglePermissions(false, { returnFocus: true })} aria-label="Close permissions">
               Close
             </Button>
           </div>

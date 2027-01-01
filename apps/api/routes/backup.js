@@ -1144,13 +1144,18 @@ router.post("/upload", (req, res) => {
 
 // First-run restores must never land in the live backup directory before we know
 // setup is still open (GHSA-pjwm-mr57-hjv4). Temp + random name, then unlink on failure.
-const firstRunTempDir = path.join(os.tmpdir(), "jellyglance-first-run");
+// A private folder made with mkdtemp (random name, owner-only permissions) rather than a fixed,
+// guessable name under the shared temp directory that another local user could create first.
+let firstRunTempDir = null;
+function getFirstRunTempDir() {
+  if (!firstRunTempDir || !fs.existsSync(firstRunTempDir)) {
+    firstRunTempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jellyglance-first-run-"));
+  }
+  return firstRunTempDir;
+}
 const firstRunStorage = multer.diskStorage({
   destination: function (req, file, cb) {
-    if (!fs.existsSync(firstRunTempDir)) {
-      fs.mkdirSync(firstRunTempDir, { recursive: true });
-    }
-    cb(null, firstRunTempDir);
+    cb(null, getFirstRunTempDir());
   },
   filename: function (req, file, cb) {
     cb(null, `${randomUUID()}${FIRST_RUN_EXTENSIONS[firstRunBackupKind(file.originalname)] || ".json"}`);
@@ -1179,6 +1184,10 @@ const firstRunUpload = multer({
   limits: { fileSize: 1024 * 1024 * 1024 * 4 },
 });
 
+// Setup is not signed in, so a Full backup's unpacked database is capped as well as the upload:
+// twice the upload limit, as database dumps are already compressed and barely shrink in a zip.
+const FIRST_RUN_MAX_ENTRY_BYTES = 1024 * 1024 * 1024 * 8;
+
 // Reads the first bytes so a renamed file is caught before anything is restored.
 function readFileHead(filePath, length = 5) {
   try {
@@ -1197,7 +1206,7 @@ async function checkFirstRunUpload(filePath, kind) {
     return "That file is not a PostgreSQL custom-format dump (.dump).";
   }
   if (kind === "full") {
-    const checked = await verifyZip(filePath);
+    const checked = await verifyZip(filePath, { maxEntryBytes: FIRST_RUN_MAX_ENTRY_BYTES });
     if (!checked.ok) return `That zip is not a valid Full backup: ${checked.error}`;
   }
   return null;
@@ -1205,13 +1214,8 @@ async function checkFirstRunUpload(filePath, kind) {
 
 // Database and Full backups go through the same restore as Settings > Backups: a compatibility check,
 // a safety copy of the current database, then one pg_restore in a transaction.
+// The caller holds fullRestoreRunning for the whole job (see firstRunRestoreHandler).
 async function runFirstRunDatabaseRestore(filePath) {
-  if (fullRestoreRunning) {
-    const error = new Error("A restore is already running");
-    error.statusCode = 409;
-    throw error;
-  }
-  fullRestoreRunning = true;
   const uuid = randomUUID();
   const refLog = { logData: [], uuid };
   Logging.insertLog(uuid, triggertype.Manual, taskName.restore);
@@ -1229,8 +1233,6 @@ async function runFirstRunDatabaseRestore(filePath) {
     refLog.logData.push({ color: "red", Message: `Restore failed: ${error.message}` });
     Logging.updateLog(uuid, refLog.logData, taskstate.FAILED);
     throw error;
-  } finally {
-    fullRestoreRunning = false;
   }
 }
 
@@ -1243,7 +1245,7 @@ const discardFirstRunUpload = multer({
 function unlinkQuietly(filePath) {
   if (!filePath) return;
   const name = path.basename(String(filePath));
-  for (const root of [firstRunTempDir, getBackupDir()]) {
+  for (const root of [firstRunTempDir, getBackupDir()].filter(Boolean)) {
     if (path.resolve(String(filePath)) !== path.resolve(root, name)) continue;
     let safePath;
     try {
@@ -1333,24 +1335,41 @@ async function firstRunRestoreHandler(req, res) {
       const filename = req.file.filename;
       let filePath;
       try {
-        filePath = safeJoin(firstRunTempDir, filename);
+        filePath = safeJoin(getFirstRunTempDir(), filename);
       } catch {
         unlinkQuietly(req.file.path);
         res.status(400).json({ error: "Invalid backup file name" });
         return;
       }
       const kind = firstRunBackupKind(req.file.originalname) || "json";
+      const rejectUpload = (status, error) => {
+        unlinkQuietly(filePath);
+        res.status(status).json({ error });
+      };
+      // Cheap busy check first, so a running restore does not also pay for checking a new upload.
+      if (fullRestoreRunning) {
+        rejectUpload(409, "A restore is already running");
+        return;
+      }
       const invalid = await checkFirstRunUpload(filePath, kind);
       if (invalid) {
-        unlinkQuietly(filePath);
-        res.status(400).json({ error: invalid });
+        rejectUpload(400, invalid);
         return;
       }
-      if (kind !== "json" && fullRestoreRunning) {
-        unlinkQuietly(filePath);
-        res.status(409).json({ error: "A restore is already running" });
+      // Checking a Full backup can take a while: setup may have finished meanwhile.
+      try {
+        await assertFirstRunAvailable();
+      } catch (setupClosed) {
+        rejectUpload(setupClosed.statusCode || 403, setupClosed.message || "Setup is already complete");
         return;
       }
+      // One restore at a time, whatever its kind. Taken with no await between check and set, and
+      // released when the job settles.
+      if (fullRestoreRunning) {
+        rejectUpload(409, "A restore is already running");
+        return;
+      }
+      fullRestoreRunning = true;
 
       setFirstRunRestoreStatus({
         status: "running",
@@ -1407,6 +1426,9 @@ async function firstRunRestoreHandler(req, res) {
             triggerType: triggertype.Manual,
             taskName: taskName.restore,
           });
+        })
+        .finally(() => {
+          fullRestoreRunning = false;
         });
     } catch (restoreError) {
       unlinkQuietly(req.file?.path);

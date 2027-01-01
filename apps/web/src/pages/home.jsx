@@ -926,7 +926,12 @@ export default function Home({ kioskMode = false }) {
     enabled: !ownActivityOnly && orderedSectionIds.includes("spaceToFree"),
     refreshMs: 15 * 60 * 1000,
   });
-  const lastPlaybackWidget = useHomeWidgetData("/stats/home/lastPlayback", { enabled: sessionsIdle, refreshMs: 60 * 1000 });
+  // Read by the idle sessions banner and by the Peak hours / This Week empty states, whichever are on
+  // Home. The endpoint itself stays admin-only; viewers limited to their own activity never ask.
+  const lastPlaybackWidget = useHomeWidgetData("/stats/home/lastPlayback", {
+    enabled: sessionsIdle || (!ownActivityOnly && (orderedSectionIds.includes("peakHours") || orderedSectionIds.includes("week"))),
+    refreshMs: 60 * 1000,
+  });
   const lastPlayDays = daysSince(lastPlaybackWidget.data?.endedAt);
   // A widget that ends its row early (say a half-width card on its own) stretches to the row's end so
   // Home has no empty holes. Skipped while editing, so sizes show as picked, and with "Fill gaps" on.

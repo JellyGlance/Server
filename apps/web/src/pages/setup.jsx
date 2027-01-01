@@ -124,9 +124,16 @@ function waitForFirstRunRestoreComplete() {
           return;
         }
 
-        if (configuredState >= 2) {
+        // Recovery only: if the server restarted it forgets the restore (status "idle"), so a configured
+        // server means the restore finished. While it still reports "running" (a Database or Full
+        // restore applying newer migrations after the data is in), wait for its real result.
+        if (configuredState >= 2 && restoreStatus.status !== "running") {
           cleanup();
-          resolve({ setupState: configuredState, restoredRows: Number(restoreStatus.restoredRows || 0) });
+          resolve({
+            setupState: configuredState,
+            restoredRows: Number(restoreStatus.restoredRows || 0),
+            wholeDatabase: Boolean(restoreStatus.wholeDatabase),
+          });
         }
       } catch {
         // Ignore transient polling errors while restore runs.
