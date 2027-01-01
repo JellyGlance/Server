@@ -23,6 +23,8 @@ import { Trans } from "react-i18next";
 import SetupShell from "./components/setup/SetupShell";
 
 const RESTORE_WAIT_TIMEOUT_MS = 60 * 60 * 1000;
+// Every backup JellyGlance makes: JSON (.json, .json.gz), Database (.dump) and Full (.zip).
+const RESTORE_FILE_PATTERN = /\.(json(\.gz)?|dump|zip)$/i;
 
 const SERVER_TYPES = [
   { id: "auto", label: "Auto-detect" },
@@ -111,6 +113,7 @@ function waitForFirstRunRestoreComplete() {
           resolve({
             setupState: Number(restoreStatus.setupState ?? configuredState ?? 0),
             restoredRows: Number(restoreStatus.restoredRows || 0),
+            wholeDatabase: Boolean(restoreStatus.wholeDatabase),
           });
           return;
         }
@@ -186,13 +189,15 @@ function Setup() {
     clearApiCache();
   }
 
-  function finishRestoreFlow({ setupState, restoredRows }) {
+  function finishRestoreFlow({ setupState, restoredRows, wholeDatabase = false }) {
     setRestorePhase("complete");
+    // Database and Full backups replace the whole database, so there is no row count to report.
+    const restoredLabel = wholeDatabase ? "Database restored." : `Restored ${restoredRows.toLocaleString()} rows.`;
 
     if (setupState >= 2) {
       setRestoreStatus({
         status: "success",
-        message: `Restored ${restoredRows.toLocaleString()} rows. Opening login...`,
+        message: `${restoredLabel} Opening login...`,
       });
       clearStoredAuth();
       setTimeout(redirectToAppRoot, 700);
@@ -202,7 +207,7 @@ function Setup() {
     if (setupState === 1) {
       setRestoreStatus({
         status: "success",
-        message: `Restored ${restoredRows.toLocaleString()} rows. Continue with admin access setup...`,
+        message: `${restoredLabel} Continue with admin access setup...`,
       });
       clearStoredAuth();
       setTimeout(redirectToAppRoot, 700);
@@ -211,7 +216,7 @@ function Setup() {
 
     setRestoreStatus({
       status: "success",
-      message: `Restored ${restoredRows.toLocaleString()} rows. Connect Jellyfin to finish setup.`,
+      message: `${restoredLabel} Connect Jellyfin to finish setup.`,
     });
     setProcessing(false);
     setRestorePhase("idle");
@@ -340,8 +345,8 @@ function Setup() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!/\.json(\.gz)?$/i.test(String(file.name || ""))) {
-      setRestoreStatus({ status: "error", message: "Choose a JellyGlance or Jellystat .json or .json.gz backup file." });
+    if (!RESTORE_FILE_PATTERN.test(String(file.name || ""))) {
+      setRestoreStatus({ status: "error", message: "Choose a JellyGlance backup (.json, .json.gz, .dump or Full .zip) or a Jellystat .json backup." });
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -379,6 +384,7 @@ function Setup() {
         restoreResult = {
           setupState: Number(response.data?.setupState ?? 0),
           restoredRows: Number(response.data?.restoredRows || 0),
+          wholeDatabase: Boolean(response.data?.wholeDatabase),
         };
       }
 
@@ -542,7 +548,7 @@ function Setup() {
               </div>
               <div className="setup-form-heading-block">
                 <strong>Moving from another install?</strong>
-                <span>Restore a JellyGlance or Jellystat JSON backup instead of starting fresh.</span>
+                <span>Restore a JellyGlance backup (JSON, Database or Full) or a Jellystat JSON backup instead of starting fresh.</span>
               </div>
               <ArrowDownSLineIcon className="setup-restore-chevron" size={20} aria-hidden="true" />
             </summary>
@@ -559,17 +565,20 @@ function Setup() {
                           : "Preparing upload..."
                       : restorePhase === "complete"
                         ? "Restore complete"
-                        : "Choose backup JSON"}
+                        : "Choose backup file"}
                   </span>
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".json,.gz,application/json,application/gzip"
+                    accept=".json,.gz,.dump,.zip,application/json,application/gzip,application/zip"
                     disabled={processing}
                     onChange={handleBackupRestore}
                   />
                 </label>
-                <p className="setup-restore-hint">Restores config, libraries and activity. Older backups without app config still restore library and activity data.</p>
+                <p className="setup-restore-hint">
+                  JSON backups restore config, libraries and activity; older ones without app config still restore library and activity data.
+                  Database (.dump) and Full (.zip) backups from Settings › Backups restore the whole database, logins included, and a safety copy of the current one is kept.
+                </p>
               </div>
 
               <form className="setup-restore-settings" onSubmit={handleSettingsRestore}>
