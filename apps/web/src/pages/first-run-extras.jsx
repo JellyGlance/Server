@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "react-bootstrap/Button";
 import RefreshLineIcon from "remixicon-react/RefreshLineIcon";
 import RocketLineIcon from "remixicon-react/RocketLineIcon";
@@ -25,8 +25,37 @@ const INTEGRATION_GROUPS = [
   { id: "third", label: "Other apps" },
 ];
 
+// The wizard's step is kept in the address (?step=imports) and for the browser tab, so a reload or a
+// link (once signed in) lands on the same step instead of starting over at integrations. Sign-in
+// redirects to the home path and drops the address part, which the tab copy covers.
+const EXTRAS_PANELS = ["integrations", "imports", "sync"];
+const EXTRAS_STEP_KEY = "jellyglance-first-run-step";
+
+function initialPanel() {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("step");
+    if (EXTRAS_PANELS.includes(fromUrl)) return fromUrl;
+    const fromTab = sessionStorage.getItem(EXTRAS_STEP_KEY);
+    return EXTRAS_PANELS.includes(fromTab) ? fromTab : "integrations";
+  } catch {
+    return "integrations";
+  }
+}
+
 export default function FirstRunExtras() {
-  const [activePanel, setActivePanel] = useState("integrations");
+  const [activePanel, setActivePanel] = useState(initialPanel);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(EXTRAS_STEP_KEY, activePanel);
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("step") === activePanel) return;
+      url.searchParams.set("step", activePanel);
+      window.history.replaceState(window.history.state, "", url);
+    } catch {
+      /* address bar not writable: the step just is not remembered */
+    }
+  }, [activePanel]);
   const [activeImportSource, setActiveImportSource] = useState("jellystat");
   const [integrationGroup, setIntegrationGroup] = useState(INTEGRATION_GROUPS[0].id);
   const groupIndex = INTEGRATION_GROUPS.findIndex((group) => group.id === integrationGroup);
@@ -51,6 +80,11 @@ export default function FirstRunExtras() {
         }
       );
       localStorage.removeItem(FIRST_RUN_EXTRAS_KEY);
+      try {
+        sessionStorage.removeItem(EXTRAS_STEP_KEY);
+      } catch {
+        /* nothing to clear */
+      }
       localStorage.removeItem("config");
       await Config.setConfig();
       window.location.assign(`${baseUrl || ""}/`);
