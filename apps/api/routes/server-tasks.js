@@ -3,6 +3,7 @@ const { mediaServerAuthHeaders } = require("../classes/server-type");
 const axios = require("axios");
 
 const db = require("../db");
+const appSettings = require("../classes/app-settings");
 const configClass = require("../classes/config");
 const { getIntegrations } = require("../classes/integration-store");
 const { arrLabel } = require("../classes/arr-instances");
@@ -64,16 +65,14 @@ async function readSchedules() {
   return rows[0]?.settings?.TaskActiveTimes || {};
 }
 
-async function writeSchedules(schedules) {
-  await db.query(
-    `
-      UPDATE app_config
-      SET settings = (COALESCE(settings, '{}'::json)::jsonb || jsonb_build_object('TaskActiveTimes', $1::jsonb))::json
-      WHERE "ID" = 1
-    `,
-    [JSON.stringify(schedules)]
-  );
-  new configClass().clearCache();
+// Runs change(schedules) on the schedules as stored now, under the row lock, and stores them.
+async function updateSchedules(change) {
+  return appSettings.updateSettings((settings) => {
+    const schedules = { ...(settings.TaskActiveTimes || {}) };
+    const result = change(schedules);
+    settings.TaskActiveTimes = schedules;
+    return result;
+  }, db);
 }
 
 function localSlot(date = new Date()) {
@@ -240,18 +239,21 @@ router.put("/active-times", async (req, res) => {
     return;
   }
   try {
-    // Use a Map so the user-supplied key can never write onto an object prototype.
-    const schedules = new Map(Object.entries(await readSchedules()));
-    if (req.body?.clear) {
-      schedules.delete(key);
-    } else if (key === GLOBAL_KEY) {
-      const next = normalizeSchedule(req.body, schedules.get(key));
-      schedules.set(key, { ...next, autoRun: false, useGlobal: false });
-    } else {
-      schedules.set(key, normalizeSchedule(req.body, schedules.get(key)));
-    }
-    await writeSchedules(Object.fromEntries(schedules));
-    res.json({ key, schedule: scheduleView(key, schedules.get(key)) });
+    const schedule = await appSettings.updateSettings((settings) => {
+      // Use a Map so the user-supplied key can never write onto an object prototype.
+      const schedules = new Map(Object.entries(settings.TaskActiveTimes || {}));
+      if (req.body?.clear) {
+        schedules.delete(key);
+      } else if (key === GLOBAL_KEY) {
+        const next = normalizeSchedule(req.body, schedules.get(key));
+        schedules.set(key, { ...next, autoRun: false, useGlobal: false });
+      } else {
+        schedules.set(key, normalizeSchedule(req.body, schedules.get(key)));
+      }
+      settings.TaskActiveTimes = Object.fromEntries(schedules);
+      return schedules.get(key);
+    }, db);
+    res.json({ key, schedule: scheduleView(key, schedule) });
   } catch (error) {
     res.status(503).json({ error: error.message || "Unable to save active times" });
   }
@@ -297,23 +299,25 @@ router.post("/arr/run", async (req, res) => {
 // deferred job runs once (or, with runDeferred off, simply waits for its next Jellyfin schedule).
 // Jobs started by hand from JellyGlance are never stopped.
 
-async function readQuietHours() {
-  const { rows } = await db.query('SELECT settings FROM app_config WHERE "ID" = 1');
-  const stored = rows[0]?.settings?.QuietHours || {};
+function quietHoursState(settings) {
+  const stored = settings?.QuietHours || {};
   return { config: quietHours.normalizeQuietHours(stored), deferred: Array.isArray(stored.deferred) ? stored.deferred : [], lastDeferredRunAt: stored.lastDeferredRunAt || null };
 }
 
-async function writeQuietHours(state) {
-  const value = { ...state.config, deferred: state.deferred || [], lastDeferredRunAt: state.lastDeferredRunAt || null };
-  await db.query(
-    `
-      UPDATE app_config
-      SET settings = (COALESCE(settings, '{}'::json)::jsonb || jsonb_build_object('QuietHours', $1::jsonb))::json
-      WHERE "ID" = 1
-    `,
-    [JSON.stringify(value)]
-  );
-  new configClass().clearCache();
+async function readQuietHours() {
+  const { rows } = await db.query('SELECT settings FROM app_config WHERE "ID" = 1');
+  return quietHoursState(rows[0]?.settings);
+}
+
+// Runs change(state) on quiet hours as stored now, under the row lock, and stores the result.
+// The tick talks to Jellyfin for a while, so it must not write back the state it read before.
+async function updateQuietHours(change) {
+  return appSettings.updateSettings((settings) => {
+    const state = quietHoursState(settings);
+    change(state);
+    settings.QuietHours = { ...state.config, deferred: state.deferred || [], lastDeferredRunAt: state.lastDeferredRunAt || null };
+    return state;
+  }, db);
 }
 
 function quietHoursView(state, now = new Date()) {
@@ -341,6 +345,9 @@ async function quietHoursTick() {
     if (!config.enabled && !state.deferred.length) return;
     const active = quietHours.isInQuietHours(config);
     let changed = false;
+    const added = [];
+    let handled = null;
+    let ranAt = null;
 
     if (config.enabled && active) {
       const tasks = await jellyfinRequest("/ScheduledTasks").catch(() => []);
@@ -351,7 +358,7 @@ async function quietHoursTick() {
           await jellyfinRequest(`/ScheduledTasks/Running/${encodeURIComponent(task.Id)}`, "delete");
           console.log(`[QUIET HOURS] Deferred Jellyfin job "${task.Name}" until quiet hours end`);
           if (!state.deferred.some((entry) => entry.id === task.Id)) {
-            state.deferred.push({ id: task.Id, name: task.Name, kind: quietHours.classifyTask(task), deferredAt: new Date().toISOString() });
+            added.push({ id: task.Id, name: task.Name, kind: quietHours.classifyTask(task), deferredAt: new Date().toISOString() });
           }
           changed = true;
         } catch (error) {
@@ -368,12 +375,21 @@ async function quietHoursTick() {
             console.error(`[QUIET HOURS] Deferred Jellyfin job "${entry.name}" failed to start:`, error.message);
           }
         }
-        state.lastDeferredRunAt = new Date().toISOString();
+        ranAt = new Date().toISOString();
       }
-      state.deferred = [];
+      handled = new Set(state.deferred.map((entry) => entry.id));
       changed = true;
     }
-    if (changed) await writeQuietHours(state);
+    if (changed) {
+      await updateQuietHours((current) => {
+        for (const entry of added) if (!current.deferred.some((row) => row.id === entry.id)) current.deferred.push(entry);
+        if (handled) {
+          // Only the jobs handled here: one deferred since the read above still waits.
+          current.deferred = current.deferred.filter((entry) => !handled.has(entry.id));
+          if (ranAt) current.lastDeferredRunAt = ranAt;
+        }
+      });
+    }
   } catch (error) {
     console.error("[QUIET HOURS] Tick failed:", error.message);
   } finally {
@@ -391,10 +407,10 @@ router.get("/quiet-hours", async (req, res) => {
 
 router.put("/quiet-hours", async (req, res) => {
   try {
-    const state = await readQuietHours();
-    state.config = quietHours.normalizeQuietHours(req.body || {}, state.config);
-    if (req.body?.clearDeferred) state.deferred = [];
-    await writeQuietHours(state);
+    const state = await updateQuietHours((current) => {
+      current.config = quietHours.normalizeQuietHours(req.body || {}, current.config);
+      if (req.body?.clearDeferred) current.deferred = [];
+    });
     res.json(quietHoursView(state));
   } catch (error) {
     res.status(503).json({ error: error.message || "Unable to save quiet hours" });
@@ -489,13 +505,11 @@ async function schedulerTick() {
   }
 
   if (changed) {
-    const latest = await readSchedules().catch(() => null);
-    if (latest) {
+    await updateSchedules((latest) => {
       Object.keys(schedules).forEach((key) => {
-        if (latest[key] && schedules[key]?.lastAutoRunAt) latest[key].lastAutoRunAt = schedules[key].lastAutoRunAt;
+        if (latest[key] && schedules[key]?.lastAutoRunAt) latest[key] = { ...latest[key], lastAutoRunAt: schedules[key].lastAutoRunAt };
       });
-      await writeSchedules(latest).catch(() => {});
-    }
+    }).catch(() => {});
   }
 }
 

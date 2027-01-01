@@ -1,5 +1,11 @@
 const db = require("../db");
-const { updateSettings } = require("./app-settings");
+const appSettings = require("./app-settings");
+
+// Changes settings in place under the app_config row lock (see app-settings.js). Use it, not
+// mergeSettings, whenever the value written comes from what is stored.
+function updateSettings(mutate) {
+  return appSettings.updateSettings(mutate, db);
+}
 
 const defaultAuditEntries = 100;
 const maxWebhookDeliveryEntries = 100;
@@ -44,7 +50,7 @@ async function addAuditEntry(req, action, details = {}) {
       const current = Array.isArray(settings.AdminAuditLog) ? settings.AdminAuditLog : [];
       const retention = Math.min(2000, Math.max(20, Number(settings.AdminAuditRetention || defaultAuditEntries)));
       settings.AdminAuditLog = [entry, ...current].slice(0, retention);
-    }, db);
+    });
     return entry;
   } catch (error) {
     console.error("Unable to write admin audit log:", error.message);
@@ -68,7 +74,7 @@ async function addWebhookDelivery(entry) {
     await updateSettings((settings) => {
       const current = Array.isArray(settings.WebhookDeliveryHistory) ? settings.WebhookDeliveryHistory : [];
       settings.WebhookDeliveryHistory = [delivery, ...current].slice(0, maxWebhookDeliveryEntries);
-    }, db);
+    });
   } catch (error) {
     console.error("Unable to write webhook delivery history:", error.message);
   }
@@ -106,4 +112,5 @@ module.exports = {
   getSettings,
   getWebhookDeliveryHistory,
   mergeSettings,
+  updateSettings,
 };

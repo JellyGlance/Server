@@ -222,13 +222,22 @@ function identityOf(user) {
   };
 }
 
-async function readAccounts() {
-  const settings = await require("./admin-history").getSettings();
+function accountsIn(settings) {
   return settings?.[SETTINGS_KEY] && typeof settings[SETTINGS_KEY] === "object" ? settings[SETTINGS_KEY] : {};
 }
 
-async function writeAccounts(accounts) {
-  await require("./admin-history").mergeSettings({ [SETTINGS_KEY]: accounts });
+async function readAccounts() {
+  return accountsIn(await require("./admin-history").getSettings());
+}
+
+// Runs change(accounts) on the accounts as stored now, under the row lock, and stores them.
+async function updateAccounts(change) {
+  return require("./admin-history").updateSettings((settings) => {
+    const accounts = { ...accountsIn(settings) };
+    const result = change(accounts);
+    settings[SETTINGS_KEY] = accounts;
+    return result;
+  });
 }
 
 function publicAccount(account) {
@@ -245,27 +254,28 @@ async function linkAccount(user, { username, friends = true, autoRequest = false
   const name = normaliseUsername(username);
   const entries = await fetchFeed(name); // proves the member exists and the profile is public
   await storeEntries(entries);
-  const accounts = await readAccounts();
   const key = personKey(user);
-  const previous = accounts[key] || {};
-  accounts[key] = {
-    username: name,
-    friends: friends !== false,
-    autoRequest: Boolean(autoRequest),
-    linkedAt: previous.username === name ? previous.linkedAt : new Date().toISOString(),
-    identity: identityOf(user),
-    displayName: user?.jellyfinUser?.name || user?.username || name,
-    synced: { ...(previous.username === name ? previous.synced : {}), feed: new Date().toISOString() },
-    error: null,
-  };
-  await writeAccounts(accounts);
-  return publicAccount(accounts[key]);
+  const account = await updateAccounts((accounts) => {
+    const previous = accounts[key] || {};
+    accounts[key] = {
+      username: name,
+      friends: friends !== false,
+      autoRequest: Boolean(autoRequest),
+      linkedAt: previous.username === name ? previous.linkedAt : new Date().toISOString(),
+      identity: identityOf(user),
+      displayName: user?.jellyfinUser?.name || user?.username || name,
+      synced: { ...(previous.username === name ? previous.synced : {}), feed: new Date().toISOString() },
+      error: null,
+    };
+    return accounts[key];
+  });
+  return publicAccount(account);
 }
 
 async function unlinkAccount(user) {
-  const accounts = await readAccounts();
-  delete accounts[personKey(user)];
-  await writeAccounts(accounts);
+  await updateAccounts((accounts) => {
+    delete accounts[personKey(user)];
+  });
 }
 
 // ---- Sync -------------------------------------------------------------------------------------
@@ -317,11 +327,9 @@ async function syncAccount(key, { force = false, now = Date.now() } = {}) {
     account.error = error.message;
   }
   account.synced = synced;
-  const fresh = await readAccounts();
-  if (fresh[key]?.username === account.username) {
-    fresh[key] = { ...fresh[key], synced, error: account.error };
-    await writeAccounts(fresh);
-  }
+  await updateAccounts((fresh) => {
+    if (fresh[key]?.username === account.username) fresh[key] = { ...fresh[key], synced, error: account.error };
+  });
   return { ...report, error: account.error };
 }
 

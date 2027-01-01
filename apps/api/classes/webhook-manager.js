@@ -2,7 +2,7 @@ const axios = require('axios');
 const dbInstance = require('../db');
 const EventEmitter = require('events');
 const configClass = require('./config');
-const { addWebhookDelivery, getSettings, mergeSettings } = require('./admin-history');
+const { addWebhookDelivery, updateSettings } = require('./admin-history');
 const { enrichDiscordPayload, enrichGotifyPayload, postDiscordWebhook } = require('./discord-webhook-media');
 const { hostnameEquals, sanitizeForLog } = require('../utils/security');
 const { createPlaybackEventGate } = require('../utils/playback-notify');
@@ -123,11 +123,12 @@ class WebhookManager {
 
     async queueQuietPlayback(eventType, data = {}) {
         try {
-            const settings = await getSettings();
-            const quiet = settings.WebhookQuietHours || {};
-            if (quiet.digest === false) return;
-            const next = [...(Array.isArray(settings.WebhookQuietBuffer) ? settings.WebhookQuietBuffer : []), this.summarizePlaybackEvent(eventType, data)].slice(-80);
-            await mergeSettings({ WebhookQuietBuffer: next });
+            const event = this.summarizePlaybackEvent(eventType, data);
+            await updateSettings((settings) => {
+                const quiet = settings.WebhookQuietHours || {};
+                if (quiet.digest === false) return;
+                settings.WebhookQuietBuffer = [...(Array.isArray(settings.WebhookQuietBuffer) ? settings.WebhookQuietBuffer : []), event].slice(-80);
+            });
         } catch (error) {
             console.error('[WEBHOOK] Unable to queue quiet-hours playback:', error.message);
         }
@@ -138,13 +139,17 @@ class WebhookManager {
         if (this._flushingDigest) return true;
         this._flushingDigest = true;
         try {
-            const settings = await getSettings();
-            const quiet = settings.WebhookQuietHours || {};
-            const buffer = Array.isArray(settings.WebhookQuietBuffer) ? settings.WebhookQuietBuffer : [];
-            if (!buffer.length || quiet.digest === false) return true;
-            if (quiet.enabled && isWebhookQuietHours(settings, 'playback_started')) return true;
-
-            await mergeSettings({ WebhookQuietBuffer: [], WebhookQuietFlushedAt: new Date().toISOString() });
+            // Taken and emptied in one locked step, so an event queued meanwhile is not lost.
+            const buffer = await updateSettings((settings) => {
+                const quiet = settings.WebhookQuietHours || {};
+                const queued = Array.isArray(settings.WebhookQuietBuffer) ? settings.WebhookQuietBuffer : [];
+                if (!queued.length || quiet.digest === false) return [];
+                if (quiet.enabled && isWebhookQuietHours(settings, 'playback_started')) return [];
+                settings.WebhookQuietBuffer = [];
+                settings.WebhookQuietFlushedAt = new Date().toISOString();
+                return queued;
+            });
+            if (!buffer.length) return true;
 
             const started = buffer.filter((row) => row.event === 'playback_started').length;
             const ended = buffer.filter((row) => row.event === 'playback_ended').length;

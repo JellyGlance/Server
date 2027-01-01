@@ -8,7 +8,7 @@ const configClass = require("./config");
 const jellyfinApi = require("./api-loader");
 const { sessionDetails, bitrateLabel } = require("./session-details");
 const WebhookManager = require("./webhook-manager");
-const { getAuditLog, getWebhookDeliveryHistory, mergeSettings, getSettings } = require("./admin-history");
+const { getAuditLog, getWebhookDeliveryHistory, mergeSettings, updateSettings, getSettings } = require("./admin-history");
 const { fetchSeerrIssueSnapshot } = require("./seerr-issues");
 const NewsletterCampaigns = require("./newsletter-campaigns");
 const { setDownloadPaused } = require("./download-client");
@@ -1679,13 +1679,17 @@ async function buildJellyfinJobWidgets() {
 }
 
 async function rememberDevices(devices = []) {
-  const config = await new configClass().getConfig();
-  const known = Array.isArray(config.settings?.KnownJellyfinDevices) ? config.settings.KnownJellyfinDevices : [];
-  const knownSet = new Set(known);
-  const fresh = devices.filter((device) => device.id && !knownSet.has(device.id));
-  if (!fresh.length) return { fresh: [], known: known.length };
-  const next = [...known, ...fresh.map((device) => device.id)].slice(-400);
-  await mergeSettings({ KnownJellyfinDevices: next });
+  // Checked against the list as stored now (not the cached config), so two checks at once
+  // neither report the same device twice nor drop each other's additions.
+  const { fresh, next } = await updateSettings((settings) => {
+    const known = Array.isArray(settings.KnownJellyfinDevices) ? settings.KnownJellyfinDevices : [];
+    const knownSet = new Set(known);
+    const fresh = devices.filter((device) => device.id && !knownSet.has(device.id));
+    if (!fresh.length) return { fresh, next: known };
+    settings.KnownJellyfinDevices = [...known, ...fresh.map((device) => device.id)].slice(-400);
+    return { fresh, next: settings.KnownJellyfinDevices };
+  });
+  if (!fresh.length) return { fresh: [], known: next.length };
   const webhookManager = new WebhookManager();
   for (const device of fresh.slice(0, 8)) {
     await webhookManager.triggerEventWebhooks("device_authorized", {
