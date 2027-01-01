@@ -1328,8 +1328,17 @@ async function firstRunRestoreHandler(req, res) {
         return;
       }
 
-      const filePath = req.file.path;
+      // Rebuild the path from our own temp folder and multer's random file name rather than trusting
+      // the path the upload reports, so every read and the restore stay inside firstRunTempDir.
       const filename = req.file.filename;
+      let filePath;
+      try {
+        filePath = safeJoin(firstRunTempDir, filename);
+      } catch {
+        unlinkQuietly(req.file.path);
+        res.status(400).json({ error: "Invalid backup file name" });
+        return;
+      }
       const kind = firstRunBackupKind(req.file.originalname) || "json";
       const invalid = await checkFirstRunUpload(filePath, kind);
       if (invalid) {
