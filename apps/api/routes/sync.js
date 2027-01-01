@@ -26,6 +26,7 @@ const { jf_library_seasons_columns, jf_library_seasons_mapping } = require("../m
 const { jf_library_episodes_columns, jf_library_episodes_mapping } = require("../models/jf_library_episodes");
 const { jf_item_info_columns, jf_item_info_mapping, jf_item_info_rows } = require("../models/jf_item_info");
 const { columnsPlaybackReporting, mappingPlaybackReporting } = require("../models/jf_playback_reporting_plugin_data");
+const { buildPlaybackReportingQuery } = require("../utils/playback-reporting-fetch");
 
 function isPlaybackReportingPlugin(plugin) {
   const file = String(plugin?.ConfigurationFileName || "");
@@ -561,48 +562,16 @@ async function syncPlaybackPluginData() {
       //
 
       PlaybacksyncTask.loggedData.push({ color: "dodgerblue", Message: "Determining query constraints." });
-      const OldestPlaybackActivity = await db
-        .query('SELECT  MIN("ActivityDateInserted") "OldestPlaybackActivity" FROM public.jf_playback_activity')
-        .then((res) => res.rows[0]?.OldestPlaybackActivity);
-
-      const NewestPlaybackActivity = await db
-        .query('SELECT  MAX("ActivityDateInserted") "OldestPlaybackActivity" FROM public.jf_playback_activity')
-        .then((res) => res.rows[0]?.OldestPlaybackActivity);
-
-      const MaxPlaybackReportingPluginID = await db
-        .query('SELECT MAX(rowid) "MaxRowId" FROM jf_playback_reporting_plugin_data')
-        .then((res) => res.rows[0]?.MaxRowId);
-
-      //Query Builder
-      let query = `SELECT rowid, * FROM PlaybackActivity`;
-
-      if (OldestPlaybackActivity && NewestPlaybackActivity) {
-        const formattedDateTimeOld = dayjs(OldestPlaybackActivity).format("YYYY-MM-DD HH:mm:ss");
-        const formattedDateTimeNew = dayjs(NewestPlaybackActivity).format("YYYY-MM-DD HH:mm:ss");
-        query = query + ` WHERE (DateCreated < '${formattedDateTimeOld}' or DateCreated > '${formattedDateTimeNew}')`;
+      const { query, backfill } = await buildPlaybackReportingQuery({
+        pluginQuery: (sql) => API.StatsSubmitCustomQuery(sql),
+        localQuery: (sql, params) => db.query(sql, params).then((res) => res.rows),
+      });
+      if (backfill) {
+        PlaybacksyncTask.loggedData.push({
+          color: "dodgerblue",
+          Message: "Some older plugin rows were never fetched. Fetching all plugin rows again.",
+        });
       }
-
-      if (OldestPlaybackActivity && !NewestPlaybackActivity) {
-        const formattedDateTimeOld = dayjs(OldestPlaybackActivity).format("YYYY-MM-DD HH:mm:ss");
-        query = query + ` WHERE DateCreated < '${formattedDateTimeOld}'`;
-        if (MaxPlaybackReportingPluginID) {
-          query = query + ` AND rowid > ${MaxPlaybackReportingPluginID}`;
-        }
-      }
-
-      if (!OldestPlaybackActivity && NewestPlaybackActivity) {
-        const formattedDateTimeNew = dayjs(NewestPlaybackActivity).format("YYYY-MM-DD HH:mm:ss");
-        query = query + ` WHERE DateCreated > '${formattedDateTimeNew}'`;
-        if (MaxPlaybackReportingPluginID) {
-          query = query + ` AND rowid > ${MaxPlaybackReportingPluginID}`;
-        }
-      }
-
-      if (!OldestPlaybackActivity && !NewestPlaybackActivity && MaxPlaybackReportingPluginID) {
-        query = query + ` WHERE rowid > ${MaxPlaybackReportingPluginID}`;
-      }
-
-      query += " order by rowid";
 
       PlaybacksyncTask.loggedData.push({ color: "dodgerblue", Message: "Query built. Executing." });
       //
