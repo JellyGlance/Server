@@ -2814,3 +2814,12 @@
     border-top: 0;
   }
 }
+
+/* Row menus (copy, restore, delete) open below their button and must not be clipped by the panel. */
+.bk-page .bk-pane {
+  overflow: visible;
+}
+
+.bk-page .bk-pane > .bk-fold:last-child > summary {
+  border-radius: 0 0 var(--bk-card-radius) var(--bk-card-radius);
+}

@@ -154,6 +154,8 @@ function Setup() {
   const [showPassword, setShowPassword] = useState(false);
   const [connectionTest, setConnectionTest] = useState({ status: "idle", message: "" });
   const [restoreStatus, setRestoreStatus] = useState({ status: "idle", message: "" });
+  // Database and Full backups need the one-time code the server prints in its log during setup.
+  const [restoreCode, setRestoreCode] = useState("");
   const [restoreProgress, setRestoreProgress] = useState(0);
   const [restorePhase, setRestorePhase] = useState("idle");
   const [probe, setProbe] = useState({ status: "idle" });
@@ -358,7 +360,16 @@ function Setup() {
       return;
     }
 
+    const isDatabaseBackup = /\.(dump|zip)$/i.test(String(file.name || ""));
+    if (isDatabaseBackup && !restoreCode.trim()) {
+      setRestoreStatus({ status: "error", message: "Database and Full backups need the setup code from the server log. Enter it above, then choose the file again." });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
     const formData = new FormData();
+    // Fields must come before the file so the server has them when it checks the upload.
+    if (isDatabaseBackup) formData.append("restoreCode", restoreCode.trim());
     formData.append("file", file);
 
     try {
@@ -560,6 +571,23 @@ function Setup() {
               <ArrowDownSLineIcon className="setup-restore-chevron" size={20} aria-hidden="true" />
             </summary>
             <div className="setup-restore-body">
+              <label className="setup-restore-code">
+                <span>Setup code</span>
+                <input
+                  type="text"
+                  value={restoreCode}
+                  onChange={(event) => setRestoreCode(event.target.value)}
+                  placeholder="XXXXX-XXXXX"
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCapitalize="characters"
+                  disabled={processing}
+                />
+                <small>
+                  Needed for Database (.dump) and Full (.zip) backups, which replace the whole database. Find it in the server log (for
+                  example <code>docker logs jellyglance</code>) on the line starting [SETUP].
+                </small>
+              </label>
               <div className="setup-restore-actions">
                 <label className={`setup-restore-upload${processing ? " is-disabled" : ""}`}>
                   <UploadCloud2LineIcon size={18} />

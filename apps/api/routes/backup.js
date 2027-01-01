@@ -3,7 +3,7 @@ const { Pool } = require("pg");
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
-const { randomUUID } = require("crypto");
+const { randomUUID, randomBytes, timingSafeEqual } = require("crypto");
 const multer = require("multer");
 const jwt = require("jsonwebtoken");
 
@@ -17,6 +17,8 @@ const { listBackupFiles, classifyBackupFile, normalizeRetention, isSafetyCopy, s
 const backupRun = require("../classes/backup-run");
 const scheduleList = require("../classes/backup-schedule-list");
 const { verifyZip } = require("../classes/backup-zip");
+// Saved-key recovery is Owner/Admin only, on top of the Settings permission the /backup mount checks.
+const { requireAdminSettings } = require("../classes/route-guards");
 const { uploadBackupRemote } = require("../classes/command-center");
 const { store: locationStore } = require("../classes/backup-copy");
 const backupLocations = require("../classes/backup-locations");
@@ -48,8 +50,10 @@ const jwtSecret = process.env.JWT_SECRET;
 
 // Restore function
 
-function readFile(filePath) {
-  const safePath = assertPathInside(getBackupDir(), filePath);
+// baseDir is the only folder the file may come from: the backups folder for Settings restores,
+// the first-run upload folder for setup restores.
+function readFile(filePath, baseDir = getBackupDir()) {
+  const safePath = assertPathInside(baseDir, filePath);
   return new Promise((resolve, reject) => {
     fs.readFile(safePath, (err, raw) => {
       if (err) {
@@ -183,7 +187,7 @@ async function restore(file, refLog, options = {}) {
   let jsonData;
 
   try {
-    jsonData = await readFile(file);
+    jsonData = options.jsonData || (await readFile(file, options.baseDir));
   } catch (err) {
     refLog.logData.push({
       color: "red",
@@ -349,6 +353,10 @@ async function runFirstRunRestore(filePath) {
   const refLog = { logData: [], uuid };
   Logging.insertLog(uuid, triggertype.Manual, taskName.restore);
 
+  // Read and parse the upload before clearing anything, so an unreadable or invalid file leaves the
+  // existing data in place.
+  const jsonData = await readFile(filePath, getFirstRunTempDir());
+
   const pool = createPool();
   try {
     await clearRestorableTables(pool);
@@ -358,7 +366,7 @@ async function runFirstRunRestore(filePath) {
   }
 
   try {
-    const restoreResult = await restore(filePath, refLog, { deferViewRefresh: true });
+    const restoreResult = await restore(filePath, refLog, { deferViewRefresh: true, jsonData });
     Logging.updateLog(uuid, refLog.logData, taskstate.SUCCESS);
     const config = await new configClass().getConfig();
     return {
@@ -1186,6 +1194,41 @@ const firstRunUpload = multer({
   limits: { fileSize: 1024 * 1024 * 1024 * 4 },
 });
 
+// Restoring a Database or Full backup runs the SQL inside it as the database user, so during setup
+// (before anyone can sign in) it needs a one-time code that only the person running the server can
+// see: printed in the server log at startup, or set with JG_SETUP_RESTORE_CODE. JSON restores only
+// insert rows and stay open as before.
+let setupRestoreCode = null;
+function getSetupRestoreCode() {
+  if (!setupRestoreCode) {
+    const fromEnv = String(process.env.JG_SETUP_RESTORE_CODE || "").trim().toUpperCase();
+    if (fromEnv) {
+      setupRestoreCode = fromEnv;
+    } else {
+      const raw = randomBytes(5).toString("hex").toUpperCase();
+      setupRestoreCode = `${raw.slice(0, 5)}-${raw.slice(5)}`;
+    }
+  }
+  return setupRestoreCode;
+}
+
+function setupRestoreCodeMatches(input) {
+  const expected = Buffer.from(getSetupRestoreCode());
+  const given = Buffer.from(String(input || "").trim().toUpperCase());
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+async function announceSetupRestoreCode() {
+  try {
+    const config = await new configClass().getConfig();
+    if ((config.state ?? 0) >= 2) return;
+    const shown = process.env.JG_SETUP_RESTORE_CODE ? "(set by JG_SETUP_RESTORE_CODE)" : getSetupRestoreCode();
+    console.log(`[SETUP] To restore a Database or Full backup from the setup page, enter this code: ${shown}`);
+  } catch {
+    /* config not readable yet: the code is still required, just not announced */
+  }
+}
+
 // Setup is not signed in, so a Full backup's unpacked database is capped as well as the upload:
 // twice the upload limit, as database dumps are already compressed and barely shrink in a zip.
 const FIRST_RUN_MAX_ENTRY_BYTES = 1024 * 1024 * 1024 * 8;
@@ -1348,6 +1391,10 @@ async function firstRunRestoreHandler(req, res) {
         unlinkQuietly(filePath);
         res.status(status).json({ error });
       };
+      if (kind !== "json" && !setupRestoreCodeMatches(req.body?.restoreCode)) {
+        rejectUpload(403, "Enter the setup code from the server log to restore a Database or Full backup.");
+        return;
+      }
       // Cheap busy check first, so a running restore does not also pay for checking a new upload.
       if (fullRestoreRunning) {
         rejectUpload(409, "A restore is already running");
@@ -1445,7 +1492,7 @@ async function firstRunRestoreHandler(req, res) {
 // Saved keys restored from a server with a different JWT_SECRET / INTEGRATION_SECRET_KEY cannot be read
 // here. status counts them; unlock takes the old server's secret once and re-encrypts them with this
 // server's key. The secret is only used in memory and never logged or stored.
-router.get("/secrets/status", async (req, res) => {
+router.get("/secrets/status", requireAdminSettings, async (req, res) => {
   try {
     res.json(await require("../classes/secret-rekey").getLockedSecretStatus());
   } catch (error) {
@@ -1454,7 +1501,7 @@ router.get("/secrets/status", async (req, res) => {
   }
 });
 
-router.post("/secrets/unlock", async (req, res) => {
+router.post("/secrets/unlock", requireAdminSettings, async (req, res) => {
   const secret = typeof req.body?.secret === "string" ? req.body.secret : "";
   if (!secret.trim()) {
     res.status(400).json({ error: "Enter the old server's JWT_SECRET or INTEGRATION_SECRET_KEY." });
@@ -1484,3 +1531,4 @@ module.exports.firstRunRestoreHandler = firstRunRestoreHandler;
 module.exports.firstRunSettingsHandler = firstRunSettingsHandler;
 module.exports.getFirstRunRestoreStatusHandler = getFirstRunRestoreStatusHandler;
 module.exports.runFirstRunRestore = runFirstRunRestore;
+module.exports.announceSetupRestoreCode = announceSetupRestoreCode;

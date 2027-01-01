@@ -3162,3 +3162,38 @@
   background: rgba(0, 0, 0, 0.25);
   color: #f8fafc;
 }
+
+/* One-time setup code for Database and Full restores. */
+.setup-restore-code {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.setup-restore-code > span {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.setup-restore-code input {
+  max-width: 240px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.setup-restore-code small {
+  color: var(--subtle-text-color, #a9b5c7);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.setup-restore-code code {
+  font-size: 0.76rem;
+}

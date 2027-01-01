@@ -14,17 +14,22 @@ export default function LockedSecretsNotice({ onUnlocked }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
 
+  // A failed refresh keeps the last known status, so the unlock form does not vanish while keys are
+  // still locked. 403 (not Owner/Admin) hides the card.
   async function refresh() {
     try {
       const { data } = await axios.get("/backup/secrets/status");
       setStatus(data);
-    } catch {
-      setStatus(null);
+    } catch (error) {
+      if (error.response?.status === 403) setStatus(null);
     }
   }
 
   useEffect(() => {
     refresh();
+    // A restore can bring in keys from another server; check again when one finishes.
+    window.addEventListener("jellyglance-backup-restored", refresh);
+    return () => window.removeEventListener("jellyglance-backup-restored", refresh);
   }, []);
 
   async function unlock(event) {
@@ -36,6 +41,8 @@ export default function LockedSecretsNotice({ onUnlocked }) {
       const { data } = await axios.post("/backup/secrets/unlock", { secret });
       setSecret("");
       setMessage({ tone: "success", text: t("LOCKED_SECRETS.UNLOCKED", { count: data.unlocked }) });
+      // The unlock response already knows what is left; the refresh only confirms it.
+      setStatus((current) => ({ ...(current || {}), locked: Number(data.stillLocked || 0) }));
       await refresh();
       onUnlocked?.(data);
     } catch (error) {

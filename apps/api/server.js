@@ -1039,6 +1039,8 @@ function installShutdownHandlers(server) {
       } catch (error) {
         console.error("[BOOTSTRAP] Post-task env setup failed:", error.message);
       }
+      // While setup is open, print the code the setup page needs for Database and Full restores.
+      await require("./routes/backup").announceSetupRestoreCode();
     });
   } catch (error) {
     console.error("[JellyGlance] Startup failed:", error.message || error);

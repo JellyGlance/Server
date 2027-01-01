@@ -44,10 +44,24 @@ test("unlockSecrets saves only when something was unlocked", async () => {
   delete process.env.INTEGRATION_SECRET_KEY;
   try {
     const writes = [];
+    const statements = [];
+    let updateRowCount = 1;
     const fakeDb = {
-      async query(sql, params) {
-        if (sql.startsWith("UPDATE")) writes.push(params[0]);
-        return { rows: [{ settings: restoredSettings() }] };
+      pool: {
+        async connect() {
+          return {
+            async query(sql, params) {
+              statements.push(sql.split(" ")[0]);
+              if (sql.startsWith("UPDATE")) {
+                writes.push(params[0]);
+                return { rowCount: updateRowCount, rows: [] };
+              }
+              if (sql.startsWith("SELECT")) return { rows: [{ settings: restoredSettings() }] };
+              return { rows: [] };
+            },
+            release() {},
+          };
+        },
       },
     };
     assert.deepEqual(await unlockSecrets("wrong", fakeDb), { unlocked: 0, stillLocked: 2 });
@@ -55,6 +69,10 @@ test("unlockSecrets saves only when something was unlocked", async () => {
     assert.deepEqual(await unlockSecrets("old-server-secret", fakeDb), { unlocked: 2, stillLocked: 0 });
     assert.equal(writes.length, 1);
     assert.equal(decryptWith(writes[0].Integrations.arrApps[0].apiKey, newKey), "sonarr-key");
+    assert.ok(statements.includes("BEGIN") && statements.includes("COMMIT"));
+    updateRowCount = 0;
+    await assert.rejects(unlockSecrets("old-server-secret", fakeDb), /could not be saved/);
+    assert.equal(statements.at(-1), "ROLLBACK");
   } finally {
     for (const [name, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[name];

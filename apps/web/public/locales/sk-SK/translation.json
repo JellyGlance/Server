@@ -2368,7 +2368,7 @@
     "PLACEHOLDER": "Old server's JWT_SECRET or INTEGRATION_SECRET_KEY",
     "UNLOCK": "Unlock keys",
     "UNLOCKING": "Unlocking...",
-    "NOTE": "The secret is only used to re-encrypt the keys with this server's secret. It is not saved. Lost it? Re-enter the keys in Integrations instead.",
+    "NOTE": "The secret is only used to re-encrypt the keys with this server's secret. It is not saved. Lost it? Re-enter the keys where they were set up: Integrations, Webhooks, Security (OIDC) and Newsletter (SMTP).",
     "UNLOCKED_one": "Unlocked {{count}} saved key.",
     "UNLOCKED_other": "Unlocked {{count}} saved keys.",
     "ALL_UNLOCKED": "All saved keys are unlocked",

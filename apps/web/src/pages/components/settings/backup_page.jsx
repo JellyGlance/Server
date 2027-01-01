@@ -738,7 +738,12 @@ function BackupPage() {
       disabled={busy}
       onClick={() => {
         window.scrollTo({ top: 0, behavior: "smooth" });
-        setTimeout(() => { setRowMenu(null); setMenuOpen(true); }, 0);
+        setTimeout(() => {
+          setRowMenu(null);
+          setMenuOpen(true);
+          // Keyboard users land on the first choice in the menu rather than back at the top of the page.
+          requestAnimationFrame(() => menuRef.current?.querySelector('[role="menuitem"]:not(:disabled)')?.focus());
+        }, 0);
       }}
     >
       <AddLineIcon size={15} aria-hidden="true" />

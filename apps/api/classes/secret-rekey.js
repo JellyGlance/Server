@@ -87,16 +87,29 @@ async function getLockedSecretStatus(db = require("../db")) {
   return scanSecrets(rows?.[0]?.settings || {}, currentKey());
 }
 
+// Runs in one transaction with the settings row locked, so a settings save made at the same moment is
+// neither lost nor overwritten, and fails loudly if the row could not be updated.
 async function unlockSecrets(oldSecret, db = require("../db")) {
   const key = currentKey();
   if (!key) throw Object.assign(new Error("This server has no JWT_SECRET or INTEGRATION_SECRET_KEY set."), { statusCode: 500 });
-  const { rows } = await db.query('SELECT settings FROM app_config WHERE "ID"=1');
-  const before = rows?.[0]?.settings || {};
-  const result = rekeySettings(before, [String(oldSecret || "")], key);
-  if (result.unlocked > 0) {
-    await db.query('UPDATE app_config SET settings=$1 WHERE "ID"=1', [result.settings]);
+  const client = await db.pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query('SELECT settings FROM app_config WHERE "ID"=1 FOR UPDATE');
+    if (!rows?.length) throw Object.assign(new Error("The app settings row is missing."), { statusCode: 500 });
+    const result = rekeySettings(rows[0].settings || {}, [String(oldSecret || "")], key);
+    if (result.unlocked > 0) {
+      const update = await client.query('UPDATE app_config SET settings=$1 WHERE "ID"=1', [result.settings]);
+      if (update.rowCount !== 1) throw Object.assign(new Error("The unlocked keys could not be saved."), { statusCode: 500 });
+    }
+    await client.query("COMMIT");
+    return { unlocked: result.unlocked, stillLocked: result.stillLocked };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
   }
-  return { unlocked: result.unlocked, stillLocked: result.stillLocked };
 }
 
 module.exports = { PREFIX, deriveKey, currentKey, decryptWith, encryptWith, scanSecrets, rekeySettings, getLockedSecretStatus, unlockSecrets };
