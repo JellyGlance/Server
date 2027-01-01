@@ -1,5 +1,6 @@
 const express = require("express");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { execFile } = require("child_process");
 const { randomUUID } = require("crypto");
@@ -11,7 +12,9 @@ const { assertPathInside, fileRateLimit } = require("../utils/security");
 const router = express.Router();
 router.use(fileRateLimit);
 const DEFAULT_TAUTULLI_DIR = process.env.JS_TAUTULLI_BACKUP_DIR || "/mnt/Archive/Docker/Media/Tautulli";
-const UPLOAD_DIR = path.join(__dirname, "..", "backup-data", "tautulli-uploads");
+// Uploads only live until they are imported, so they go to the temp dir rather than the app
+// tree, which is read-only when the container runs as a non-root user.
+const UPLOAD_DIR = path.join(os.tmpdir(), "jellyglance-tautulli-uploads");
 const PYTHON_CANDIDATES = [
   process.env.JS_PYTHON_BIN,
   process.env.PYTHON_BIN,
@@ -64,7 +67,7 @@ function isTautulliBackup(fileName) {
   return /\.(db|db\.zip|zip)$/i.test(fileName);
 }
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(UPLOAD_DIR, { recursive: true, mode: 0o700 });
 
 const upload = multer({
   storage: multer.diskStorage({

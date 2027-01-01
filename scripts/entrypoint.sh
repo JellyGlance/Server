@@ -21,5 +21,13 @@ load_secrets() {
 }
 
 load_secrets
+
+# Running with --user <uid> often leaves HOME at "/" (or a home the uid cannot write). npm, smbclient
+# and fontconfig keep caches and logs there, so point it at a writable place.
+if [ -z "${HOME:-}" ] || [ ! -w "${HOME}" ]; then
+  export HOME=/tmp
+fi
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-${HOME}/.cache}"
+
 mkdir -p "${CONFIG_DIR:-/app/config}" "${BACKUP_DIR:-/app/backups}"
 exec npm run start -w @jellyglance/api
