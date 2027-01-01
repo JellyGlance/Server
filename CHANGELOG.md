@@ -26,7 +26,7 @@ Releases are generated automatically from Conventional Commits.
 
 ### Imports and sync
 - Playback Reporting plugin imports are no longer blocked by other history imports, and fetch plugin rows inside ranges an earlier import covered (#563, #565).
-- Settings writers use targeted updates so they no longer undo concurrent changes (#564).
+- Settings writers use targeted updates or a locked read-modify-write, so they no longer undo concurrent changes (#564, #566).
 
 ### Interface
 - Home: repeated alerts are grouped with "Dismiss all", pop-ups take turns, library cards show a placeholder while artwork loads, empty stats say when the last play was, Watch tonight rows balance, row-ending widgets fill their row, and Disk runway explains missing free space.
