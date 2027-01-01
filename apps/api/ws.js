@@ -178,7 +178,22 @@ const emitSessions = async (ioInstance, sessions) => {
   );
 };
 
+// In-process listeners for updates (task workers relay theirs through this server), e.g. the
+// first-run sync progress tracker. A listener error never stops the broadcast.
+const updateListeners = new Set();
+const onUpdate = (listener) => {
+  updateListeners.add(listener);
+  return () => updateListeners.delete(listener);
+};
+
 const sendUpdate = async (tag, message) => {
+  for (const listener of updateListeners) {
+    try {
+      listener(tag, message);
+    } catch {
+      /* ignore listener errors */
+    }
+  }
   // const ignoredTags = ["task-list", "sessions"];
   // if (!ignoredTags.includes(tag)) {
   //   console.log(`Sending update - Tag: ${tag}, Message: ${JSON.stringify(message)}`);
@@ -214,4 +229,4 @@ const closeWebSocketServer = async () => {
   if (ioInstance) await new Promise((resolve) => ioInstance.close(() => resolve()));
 };
 
-module.exports = { setupWebSocketServer, sendToAllClients, sendUpdate, closeWebSocketServer };
+module.exports = { setupWebSocketServer, sendToAllClients, sendUpdate, closeWebSocketServer, onUpdate };

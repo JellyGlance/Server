@@ -1075,7 +1075,7 @@
       "TITLE": "Find or request media",
       "ISSUES_TITLE": "Seerr issues",
       "INTRO": "Search once to filter existing requests and request new media from Seerr results.",
-      "ISSUES_INTRO": "Review, comment, resolve, or delete issue reports from Jellyseerr and Overseerr.",
+      "ISSUES_INTRO": "Review, comment, resolve, or delete issue reports from Jellyseerr and Seerr/Overseerr.",
       "QUEUE": "Queue",
       "ISSUES": "Issues",
       "SEARCH": "Search",
@@ -1128,7 +1128,7 @@
       "ROOT_FOLDER": "Root folder",
       "OPEN_IN": "Open in {{source}}",
       "EMPTY_FILTER": "Try a different search, sort, or status filter.",
-      "EMPTY_SETUP": "Enable and test Jellyseerr or Overseerr in Settings > Integrations > Seerr Apps.",
+      "EMPTY_SETUP": "Enable and test Jellyseerr or Seerr/Overseerr in Settings > Integrations > Seerr Apps.",
       "EMPTY_ISSUE_FILTER": "Try a different status filter.",
       "EMPTY_ISSUES": "No Seerr issue reports yet.",
       "RESOLVE": "Resolve",
@@ -1669,7 +1669,7 @@
       },
       "SEERR": {
         "TITLE": "Request apps",
-        "DESCRIPTION": "Jellyseerr and Overseerr request management."
+        "DESCRIPTION": "Jellyseerr and Seerr/Overseerr request management."
       },
       "DOWNLOADS": {
         "TITLE": "Download clients",
@@ -2289,6 +2289,15 @@
       "UPCOMING_TITLE": "Coming up",
       "UPCOMING_NONE": "Nothing is scheduled. Switch a schedule on to see its next runs here.",
       "NOTIFY_NAMES": "Messages name the schedule that ran."
+    },
+    "STATUS": {
+      "OK": "Backed up {{when}}",
+      "OLD": "The last backup is {{days}} days old",
+      "NONE": "No backups yet, so nothing is protected",
+      "FAILED": "The last backup failed",
+      "NEXT": "Next backup {{when}}.",
+      "NO_SCHEDULE": "No schedule is set, so backups only happen when you make one.",
+      "SET_SCHEDULE": "Set a schedule"
     }
   },
   "LETTERBOXD": {
@@ -2339,5 +2348,18 @@
     "WIDGET_NOT_LINKED": "No one has linked Letterboxd yet. Each person can link their profile on My Glance.",
     "WATCHED": "watched",
     "REVIEWED": "reviewed"
+  },
+  "LOCKED_SECRETS": {
+    "TITLE_one": "{{count}} saved key from a restored backup is locked",
+    "TITLE_other": "{{count}} saved keys from a restored backup are locked",
+    "BODY": "They were encrypted with the old server's secret, so integrations, webhooks and sign-in settings that use them will not work here yet. Enter the JWT_SECRET (or INTEGRATION_SECRET_KEY, if it was set) from the server the backup came from to unlock them.",
+    "PLACEHOLDER": "Old server's JWT_SECRET or INTEGRATION_SECRET_KEY",
+    "UNLOCK": "Unlock keys",
+    "UNLOCKING": "Unlocking...",
+    "NOTE": "The secret is only used to re-encrypt the keys with this server's secret. It is not saved. Lost it? Re-enter the keys where they were set up: Integrations, Webhooks, Security (OIDC) and Newsletter (SMTP).",
+    "UNLOCKED_one": "Unlocked {{count}} saved key.",
+    "UNLOCKED_other": "Unlocked {{count}} saved keys.",
+    "ALL_UNLOCKED": "All saved keys are unlocked",
+    "FAILED": "The keys could not be unlocked."
   }
 }

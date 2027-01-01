@@ -9,7 +9,11 @@ const { assertPathInside, fileRateLimit } = require("../utils/security");
 
 const router = express.Router();
 router.use(fileRateLimit);
-const UPLOAD_DIR = path.join(__dirname, "..", "backup-data", "jellystat-uploads");
+// Uploads only live until they are imported, so they go to the temp dir rather than the app
+// tree, which is read-only when the container runs as a non-root user.
+// Uploads wait here between upload, preview and import. An owner-only folder inside the app's config
+// directory, not a fixed name in the shared OS temp directory that another local user could create first.
+const UPLOAD_DIR = path.join(require("../utils/storage-paths").getConfigDir(), ".jellystat-uploads");
 const IMPORT_COLUMNS = [
   "Id",
   "IsPaused",
@@ -36,7 +40,8 @@ const IMPORT_COLUMNS = [
   "imported",
 ];
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(UPLOAD_DIR, { recursive: true, mode: 0o700 });
+fs.chmodSync(UPLOAD_DIR, 0o700);
 
 function isJellystatBackup(fileName) {
   return /\.json$/i.test(fileName);

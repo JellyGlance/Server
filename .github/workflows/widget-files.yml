@@ -1,8 +1,13 @@
 name: Widget Files
 
-# Checks that the downloadable Homarr widget files on jellyglance.com match
-# the app's widget pack. They live in JellyGlance/Website, so open the Website
-# PR first. This check reads Website's main and is non-blocking: it only warns.
+# Checks that the downloadable Homarr widget files on jellyglance.com match the app's widget pack.
+# They live in JellyGlance/Website. When they are out of date, this workflow regenerates them and
+# opens (or updates) a Website PR for them, then links it here. Once that PR is merged, the Website
+# sends a repository_dispatch back and the check is re-run on the Server PR, so it turns green.
+#
+# Safety: the job that runs this PR's code (the generator imports widgetSnippets.js) has no secrets
+# and only uploads the generated JSON. The job that holds the bot token never runs PR code; it only
+# pushes those files. Fork PRs get no token, so they only see the warning.
 on:
   pull_request:
     paths:
@@ -16,6 +21,8 @@ on:
       - "apps/web/src/lib/widgetSnippets.js"
       - "scripts/widget-files.mjs"
       - ".github/workflows/widget-files.yml"
+  repository_dispatch:
+    types: [website-widgets-merged]
   workflow_dispatch:
 
 permissions:
@@ -24,9 +31,12 @@ permissions:
 jobs:
   widgets:
     name: Website widget files
+    if: github.event_name != 'repository_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
+    outputs:
+      stale: ${{ steps.check.outputs.stale }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -46,10 +56,125 @@ jobs:
           node-version: 22
 
       - name: Check downloadable widget files
+        id: check
         env:
           JG_WEBSITE_DIR: website
         run: |
-          if ! npm run --silent widgets:check; then
-            echo "::warning title=Widget files out of date::The Homarr widget files in JellyGlance/Website don't match this change. Open a PR in https://github.com/JellyGlance/Website with the regenerated public/widgets files (JG_WEBSITE_DIR=<Website checkout> npm run widgets:sync), then re-run this check."
-            exit 1
+          if npm run --silent widgets:check; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "stale=true" >> "$GITHUB_OUTPUT"
+          npm run --silent widgets:sync
+          echo "::warning title=Widget files out of date::The Homarr widget files in JellyGlance/Website don't match this change. A Website PR with the regenerated files is being opened; this check re-runs once it is merged."
+
+      - name: Upload regenerated widget files
+        if: steps.check.outputs.stale == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: website-widgets
+          path: website/public/widgets/
+          retention-days: 3
+
+      - name: Keep the check red until the Website PR is merged
+        if: steps.check.outputs.stale == 'true'
+        run: exit 1
+
+  website-pr:
+    name: Open Website widget PR
+    needs: widgets
+    # Same-repo PRs and main only: fork PRs have no secrets and must not push to Website.
+    if: >-
+      always() && needs.widgets.outputs.stale == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mint JellyGlance Check Bot token for Website
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          app-id: ${{ secrets.CHECK_BOT_APP_ID }}
+          private-key: ${{ secrets.CHECK_BOT_PRIVATE_KEY }}
+          owner: JellyGlance
+          repositories: Website
+
+      - name: Checkout website
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: JellyGlance/Website
+          path: website
+          token: ${{ steps.bot.outputs.token }}
+
+      - name: Download regenerated widget files
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: website-widgets
+          path: generated
+
+      - name: Open or update the Website PR
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          SERVER_PR: ${{ github.event.pull_request.number }}
+          SERVER_REF: ${{ github.ref_name }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -n "${SERVER_PR}" ]; then
+            branch="widgets/server-pr-${SERVER_PR}"
+            source="${REPO_URL}/pull/${SERVER_PR}"
+            title="Update Homarr widget files for Server PR #${SERVER_PR}"
+          else
+            branch="widgets/server-${SERVER_REF}"
+            source="${REPO_URL}/tree/${SERVER_REF}"
+            title="Update Homarr widget files from Server ${SERVER_REF}"
+          fi
+          cd website
+          git config user.name "jellyglance-check-bot[bot]"
+          git config user.email "jellyglance-check-bot[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          # Only JSON widget files are taken from the artifact.
+          find ../generated -maxdepth 1 -type f -name '*.json' -exec cp {} public/widgets/ \;
+          git add public/widgets
+          if git diff --cached --quiet; then
+            echo "Website already has these widget files."
+            exit 0
+          fi
+          git commit -m "chore(widgets): regenerate Homarr widget files" -m "From ${source}"
+          git push --force origin "$branch"
+          # shellcheck disable=SC2016 # the backticks are Markdown, not a command
+          body=$(printf 'Regenerated `public/widgets` to match %s.\n\nMerging this re-runs the Server'"'"'s *Website widget files* check for that PR.\n\n<!-- server-widgets-source: %s -->\n' "$source" "${SERVER_PR:-$SERVER_REF}")
+          existing=$(gh pr list --repo JellyGlance/Website --head "$branch" --state open --json url --jq '.[0].url // empty')
+          if [ -n "$existing" ]; then
+            echo "::notice title=Website PR updated::${existing}"
+          else
+            url=$(gh pr create --repo JellyGlance/Website --base main --head "$branch" --title "$title" --body "$body")
+            echo "::notice title=Website PR opened::${url}"
+          fi
+
+  rerun-after-merge:
+    name: Re-run widget check after Website merge
+    if: github.event_name == 'repository_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Re-run the widget check on the Server PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_PR: ${{ github.event.client_payload.server_pr }}
+        run: |
+          set -euo pipefail
+          case "${SERVER_PR}" in
+            ''|*[!0-9]*) echo "No Server PR number in the dispatch; nothing to re-run."; exit 0 ;;
+          esac
+          head=$(gh pr view "$SERVER_PR" --repo "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow widget-files.yml --branch "$head" --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run" ]; then
+            echo "No widget check run found for PR #${SERVER_PR}."
+            exit 0
+          fi
+          gh run rerun "$run" --repo "$GITHUB_REPOSITORY"
+          echo "::notice title=Widget check re-run::PR #${SERVER_PR}, run ${run}"

@@ -235,6 +235,44 @@
   gap: 16px;
 }
 
+.stats-empty-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border: 1px solid rgba(var(--primary-rgb), 0.28);
+  border-radius: 12px;
+  background: rgba(var(--primary-rgb), 0.08);
+}
+
+.stats-empty-window svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--primary-color);
+}
+
+.stats-empty-window p {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.stats-empty-window button {
+  padding: 6px 14px;
+  border: 1px solid rgba(var(--primary-rgb), 0.5);
+  border-radius: 999px;
+  background: rgba(var(--primary-rgb), 0.18);
+  color: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.stats-empty-window button:hover {
+  background: rgba(var(--primary-rgb), 0.3);
+}
+
 .stats-overview-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

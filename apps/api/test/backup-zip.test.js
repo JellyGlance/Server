@@ -136,3 +136,14 @@ test("verifyZip catches a changed dump that the cheap inspection cannot", async 
   assert.deepEqual({ ok: result.ok, code: result.code }, { ok: false, code: "checksum" });
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("verifyZip and inspectZip refuse entries larger than maxEntryBytes before hashing them", async () => {
+  const dir = tempDir();
+  const { zipPath } = await makeFull(dir);
+  assert.equal((await zip.verifyZip(zipPath, { maxEntryBytes: 1024 * 1024 })).ok, true);
+  const inspected = await zip.inspectZip(zipPath, { maxEntryBytes: 1024 });
+  assert.deepEqual({ ok: inspected.ok, code: inspected.code }, { ok: false, code: "too-large" });
+  const verified = await zip.verifyZip(zipPath, { maxEntryBytes: 1024 });
+  assert.deepEqual({ ok: verified.ok, code: verified.code }, { ok: false, code: "too-large" });
+  fs.rmSync(dir, { recursive: true, force: true });
+});

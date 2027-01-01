@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import React, { useEffect, useMemo } from "react";
+import { formatDate } from "../../../lib/format-date";
 import axios from "../../../lib/axios_instance";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
@@ -119,7 +120,7 @@ function getStoredColumnVisibility(tablet = false) {
 }
 
 function activityTitle(row) {
-  return !row.SeriesName ? row.NowPlayingItemName : `${row.SeriesName} : S${row.SeasonNumber}E${row.EpisodeNumber} - ${row.NowPlayingItemName}`;
+  return !row.SeriesName ? row.NowPlayingItemName : `${row.SeriesName}: S${row.SeasonNumber}E${row.EpisodeNumber} - ${row.NowPlayingItemName}`;
 }
 
 function relativeTime(value, locale) {
@@ -319,21 +320,14 @@ export default function ActivityTable(props) {
 
   const columns = [
     {
-      accessorFn: (row) =>
-        `${
-          !row?.SeriesName
-            ? row.NowPlayingItemName
-            : row.SeriesName + " : S" + row.SeasonNumber + "E" + row.EpisodeNumber + " - " + row.NowPlayingItemName
-      }`,
+      accessorFn: (row) => `${activityTitle(row)}`,
       field: "NowPlayingItemName",
       header: i18next.t("TITLE"),
       minSize: isTablet ? 240 : 360,
       grow: 1.6,
       Cell: ({ row }) => {
         row = row.original;
-        const title = !row.SeriesName
-          ? row.NowPlayingItemName
-          : row.SeriesName + " : S" + row.SeasonNumber + "E" + row.EpisodeNumber + " - " + row.NowPlayingItemName;
+        const title = activityTitle(row);
         const itemId = row.NowPlayingItemId || row.EpisodeId;
 
         return (
@@ -432,17 +426,18 @@ export default function ActivityTable(props) {
       size: 170,
       filterVariant: "date-range",
       Cell: ({ row }) => {
+        // A written month ("2 Dec 2026") reads the same whichever way round the locale puts day and month.
         const options = {
           day: "numeric",
-          month: "numeric",
+          month: "short",
           year: "numeric",
-          hour: "numeric",
-          minute: "numeric",
-          second: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
           hour12: twelve_hr,
         };
         row = row.original;
-        return <span className="activity-date-cell">{Intl.DateTimeFormat(localization, options).format(new Date(row.ActivityDateInserted))}</span>;
+        return <span className="activity-date-cell">{formatDate(row.ActivityDateInserted, options, { locale: localization || undefined })}</span>;
       },
     },
     {

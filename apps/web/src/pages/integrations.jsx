@@ -33,6 +33,7 @@ import {
   credentialState,
   displayUrl,
   filterApps,
+  appDisplayName,
   groupArrApps,
   healthSummary,
   healthTimeline,
@@ -111,6 +112,9 @@ function normalizeIntegrationTabSlug(value = "") {
   return aliases[normalized] || (integrationTabKeys.includes(normalized) ? normalized : "");
 }
 
+// Shown names come from the shared helper, so the cards and the search agree (Seerr/Overseerr).
+const appName = appDisplayName;
+
 const automationApps = [
   { name: "Sonarr", slug: "sonarr", purpose: "Series automation", accent: "#35c5f4" },
   { name: "SickChill", slug: "sickchill", purpose: "Series automation", accent: "#d35b5b" },
@@ -158,7 +162,7 @@ const firstRunIntegrationPickerOptions = [
   ...automationApps.map((app) => ({
     ...app,
     key: `arr:${app.slug}`,
-    label: app.name,
+    label: appName(app),
     description: app.purpose,
     kind: seerrAppNames.has(app.slug) ? "Requests" : "Arr Apps",
   })),
@@ -169,7 +173,7 @@ const firstRunIntegrationPickerOptions = [
 // First-run setup walks through the picker options one group at a time.
 const firstRunGroups = [
   { id: "arr", kind: "Arr Apps", label: "Arr apps", hint: "Library automation, indexers and subtitles." },
-  { id: "requests", kind: "Requests", label: "Requests", hint: "Jellyseerr or Overseerr, so requests show up in JellyGlance." },
+  { id: "requests", kind: "Requests", label: "Requests", hint: "Jellyseerr or Seerr/Overseerr, so requests show up in JellyGlance." },
   { id: "download", kind: "Download Clients", label: "Download clients", hint: "Torrent and Usenet clients. Add the same one more than once if you run several." },
   { id: "third", kind: "3rd party apps", label: "Other apps", hint: "Extra apps JellyGlance can show status for." },
 ];
@@ -223,7 +227,7 @@ function arrKind(app) {
 
 function arrDisplayName(app) {
   const label = String(app?.values?.label || "").trim();
-  return label || app?.name || "Arr";
+  return label || appName(app) || "Arr";
 }
 
 function nextArrLabel(name, existing = []) {
@@ -614,8 +618,8 @@ function AttentionStrip({ items, onJump, onRekey }) {
       <ul>
         {shown.map(({ tab, app }) => (
           <li key={app.instanceId}>
-            <button type="button" onClick={() => onJump(tab, app)} aria-label={t("INTEGRATIONS_PAGE.ATTENTION.JUMP", { name: app.values?.label || app.name })}>
-              {app.values?.label || app.name}
+            <button type="button" onClick={() => onJump(tab, app)} aria-label={t("INTEGRATIONS_PAGE.ATTENTION.JUMP", { name: app.values?.label || appName(app) })}>
+              {app.values?.label || appName(app)}
             </button>
           </li>
         ))}
@@ -662,7 +666,7 @@ function RekeyPanel({ apps, onSave, onCancel }) {
       <p>{t("INTEGRATIONS_PAGE.ATTENTION.REKEY_HELP")}</p>
       <ul>
         {apps.map((app) => {
-          const name = app.values?.label || app.name;
+          const name = app.values?.label || appName(app);
           return (
             <li key={app.instanceId}>
               <label htmlFor={`${uid}-${app.instanceId}`}>
@@ -801,9 +805,9 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
   const statusLabel = connected ? "Connected" : isSetUp ? "Not connected" : "Not set up";
   const statusKey = connected ? "is-connected" : isSetUp ? "is-disconnected" : "is-unset";
   const state = integrationState(app);
-  const displayName = type === "automation" ? arrDisplayName(app) : app.name;
+  const displayName = type === "automation" ? arrDisplayName(app) : appName(app);
   const subtitle = type === "download" ? app.protocol : app.purpose;
-  const showKindChip = type === "automation" && arrDisplayName(app) !== app.name;
+  const showKindChip = type === "automation" && arrDisplayName(app) !== appName(app);
   const urlState = urlStatus(values.url);
   const urlProblem = urlState === "invalid";
 
@@ -826,7 +830,7 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
           </span>
           <div>
             <h2>{displayName}</h2>
-            <p>{subtitle}{showKindChip ? ` · ${app.name}` : ""}</p>
+            <p>{subtitle}{showKindChip ? ` · ${appName(app)}` : ""}</p>
           </div>
           <span className={`integration-status ${statusKey}`} title={statusLabel}>
             <span className={`integration-status-light ${statusKey}`} aria-hidden="true" />
@@ -948,7 +952,7 @@ function IntegrationCard({ app, type, onChange, onRemove, onSave, onTest, onCopy
           <strong title={displayName}>{displayName}</strong>
           <span>
             {subtitle}
-            {showKindChip ? <span className="jg-int-chip">{t("INTEGRATIONS_PAGE.CARD.INSTANCE_OF", { app: app.name })}</span> : null}
+            {showKindChip ? <span className="jg-int-chip">{t("INTEGRATIONS_PAGE.CARD.INSTANCE_OF", { app: appName(app) })}</span> : null}
           </span>
         </div>
         <div className="jg-int-addr">
@@ -1573,6 +1577,24 @@ export default function Integrations({
   useEffect(() => {
     async function loadIntegrations() {
       if (firstRun && !loadedSavedIntegrations) {
+        // Setup can restore a backup or settings file before this step. If the server already has
+        // configured integrations, start from those: the blank templates below would be saved over
+        // them on the first change, erasing every address (only the encrypted keys survived).
+        try {
+          const response = await axios.get("/api/integrations", {
+            headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+          });
+          const saved = response.data || {};
+          const configured = ["arrApps", "clients", "thirdParty"]
+            .flatMap((list) => (Array.isArray(saved[list]) ? saved[list] : []))
+            .some((item) => item?.connected || String(item?.values?.url || "").trim());
+          if (configured) {
+            setLoadedSavedIntegrations(true);
+            return;
+          }
+        } catch {
+          /* nothing saved or not reachable: start from the blank templates */
+        }
         setArrApps(initialAutomationApps);
         setClients([]);
         setThirdParty(initialThirdPartyApps);

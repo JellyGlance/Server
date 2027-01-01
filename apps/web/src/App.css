@@ -633,6 +633,13 @@ select option:hover {
   padding: 12px 14px;
 }
 
+/* On phones Blobbo floats above the tab bar; leave room for it so the last card can scroll clear. */
+@media (max-width: 900px), (max-width: 1024px) and (hover: none) and (pointer: coarse) {
+  :root:has(.blobbo) .app-shell-main {
+    padding-bottom: calc(var(--jg-tabbar-h, 64px) + var(--jg-safe-bottom, 0px) + 96px);
+  }
+}
+
 /* While the install banner or a Blobbo tip floats bottom-right, leave room under the page so its
    last rows and buttons can always be scrolled clear of them. */
 :root:has(.pwa-install-banner, .blobbo-teaser) .app-shell-main {
@@ -656,8 +663,8 @@ select option:hover {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
 }
 
-/* While Blobbo's tour/tip card or chat is open it owns the corner; defer the install banner until it closes. */
-:root:has(.blobbo-teaser, .blobbo--open, .meet-blobbo-modal) .pwa-install-banner {
+/* While Blobbo's tour/tip card or chat, or a first-run dialog, is open, defer the install banner until it closes. */
+:root:has(.blobbo-teaser, .blobbo--open, .meet-blobbo-modal, .whats-new-modal) .pwa-install-banner {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;

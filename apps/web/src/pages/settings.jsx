@@ -52,6 +52,7 @@ const NotificationSettings = lazy(() => import("./components/settings/Notificati
 const JellyfinAdminSettings = lazy(() => import("./components/settings/JellyfinAdminSettings"));
 const JellyfinJobSchedules = lazy(() => import("./components/settings/JellyfinJobSchedules"));
 const BackupPage = lazy(() => import("./components/settings/backup_page"));
+const LockedSecretsNotice = lazy(() => import("./components/settings/LockedSecretsNotice"));
 const Logs = lazy(() => import("./components/settings/logs"));
 const KioskSettings = lazy(() => import("./components/settings/KioskSettings"));
 const StatusPageBuilder = lazy(() => import("./components/settings/StatusPageBuilder"));
@@ -294,6 +295,7 @@ export default function Settings() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState(() => getSettingsInitialTab(location));
   const [activeIntegrationTab, setActiveIntegrationTab] = useState(() => getSettingsIntegrationPathTab(location.pathname) || "media-server");
+  const [integrationsReloadKey, setIntegrationsReloadKey] = useState(0);
   const [permissions, setPermissions] = useState(null);
 
   useEffect(() => {
@@ -449,7 +451,9 @@ export default function Settings() {
       case "tabIntegrations":
         return (
           <SettingsPane>
-            <Integrations embedded activeTab={activeIntegrationTab} onTabChange={setIntegrationTab} />
+            {/* Remount Integrations after unlocking so it reloads the now-readable keys. */}
+            <LockedSecretsNotice onUnlocked={() => setIntegrationsReloadKey((value) => value + 1)} />
+            <Integrations key={integrationsReloadKey} embedded activeTab={activeIntegrationTab} onTabChange={setIntegrationTab} />
           </SettingsPane>
         );
       case "tabKeys":
@@ -497,6 +501,7 @@ export default function Settings() {
       case "tabBackup":
         return (
           <SettingsPane>
+            <LockedSecretsNotice />
             <BackupPage />
           </SettingsPane>
         );

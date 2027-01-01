@@ -2,7 +2,7 @@ import { useReducedEffects } from "../../../lib/use-reduced-effects";
 import { useEffect, useState } from "react";
 import { Button, Modal } from "react-bootstrap";
 import axios from "../../../lib/axios_instance";
-import { APP_VERSION_STORAGE_KEY, OPEN_BLOBBO_CHAT_EVENT, WHATS_NEW_DISMISSED_EVENT } from "../../../lib/events";
+import { APP_VERSION_STORAGE_KEY, MEET_BLOBBO_DISMISSED_EVENT, OPEN_BLOBBO_CHAT_EVENT, WHATS_NEW_DISMISSED_EVENT } from "../../../lib/events";
 import { markMeetBlobboSeen, shouldOfferMeetBlobbo, shouldWaitForWhatsNew } from "../../../lib/meet-blobbo";
 import { lookAssets, resolveLook } from "../../../lib/blobbo-looks";
 import { BLOBBO_PREFS_EVENT, getPrefs } from "../../../lib/blobbo-prefs";
@@ -95,6 +95,7 @@ export default function MeetBlobboModal({ enabled = true }) {
   function dismiss(openChat = false) {
     markMeetBlobboSeen();
     setShow(false);
+    window.dispatchEvent(new Event(MEET_BLOBBO_DISMISSED_EVENT));
     if (openChat) {
       window.dispatchEvent(new Event(OPEN_BLOBBO_CHAT_EVENT));
     }

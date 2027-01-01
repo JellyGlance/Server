@@ -30,7 +30,7 @@ const INTERVAL_OPTIONS = [
   { value: 168, label: "Weekly" },
 ];
 
-export default function JellyfinSyncImport() {
+export default function JellyfinSyncImport({ compact = false }) {
   const [settings, setSettings] = useState(null);
   const [users, setUsers] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
@@ -113,16 +113,19 @@ export default function JellyfinSyncImport() {
 
   return (
     <div className="legacy-import-page external-import-page">
-      <header className="settings-section-header">
-        <div>
-          <span>Watch data</span>
-          <h2>Jellyfin Import &amp; Sync</h2>
-          <p>
-            Read played and in-progress items straight from Jellyfin for every user, with no Playback Reporting plugin needed. Items a user already has
-            history for are skipped, so nothing is counted twice.
-          </p>
-        </div>
-      </header>
+      {/* The first-run wizard shows its own heading, so compact drops this one. */}
+      {!compact ? (
+        <header className="settings-section-header">
+          <div>
+            <span>Watch data</span>
+            <h2>Jellyfin Import &amp; Sync</h2>
+            <p>
+              Read played and in-progress items straight from Jellyfin for every user, with no Playback Reporting plugin needed. Items a user already has
+              history for are skipped, so nothing is counted twice.
+            </p>
+          </div>
+        </header>
+      ) : null}
 
       {message ? (
         <Alert variant={message.type} onClose={() => setMessage(null)} dismissible>

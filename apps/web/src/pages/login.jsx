@@ -129,15 +129,36 @@ function Login() {
     beginLogin(formValues.JS_USERNAME, formValues.JS_PASSWORD);
   }
 
+  // A first-run wizard link (?step=imports) survives signing in instead of being dropped by the redirect.
+  function withSetupStep(target) {
+    try {
+      const step = new URLSearchParams(window.location.search).get("step");
+      if (!step || !/^[a-z]+$/.test(step)) return target;
+      const url = new URL(target, window.location.origin);
+      url.searchParams.set("step", step);
+      return `${url.pathname}${url.search}${url.hash}`;
+    } catch {
+      return target;
+    }
+  }
+
   function redirectAfterLogin(nextConfig) {
     const role = nextConfig?.settings?.auth?.role || "";
     const permissions = nextConfig?.settings?.auth?.permissions || {};
     const ops = isOpsRole(role);
-    window.location.replace(workspaceHomePath(ops, getStoredWorkspaceMode(ops), permissions));
+    window.location.replace(withSetupStep(workspaceHomePath(ops, getStoredWorkspaceMode(ops), permissions)));
   }
 
   function startOidcLogin() {
     setProcessing(true);
+    // OIDC leaves the page and returns to the app root, so keep a wizard step (?step=imports) for this
+    // tab; the first-run wizard reads it back when the address no longer carries it.
+    try {
+      const step = new URLSearchParams(window.location.search).get("step");
+      if (step && /^[a-z]+$/.test(step)) sessionStorage.setItem("jellyglance-first-run-step", step);
+    } catch {
+      /* storage blocked: the wizard starts at its first step */
+    }
     setOidcStatus("");
     window.location.href = `${baseUrl}/auth/oidc/login`.replace(/\/{2,}/g, "/");
   }

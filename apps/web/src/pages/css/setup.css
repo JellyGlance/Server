@@ -3162,3 +3162,405 @@
   background: rgba(0, 0, 0, 0.25);
   color: #f8fafc;
 }
+
+/* One-time setup code for Database and Full restores. */
+.setup-restore-code {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.setup-restore-code > span {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.setup-restore-code input {
+  max-width: 240px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.setup-restore-code small {
+  color: var(--subtle-text-color, #a9b5c7);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.setup-restore-code code {
+  font-size: 0.76rem;
+}
+
+/* History import and first sync (steps 4 and 5): more room. The card was as narrow as the
+   integrations step, the four import sources squeezed into a 2x2 block beside the intro, and the
+   sections sat tight against each other. */
+@media (min-width: 981px) {
+  .setup-card:has(.setup-extras:not(.is-integrations-step)) {
+    width: min(1120px, calc(100vw - 40px));
+  }
+}
+
+.setup-extras:not(.is-integrations-step) {
+  gap: 18px;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-intro {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 0;
+  padding: 18px 20px;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-intro > div:first-child {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-intro span {
+  max-width: 72ch;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-source-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.setup-extras:not(.is-integrations-step) .setup-import-source-tabs button {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+/* Some logos (Jellystat) are light purple and fade into the purple selected tab; a dark backing keeps
+   every logo visible on both the selected and the plain tabs. */
+.setup-import-source-tabs .import-source-label img {
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(4, 7, 12, 0.55);
+}
+
+@media (max-width: 560px) {
+  .setup-extras:not(.is-integrations-step) .setup-import-source-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Inside the import panels: a little more room between the file tile, fields and actions. */
+.setup-extras:not(.is-integrations-step) .legacy-import-page {
+  gap: 16px;
+}
+
+.setup-extras:not(.is-integrations-step) .legacy-import-panel,
+.setup-extras:not(.is-integrations-step) .legacy-import-review {
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+/* First sync (step 5): a recap of what was set up beside the ordered list of what the sync does,
+   then what to expect. The old staggered fade-in left tiles half-faded in background tabs. */
+.setup-launch {
+  gap: 20px;
+  padding: 24px;
+}
+
+.setup-launch-hero h3 {
+  margin: 0 0 6px;
+}
+
+.setup-launch-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.setup-launch-body h4 {
+  margin: 0 0 12px;
+  color: #e2e8f0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.setup-launch-recap,
+.setup-launch-steps {
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.setup-launch-recap dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.setup-launch-recap dl > div {
+  display: grid;
+  gap: 2px;
+}
+
+.setup-launch-recap dt {
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.setup-launch-recap dd {
+  margin: 0;
+  color: #f1f5f9;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* The sync runs these in order, so they are numbered. */
+.setup-launch-steps ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: launch-step;
+}
+
+.setup-launch-steps li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  counter-increment: launch-step;
+}
+
+.setup-launch-steps li + li::before {
+  position: absolute;
+  top: -12px;
+  left: 17px;
+  width: 2px;
+  height: 12px;
+  background: rgba(var(--primary-light-rgb), 0.25);
+  content: "";
+}
+
+.setup-launch-steps .setup-launch-task-icon {
+  position: relative;
+}
+
+.setup-launch-steps .setup-launch-task-icon::after {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  content: counter(launch-step);
+}
+
+.setup-launch-steps strong {
+  display: block;
+  color: #f1f5f9;
+  font-size: 13px;
+}
+
+.setup-launch-steps small {
+  display: block;
+  margin-top: 2px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.setup-launch-note {
+  margin: 0;
+  color: #b4c0d4;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .setup-launch-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* First sync progress (shown after "Start first sync"). */
+.setup-launch-progress {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid rgba(var(--primary-light-rgb), 0.22);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.setup-launch-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setup-launch-progress-head strong {
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.setup-launch-progress-head span {
+  color: var(--primary-light-color, #c4b5fd);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+}
+
+.setup-launch-bar {
+  position: relative;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.setup-launch-bar > span {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary-color), var(--primary-light-color));
+  transition: width 0.6s ease;
+}
+
+.setup-launch-bar.is-running > span::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  content: "";
+  animation: setup-launch-shimmer 1.6s linear infinite;
+}
+
+.setup-launch-bar.is-complete > span {
+  background: linear-gradient(90deg, #22c55e, #4ade80);
+}
+
+.setup-launch-bar.is-finished_with_errors > span {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+@keyframes setup-launch-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.setup-launch-progress-steps {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-launch-progress-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.setup-launch-progress-steps strong {
+  display: block;
+  color: #e2e8f0;
+  font-size: 13px;
+}
+
+.setup-launch-progress-steps small {
+  display: block;
+  margin-top: 2px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.setup-launch-progress-steps li.is-pending strong {
+  color: #94a3b8;
+}
+
+.setup-launch-step-state {
+  position: relative;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+  margin-top: 1px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.is-running > .setup-launch-step-state {
+  border-color: rgba(var(--primary-light-rgb), 0.3);
+  border-top-color: var(--primary-light-color);
+  animation: setup-launch-spin 0.9s linear infinite;
+}
+
+.is-done > .setup-launch-step-state {
+  border-color: #22c55e;
+  background: #22c55e;
+}
+
+.is-done > .setup-launch-step-state::after {
+  content: "✓";
+}
+
+.is-failed > .setup-launch-step-state {
+  border-color: #f59e0b;
+  background: #f59e0b;
+}
+
+.is-failed > .setup-launch-step-state::after {
+  content: "!";
+}
+
+.is-skipped > .setup-launch-step-state::after {
+  color: #94a3b8;
+  content: "–";
+}
+
+@keyframes setup-launch-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-launch-bar > span,
+  .setup-launch-bar.is-running > span::after,
+  .is-running > .setup-launch-step-state {
+    transition: none;
+    animation: none;
+  }
+}

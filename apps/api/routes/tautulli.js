@@ -11,7 +11,11 @@ const { assertPathInside, fileRateLimit } = require("../utils/security");
 const router = express.Router();
 router.use(fileRateLimit);
 const DEFAULT_TAUTULLI_DIR = process.env.JS_TAUTULLI_BACKUP_DIR || "/mnt/Archive/Docker/Media/Tautulli";
-const UPLOAD_DIR = path.join(__dirname, "..", "backup-data", "tautulli-uploads");
+// Uploads only live until they are imported, so they go to the temp dir rather than the app
+// tree, which is read-only when the container runs as a non-root user.
+// Uploads wait here between upload, preview and import. An owner-only folder inside the app's config
+// directory, not a fixed name in the shared OS temp directory that another local user could create first.
+const UPLOAD_DIR = path.join(require("../utils/storage-paths").getConfigDir(), ".tautulli-uploads");
 const PYTHON_CANDIDATES = [
   process.env.JS_PYTHON_BIN,
   process.env.PYTHON_BIN,
@@ -64,7 +68,8 @@ function isTautulliBackup(fileName) {
   return /\.(db|db\.zip|zip)$/i.test(fileName);
 }
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(UPLOAD_DIR, { recursive: true, mode: 0o700 });
+fs.chmodSync(UPLOAD_DIR, 0o700);
 
 const upload = multer({
   storage: multer.diskStorage({

@@ -164,6 +164,15 @@
   align-items: start;
 }
 
+.users-management-grid.is-permissions-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Matches .users-page .users-primary-action.btn-primary so the open state is not overridden. */
+.users-page .users-primary-action.btn-primary.is-active {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
 .users-panel {
   min-width: 0;
   border-radius: 18px;

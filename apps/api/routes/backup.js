@@ -2,9 +2,8 @@ const express = require("express");
 const { Pool } = require("pg");
 const fs = require("fs");
 const path = require("path");
-const os = require("os");
 const zlib = require("zlib");
-const { randomUUID } = require("crypto");
+const { randomUUID, randomBytes, timingSafeEqual } = require("crypto");
 const multer = require("multer");
 const jwt = require("jsonwebtoken");
 
@@ -13,11 +12,13 @@ const triggertype = require("../logging/triggertype");
 const taskstate = require("../logging/taskstate");
 const taskName = require("../logging/taskName");
 const sanitizeFilename = require("../utils/sanitizer");
-const { getBackupDir } = require("../utils/storage-paths");
+const { getBackupDir, getConfigDir } = require("../utils/storage-paths");
 const { listBackupFiles, classifyBackupFile, normalizeRetention, isSafetyCopy, settleScans } = require("../utils/backup-files");
 const backupRun = require("../classes/backup-run");
 const scheduleList = require("../classes/backup-schedule-list");
 const { verifyZip } = require("../classes/backup-zip");
+// Saved-key recovery is Owner/Admin only, on top of the Settings permission the /backup mount checks.
+const { requireAdminSettings } = require("../classes/route-guards");
 const { uploadBackupRemote } = require("../classes/command-center");
 const { store: locationStore } = require("../classes/backup-copy");
 const backupLocations = require("../classes/backup-locations");
@@ -49,8 +50,10 @@ const jwtSecret = process.env.JWT_SECRET;
 
 // Restore function
 
-function readFile(filePath) {
-  const safePath = assertPathInside(getBackupDir(), filePath);
+// baseDir is the only folder the file may come from: the backups folder for Settings restores,
+// the first-run upload folder for setup restores.
+function readFile(filePath, baseDir = getBackupDir()) {
+  const safePath = assertPathInside(baseDir, filePath);
   return new Promise((resolve, reject) => {
     fs.readFile(safePath, (err, raw) => {
       if (err) {
@@ -184,7 +187,7 @@ async function restore(file, refLog, options = {}) {
   let jsonData;
 
   try {
-    jsonData = await readFile(file);
+    jsonData = options.jsonData || (await readFile(file, options.baseDir));
   } catch (err) {
     refLog.logData.push({
       color: "red",
@@ -350,6 +353,10 @@ async function runFirstRunRestore(filePath) {
   const refLog = { logData: [], uuid };
   Logging.insertLog(uuid, triggertype.Manual, taskName.restore);
 
+  // Read and parse the upload before clearing anything, so an unreadable or invalid file leaves the
+  // existing data in place.
+  const jsonData = await readFile(filePath, getFirstRunTempDir());
+
   const pool = createPool();
   try {
     await clearRestorableTables(pool);
@@ -359,7 +366,7 @@ async function runFirstRunRestore(filePath) {
   }
 
   try {
-    const restoreResult = await restore(filePath, refLog, { deferViewRefresh: true });
+    const restoreResult = await restore(filePath, refLog, { deferViewRefresh: true, jsonData });
     Logging.updateLog(uuid, refLog.logData, taskstate.SUCCESS);
     const config = await new configClass().getConfig();
     return {
@@ -1144,32 +1151,136 @@ router.post("/upload", (req, res) => {
 
 
 // First-run restores must never land in the live backup directory before we know
-// setup is still open (GHSA-pjwm-mr57-hjv4). Temp + random name, then unlink on failure.
-const firstRunTempDir = path.join(os.tmpdir(), "jellyglance-first-run");
+// setup is still open (GHSA-pjwm-mr57-hjv4). Random name, then unlink on failure.
+// The folder lives under the app's own config directory with owner-only permissions, not in the
+// shared OS temp directory, where other local users could read or pre-create files.
+let firstRunTempDir = null;
+function getFirstRunTempDir() {
+  if (!firstRunTempDir || !fs.existsSync(firstRunTempDir)) {
+    const dir = path.join(getConfigDir(), ".first-run-uploads");
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.chmodSync(dir, 0o700);
+    firstRunTempDir = dir;
+  }
+  return firstRunTempDir;
+}
 const firstRunStorage = multer.diskStorage({
   destination: function (req, file, cb) {
-    if (!fs.existsSync(firstRunTempDir)) {
-      fs.mkdirSync(firstRunTempDir, { recursive: true });
-    }
-    cb(null, firstRunTempDir);
+    cb(null, getFirstRunTempDir());
   },
   filename: function (req, file, cb) {
-    cb(null, `${randomUUID()}.json`);
+    cb(null, `${randomUUID()}${FIRST_RUN_EXTENSIONS[firstRunBackupKind(file.originalname)] || ".json"}`);
   },
 });
+
+// Setup accepts every backup JellyGlance makes: JSON (.json, .json.gz), Database (.dump) and Full (.zip).
+// Settings files (.jgsettings) have their own form and route.
+const FIRST_RUN_EXTENSIONS = { json: ".json", database: ".dump", full: ".zip" };
+
+function firstRunBackupKind(originalName) {
+  const kind = classifyBackupFile(sanitizeFilename(originalName || ""));
+  return Object.prototype.hasOwnProperty.call(FIRST_RUN_EXTENSIONS, kind) ? kind : null;
+}
 
 const firstRunUpload = multer({
   storage: firstRunStorage,
   fileFilter: function (req, file, cb) {
-    const safeName = sanitizeFilename(file.originalname);
-    if (!/\.json(\.gz)?$/i.test(safeName)) {
-      cb(new Error("Only JSON backup files can be uploaded"));
+    if (!firstRunBackupKind(file.originalname)) {
+      cb(new Error("Only JSON (.json, .json.gz), Database (.dump) or Full (.zip) backup files can be restored here"));
       return;
     }
     cb(null, true);
   },
-  limits: { fileSize: 1024 * 1024 * 512 },
+  // Database and Full backups hold the whole database, so they get more room than JSON exports.
+  limits: { fileSize: 1024 * 1024 * 1024 * 4 },
 });
+
+// Restoring a Database or Full backup runs the SQL inside it as the database user, so during setup
+// (before anyone can sign in) it needs a one-time code that only the person running the server can
+// see: printed in the server log at startup, or set with JG_SETUP_RESTORE_CODE. JSON restores only
+// insert rows and stay open as before.
+let setupRestoreCode = null;
+function getSetupRestoreCode() {
+  if (!setupRestoreCode) {
+    const fromEnv = String(process.env.JG_SETUP_RESTORE_CODE || "").trim().toUpperCase();
+    if (fromEnv) {
+      setupRestoreCode = fromEnv;
+    } else {
+      const raw = randomBytes(5).toString("hex").toUpperCase();
+      setupRestoreCode = `${raw.slice(0, 5)}-${raw.slice(5)}`;
+    }
+  }
+  return setupRestoreCode;
+}
+
+function setupRestoreCodeMatches(input) {
+  const expected = Buffer.from(getSetupRestoreCode());
+  const given = Buffer.from(String(input || "").trim().toUpperCase());
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+async function announceSetupRestoreCode() {
+  try {
+    const config = await new configClass().getConfig();
+    if ((config.state ?? 0) >= 2) return;
+    const shown = process.env.JG_SETUP_RESTORE_CODE ? "(set by JG_SETUP_RESTORE_CODE)" : getSetupRestoreCode();
+    console.log(`[SETUP] To restore a Database or Full backup from the setup page, enter this code: ${shown}`);
+  } catch {
+    /* config not readable yet: the code is still required, just not announced */
+  }
+}
+
+// Setup is not signed in, so a Full backup's unpacked database is capped as well as the upload:
+// twice the upload limit, as database dumps are already compressed and barely shrink in a zip.
+const FIRST_RUN_MAX_ENTRY_BYTES = 1024 * 1024 * 1024 * 8;
+
+// Reads the first bytes so a renamed file is caught before anything is restored.
+function readFileHead(filePath, length = 5) {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    const buffer = Buffer.alloc(length);
+    fs.readSync(fd, buffer, 0, length, 0);
+    fs.closeSync(fd);
+    return buffer;
+  } catch {
+    return Buffer.alloc(0);
+  }
+}
+
+async function checkFirstRunUpload(filePath, kind) {
+  if (kind === "database" && readFileHead(filePath).toString("latin1") !== "PGDMP") {
+    return "That file is not a PostgreSQL custom-format dump (.dump).";
+  }
+  if (kind === "full") {
+    const checked = await verifyZip(filePath, { maxEntryBytes: FIRST_RUN_MAX_ENTRY_BYTES });
+    if (!checked.ok) return `That zip is not a valid Full backup: ${checked.error}`;
+  }
+  return null;
+}
+
+// Database and Full backups go through the same restore as Settings > Backups: a compatibility check,
+// a safety copy of the current database, then one pg_restore in a transaction.
+// The caller holds fullRestoreRunning for the whole job (see firstRunRestoreHandler).
+async function runFirstRunDatabaseRestore(filePath) {
+  const uuid = randomUUID();
+  const refLog = { logData: [], uuid };
+  Logging.insertLog(uuid, triggertype.Manual, taskName.restore);
+  refLog.logData.push({ color: "yellow", Message: "First-run database restore" });
+  try {
+    const result = await fullBackup.restoreBackup(filePath, {
+      dir: getBackupDir(),
+      log: (message) => refLog.logData.push({ color: "dodgerblue", Message: message }),
+    });
+    refLog.logData.push({ color: "lawngreen", Message: "Restore Complete" });
+    Logging.updateLog(uuid, refLog.logData, taskstate.SUCCESS);
+    const config = await new configClass().getConfig().catch(() => ({}));
+    return { setupState: config.state ?? 0, restoredRows: null, wholeDatabase: true, safetyCopy: result.safetyCopy };
+  } catch (error) {
+    refLog.logData.push({ color: "red", Message: `Restore failed: ${error.message}` });
+    Logging.updateLog(uuid, refLog.logData, taskstate.FAILED);
+    throw error;
+  }
+}
 
 const discardFirstRunUpload = multer({
   storage: multer.memoryStorage(),
@@ -1180,7 +1291,7 @@ const discardFirstRunUpload = multer({
 function unlinkQuietly(filePath) {
   if (!filePath) return;
   const name = path.basename(String(filePath));
-  for (const root of [firstRunTempDir, getBackupDir()]) {
+  for (const root of [firstRunTempDir, getBackupDir()].filter(Boolean)) {
     if (path.resolve(String(filePath)) !== path.resolve(root, name)) continue;
     let safePath;
     try {
@@ -1261,17 +1372,60 @@ async function firstRunRestoreHandler(req, res) {
       await assertFirstRunAvailable();
 
       if (!req.file) {
-        res.status(400).json({ error: "No backup file received. Choose a .json backup file and try again." });
+        res.status(400).json({ error: "No backup file received. Choose a backup file and try again." });
         return;
       }
 
-      const filePath = req.file.path;
+      // Rebuild the path from our own temp folder and multer's random file name rather than trusting
+      // the path the upload reports, so every read and the restore stay inside firstRunTempDir.
       const filename = req.file.filename;
+      let filePath;
+      try {
+        filePath = safeJoin(getFirstRunTempDir(), filename);
+      } catch {
+        unlinkQuietly(req.file.path);
+        res.status(400).json({ error: "Invalid backup file name" });
+        return;
+      }
+      const kind = firstRunBackupKind(req.file.originalname) || "json";
+      const rejectUpload = (status, error) => {
+        unlinkQuietly(filePath);
+        res.status(status).json({ error });
+      };
+      if (kind !== "json" && !setupRestoreCodeMatches(req.body?.restoreCode)) {
+        rejectUpload(403, "Enter the setup code from the server log to restore a Database or Full backup.");
+        return;
+      }
+      // Cheap busy check first, so a running restore does not also pay for checking a new upload.
+      if (fullRestoreRunning) {
+        rejectUpload(409, "A restore is already running");
+        return;
+      }
+      const invalid = await checkFirstRunUpload(filePath, kind);
+      if (invalid) {
+        rejectUpload(400, invalid);
+        return;
+      }
+      // Checking a Full backup can take a while: setup may have finished meanwhile.
+      try {
+        await assertFirstRunAvailable();
+      } catch (setupClosed) {
+        rejectUpload(setupClosed.statusCode || 403, setupClosed.message || "Setup is already complete");
+        return;
+      }
+      // One restore at a time, whatever its kind. Taken with no await between check and set, and
+      // released when the job settles.
+      if (fullRestoreRunning) {
+        rejectUpload(409, "A restore is already running");
+        return;
+      }
+      fullRestoreRunning = true;
 
       setFirstRunRestoreStatus({
         status: "running",
         setupState: null,
         restoredRows: 0,
+        wholeDatabase: false,
         error: null,
       });
 
@@ -1281,17 +1435,19 @@ async function firstRunRestoreHandler(req, res) {
         filename,
       });
 
-      runFirstRunRestore(filePath)
+      (kind === "json" ? runFirstRunRestore(filePath) : runFirstRunDatabaseRestore(filePath))
         .then(async (restoreResult) => {
           unlinkQuietly(filePath);
           setFirstRunRestoreStatus({
             status: "complete",
             setupState: restoreResult?.setupState ?? 0,
             restoredRows: restoreResult?.restoredRows || 0,
+            wholeDatabase: Boolean(restoreResult?.wholeDatabase),
             error: null,
           });
           await addAuditEntry(req, "backup.first_run_restored", {
             filename,
+            kind,
             restoredRows: restoreResult?.restoredRows || 0,
             setupState: restoreResult?.setupState,
           }).catch(() => {});
@@ -1311,6 +1467,7 @@ async function firstRunRestoreHandler(req, res) {
             status: "failed",
             setupState: null,
             restoredRows: 0,
+            wholeDatabase: false,
             error: restoreError.message || "Restore failed",
           });
           sendUpdate("BackupRestore", {
@@ -1319,6 +1476,9 @@ async function firstRunRestoreHandler(req, res) {
             triggerType: triggertype.Manual,
             taskName: taskName.restore,
           });
+        })
+        .finally(() => {
+          fullRestoreRunning = false;
         });
     } catch (restoreError) {
       unlinkQuietly(req.file?.path);
@@ -1330,6 +1490,38 @@ async function firstRunRestoreHandler(req, res) {
   });
 }
 
+// Saved keys restored from a server with a different JWT_SECRET / INTEGRATION_SECRET_KEY cannot be read
+// here. status counts them; unlock takes the old server's secret once and re-encrypts them with this
+// server's key. The secret is only used in memory and never logged or stored.
+router.get("/secrets/status", requireAdminSettings, async (req, res) => {
+  try {
+    res.json(await require("../classes/secret-rekey").getLockedSecretStatus());
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Unable to check saved keys" });
+  }
+});
+
+router.post("/secrets/unlock", requireAdminSettings, async (req, res) => {
+  const secret = typeof req.body?.secret === "string" ? req.body.secret : "";
+  if (!secret.trim()) {
+    res.status(400).json({ error: "Enter the old server's JWT_SECRET or INTEGRATION_SECRET_KEY." });
+    return;
+  }
+  try {
+    const result = await require("../classes/secret-rekey").unlockSecrets(secret);
+    await addAuditEntry(req, "backup.secrets_unlocked", { unlocked: result.unlocked, stillLocked: result.stillLocked }).catch(() => {});
+    if (result.unlocked === 0) {
+      res.status(400).json({ ...result, error: "That secret did not unlock any saved keys. Check it is the one the backup's server used." });
+      return;
+    }
+    res.json(result);
+  } catch (error) {
+    console.error("[BACKUP] Unlocking saved keys failed:", error.message);
+    res.status(error.statusCode || 500).json({ error: error.statusCode ? error.message : "Unable to unlock saved keys" });
+  }
+});
+
 // Handle other routes
 router.use((req, res) => {
   res.status(404).send({ error: "Not Found" });
@@ -1340,3 +1532,4 @@ module.exports.firstRunRestoreHandler = firstRunRestoreHandler;
 module.exports.firstRunSettingsHandler = firstRunSettingsHandler;
 module.exports.getFirstRunRestoreStatusHandler = getFirstRunRestoreStatusHandler;
 module.exports.runFirstRunRestore = runFirstRunRestore;
+module.exports.announceSetupRestoreCode = announceSetupRestoreCode;

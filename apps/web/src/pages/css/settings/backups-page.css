@@ -2474,3 +2474,352 @@
   margin-left: 6px;
   vertical-align: middle;
 }
+
+/* ---------------------------------------------------------------------------------------------
+   Layout pass (1.4.6). The page used to float on the background: stats, notices, tabs and files
+   had no surfaces, so nothing grouped. Each part now sits in its own panel, in reading order:
+   status verdict, things that need a look, then the tabbed work area.
+   --------------------------------------------------------------------------------------------- */
+
+.bk-page {
+  gap: 16px;
+}
+
+.bk-page .bk-head h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+/* Status: the verdict line is the one loud element on the page. */
+.bk-page .bk-status {
+  --bk-tone: var(--bk-ok);
+  display: grid;
+  gap: 18px;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--bk-line);
+  border-left: 4px solid var(--bk-tone);
+  border-radius: var(--bk-card-radius);
+  background: var(--bk-surface);
+}
+
+.bk-page .bk-status.is-warn {
+  --bk-tone: var(--bk-warn);
+}
+
+.bk-page .bk-status.is-error {
+  --bk-tone: var(--bk-error);
+}
+
+.bk-page .bk-status-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.bk-page .bk-status-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--bk-tone);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bk-tone) 22%, transparent);
+}
+
+.bk-page .bk-status-verdict h2 {
+  margin: 0;
+  color: var(--bk-text);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.bk-page .bk-status-verdict p {
+  margin: 4px 0 0;
+  color: var(--bk-muted);
+  font-size: 0.88rem;
+}
+
+.bk-page .bk-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bk-accent-text);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.bk-page .bk-link:focus-visible {
+  border-radius: 4px;
+  outline: none;
+  box-shadow: var(--bk-focus);
+}
+
+.bk-page .bk-stats {
+  padding: 14px 0 0;
+  border-top: 1px solid var(--bk-line);
+}
+
+.bk-page .bk-stats span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.bk-page .bk-stats strong {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+/* Notices: one panel of rows, each with its action on the right. */
+.bk-page .bk-alerts {
+  display: grid;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-card-radius);
+  background: var(--bk-surface);
+  overflow: hidden;
+}
+
+.bk-page .bk-alerts:empty {
+  display: none;
+}
+
+.bk-page .bk-alerts > p {
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  color: var(--bk-text);
+  font-size: 0.86rem;
+}
+
+.bk-page .bk-alerts > p + p {
+  border-top: 1px solid var(--bk-line);
+}
+
+.bk-page .bk-alerts > p > svg {
+  margin-top: 0;
+  color: var(--bk-warn);
+}
+
+.bk-page .bk-alerts > p.bk-verify > svg {
+  color: var(--bk-muted);
+}
+
+.bk-page .bk-alerts > p.bk-verify.is-ok > svg {
+  color: var(--bk-ok);
+}
+
+.bk-page .bk-alerts > p.is-error > svg,
+.bk-page .bk-alerts > p.bk-verify.is-error > svg {
+  color: var(--bk-error);
+}
+
+.bk-page .bk-alerts > p > span {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.bk-page .bk-alerts > p > span > .bk-btn.is-small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Tabs: a real tab bar along the top of the work area. */
+.bk-page .bk-tabs {
+  gap: 4px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--bk-line);
+  border-radius: 0;
+  background: none;
+}
+
+.bk-page .bk-tabs button {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 10px 16px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: 0.92rem;
+}
+
+.bk-page .bk-tabs button:hover {
+  background: none;
+}
+
+.bk-page .bk-tabs button.is-active {
+  border-bottom-color: var(--bk-accent);
+  background: none;
+  box-shadow: none;
+  color: var(--bk-text);
+}
+
+.bk-page .bk-tabs button:focus-visible {
+  border-radius: 8px 8px 0 0;
+  outline: none;
+  box-shadow: var(--bk-focus);
+}
+
+/* Files: the list, safety copies and coverage share one panel. */
+.bk-page .bk-pane {
+  gap: 0;
+  border: 1px solid var(--bk-line);
+  border-radius: var(--bk-card-radius);
+  background: var(--bk-surface);
+  overflow: hidden;
+}
+
+.bk-page .bk-pane > .bk-section,
+.bk-page .bk-pane > :not(.bk-fold):not(.bk-section) {
+  padding: 16px 18px;
+}
+
+.bk-page .bk-pane > .bk-section + .bk-section,
+.bk-page .bk-pane > * + :not(.bk-fold) {
+  border-top: 1px solid var(--bk-line);
+}
+
+.bk-page .bk-section-head h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.bk-page .bk-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 36px 16px 28px;
+  text-align: center;
+}
+
+.bk-page .bk-empty > svg {
+  color: var(--bk-accent-text);
+  opacity: 0.8;
+}
+
+.bk-page .bk-empty strong {
+  font-size: 1rem;
+}
+
+.bk-page .bk-empty > span {
+  max-width: 44ch;
+  color: var(--bk-muted);
+  font-size: 0.88rem;
+}
+
+.bk-page .bk-empty > .bk-btn {
+  margin-top: 10px;
+}
+
+.bk-page .bk-fold {
+  margin: 0;
+  border-top: 1px solid var(--bk-line);
+}
+
+.bk-page .bk-fold > summary {
+  min-height: 52px;
+  padding: 6px 18px;
+}
+
+.bk-page .bk-fold > summary:hover {
+  background: color-mix(in srgb, var(--text-color) 4%, transparent);
+}
+
+.bk-page .bk-fold > summary:focus-visible {
+  outline: none;
+  box-shadow: inset var(--bk-focus);
+}
+
+.bk-page .bk-fold > summary span {
+  margin-left: auto;
+}
+
+.bk-page .bk-fold > :not(summary) {
+  margin-right: 18px;
+  margin-left: 18px;
+}
+
+.bk-page .bk-fold[open] {
+  padding-bottom: 14px;
+}
+
+@media (max-width: 700px) {
+  .bk-page .bk-status {
+    padding: 14px 14px 12px;
+  }
+
+  .bk-page .bk-status-verdict h2 {
+    font-size: 1.1rem;
+  }
+
+  .bk-page .bk-alerts > p > span > .bk-btn.is-small {
+    margin-left: 0;
+  }
+
+  .bk-page .bk-pane > .bk-section,
+  .bk-page .bk-pane > :not(.bk-fold):not(.bk-section) {
+    padding: 14px;
+  }
+}
+
+/* The verdict carries the colour; the numbers under it stay neutral. */
+.bk-page .bk-status .bk-stats strong {
+  color: var(--bk-text);
+}
+
+/* Safety copies fold inside the padded files section: bleed to the panel edges like the other fold. */
+.bk-page .bk-pane > .bk-section > .bk-fold {
+  margin: 12px -18px -16px;
+}
+
+@media (max-width: 700px) {
+  .bk-page .bk-pane > .bk-section > .bk-fold {
+    margin: 12px -14px -14px;
+  }
+}
+
+/* The schedule component stays mounted on every tab; on the others it renders nothing. */
+.bk-page .bk-schedule-host:empty {
+  display: none;
+}
+
+/* Phones: the three figures stack instead of truncating side by side. */
+@media (max-width: 560px) {
+  .bk-page .bk-status .bk-stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .bk-page .bk-status .bk-stats li,
+  .bk-page .bk-status .bk-stats li:first-child {
+    padding: 10px 0 0;
+    border-top: 1px solid var(--bk-line);
+    border-left: 0;
+  }
+
+  .bk-page .bk-status .bk-stats li:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+/* Row menus (copy, restore, delete) open below their button and must not be clipped by the panel. */
+.bk-page .bk-pane {
+  overflow: visible;
+}
+
+.bk-page .bk-pane > .bk-fold:last-child > summary {
+  border-radius: 0 0 var(--bk-card-radius) var(--bk-card-radius);
+}

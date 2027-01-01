@@ -1,4 +1,5 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lastPlayHint } from "../../../lib/empty-window";
 import { Link } from "react-router-dom";
 import { Blurhash } from "react-blurhash";
 import axios from "../../../lib/axios_instance";
@@ -160,7 +161,7 @@ function WidgetTitle({ icon: Icon, title, badge }) {
   );
 }
 
-export function PeakHoursWidget({ data, error }) {
+export function PeakHoursWidget({ data, error, lastPlayDays = null }) {
   const grid = data?.grid || [];
   const max = data?.max || 1;
   const busiest = data?.busiest;
@@ -171,7 +172,8 @@ export function PeakHoursWidget({ data, error }) {
       {error && !data ? <p className="home-widget-note">{error}</p> : null}
       {data && !data.total ? (
         <p className="home-widget-note home-heatmap-empty">
-          No plays in the last {data.days || 30} days yet. This fills in as people watch.
+          No plays in the last {data.days || 30} days yet.{" "}
+          {Number.isFinite(lastPlayDays) ? lastPlayHint(lastPlayDays) : "This fills in as people watch."}
         </p>
       ) : (
       <div className="home-heatmap" role="table" aria-label="Plays by weekday and hour">
@@ -243,15 +245,16 @@ function formatAiring(value, now = new Date(), allDay = false) {
 const UP_NEXT_MIN_TILE = 260;
 const UP_NEXT_GAP = 12;
 
-function useBalancedGrid(ref) {
+// Shared with other tile rows on Home (Watch tonight); each passes its own tile width and CSS variable.
+export function useBalancedGrid(ref, { minTile = UP_NEXT_MIN_TILE, gap = UP_NEXT_GAP, cssVar = "--up-next-cols", allowScroll = true, refreshKey = null } = {}) {
   useLayoutEffect(() => {
     const list = ref.current;
     if (!list || typeof ResizeObserver === "undefined") return undefined;
     const update = () => {
       const count = [...list.children].filter((child) => getComputedStyle(child).display !== "none").length;
-      const { columns, scroll } = balancedColumns(count, list.clientWidth, UP_NEXT_MIN_TILE, UP_NEXT_GAP);
-      list.style.setProperty("--up-next-cols", String(columns));
-      list.classList.toggle("is-scroll", scroll);
+      const { columns, scroll } = balancedColumns(count, list.clientWidth, minTile, gap);
+      list.style.setProperty(cssVar, String(columns));
+      if (allowScroll) list.classList.toggle("is-scroll", scroll);
     };
     const resize = new ResizeObserver(update);
     const mutation = new MutationObserver(update);
@@ -262,7 +265,7 @@ function useBalancedGrid(ref) {
       resize.disconnect();
       mutation.disconnect();
     };
-  }, [ref]);
+  }, [ref, minTile, gap, cssVar, allowScroll, refreshKey]);
 }
 
 // One short status line under the title. Stale calendars get a warning with a
@@ -347,7 +350,9 @@ export function DiskRunwayWidget({ data, error }) {
   if (forecast?.status === "filling") headline = forecast.beyondYear ? "Over a year of space left" : `About ${forecast.daysUntilFull} days until full`;
   else if (forecast?.status === "stable") headline = "Growth is flat, no end in sight";
   else if (forecast?.status === "full") headline = "Disk is full";
-  else if (forecast?.status === "no_disk") headline = "No disk report yet";
+  // No free-space figures from Sonarr/Radarr, but library sizes may still be known: say what is missing
+  // rather than "no report" above a list of sizes.
+  else if (forecast?.status === "no_disk") headline = (data?.libraries || []).length ? "Free space unknown" : "No disk report yet";
   else if (forecast?.status === "need_more_data") headline = "Needs more history";
   const perDay = forecast?.bytesPerDay ? `${formatBytes(forecast.bytesPerDay)} a day` : "";
   const libraries = data?.libraries || [];
@@ -363,8 +368,13 @@ export function DiskRunwayWidget({ data, error }) {
           </small>
         ) : perDay ? (
           <small>{perDay}</small>
+        ) : forecast?.status === "no_disk" && (data?.libraries || []).length ? (
+          <small>
+            Connect Sonarr or Radarr to forecast when the disk fills. <Link to="/settings/integrations">Integrations</Link>
+          </small>
         ) : null}
       </div>
+      {forecast?.status === "no_disk" && libraries.length ? <p className="home-runway-libraries-label">Library sizes</p> : null}
       {total ? (
         <div className="home-runway-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usedShare}>
           <span style={{ width: `${usedShare}%` }} />
@@ -502,7 +512,7 @@ export function DownloadQueueWidget({ data, error }) {
   );
 }
 
-// Latest Jellyseerr / Overseerr requests with status counts.
+// Latest Jellyseerr / Seerr/Overseerr requests with status counts.
 export function RequestsWidget({ data, error }) {
   const requests = Array.isArray(data?.requests) ? data.requests : [];
   const counts = requests.reduce((total, request) => {
@@ -536,7 +546,7 @@ export function RequestsWidget({ data, error }) {
         <p className="home-widget-note">
           {Array.isArray(data.sources) && !data.sources.length ? (
             <>
-              Connect Jellyseerr or Overseerr in <Link to="/integrations">Integrations</Link> to see requests here.
+              Connect Jellyseerr or Seerr/Overseerr in <Link to="/integrations">Integrations</Link> to see requests here.
             </>
           ) : (
             "No requests yet."

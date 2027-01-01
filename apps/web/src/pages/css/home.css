@@ -87,10 +87,6 @@
   margin-left: auto;
 }
 
-.home-action-menu-trigger {
-  display: none !important;
-}
-
 .home-order-toolbar strong {
   display: block;
   overflow: hidden;
@@ -917,6 +913,32 @@
   font-weight: 950;
 }
 
+.home-attention-list a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(254, 202, 202, 0.35);
+  text-underline-offset: 3px;
+}
+
+.home-attention-list a:hover {
+  text-decoration-color: currentColor;
+}
+
+.home-attention-dismiss-all {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(254, 202, 202, 0.72);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.home-attention-dismiss-all:hover {
+  color: #fecaca;
+  text-decoration: underline;
+}
+
 .home-trend-grid,
 .home-issue-grid {
   display: grid;
@@ -933,6 +955,11 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr));
   gap: 0.45rem;
+}
+
+/* Column count from useBalancedGrid so the last row is never a lone card. */
+.home-section-stack .home-watch-party-list.is-balanced {
+  grid-template-columns: repeat(var(--watch-tonight-cols, 1), minmax(0, 1fr));
 }
 
 .home-watch-party-list:has(> span:only-child) {
@@ -1889,23 +1916,9 @@
     font-size: 18px;
   }
 
-  .home-action-menu-trigger {
-    display: inline-flex !important;
-  }
-
   .home-order-actions {
-    display: none;
-    grid-column: 1 / -1;
-    grid-template-columns: 1fr;
-    gap: 8px;
-    padding: 8px;
-    border: 1px solid rgba(var(--primary-light-rgb), 0.2);
-    border-radius: 12px;
-    background: rgba(5, 8, 13, 0.94);
-  }
-
-  .home-order-actions.is-open {
-    display: grid;
+    display: flex;
+    margin-left: auto;
   }
 
   .home-order-toolbar button,

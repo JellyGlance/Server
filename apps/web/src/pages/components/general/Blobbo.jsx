@@ -6,7 +6,8 @@ import { askBlobbo, ALL_CHIPS, STARTER_CHIPS } from "../../../lib/blobbo-intents
 import { BLOBBO_HIDDEN_KEY, BLOBBO_SETTING_EVENT, isBlobboHidden } from "../../../lib/blobbo-settings";
 import { BLOBBO_LOOKS, getLook, lookAssets, resolveLook } from "../../../lib/blobbo-looks";
 import { BLOBBO_PREFS_EVENT, clearHistory, getFlag, getHistory, getPrefs, rememberQuestion, setFlag, setPref, speak } from "../../../lib/blobbo-prefs";
-import { OPEN_BLOBBO_CHAT_EVENT, OPEN_WHATS_NEW_EVENT } from "../../../lib/events";
+import { MEET_BLOBBO_DISMISSED_EVENT, OPEN_BLOBBO_CHAT_EVENT, OPEN_WHATS_NEW_EVENT, WHATS_NEW_DISMISSED_EVENT } from "../../../lib/events";
+import { shouldOfferMeetBlobbo, shouldWaitForWhatsNew } from "../../../lib/meet-blobbo";
 import { fetchActiveSessions, getCachedActiveSessions, subscribeActiveSessions } from "../../../lib/session-cache";
 import { BLOBBO_REACT_DURATION_MS, decideSessionReaction, sessionKeys } from "../../../lib/blobbo-session-react";
 import BlobboLook from "./BlobboLook";
@@ -91,6 +92,64 @@ function Heat({ cells }) {
   );
 }
 
+
+const TEASER_DISMISSED_SESSION_KEY = "jellyglance.blobbo.teaserDismissed";
+const FIRST_RUN_MODAL_SELECTOR = ".whats-new-modal, .meet-blobbo-modal";
+const FIRST_RUN_WAIT_LIMIT_MS = 20000;
+
+function teaserDismissedThisSession() {
+  try {
+    return sessionStorage.getItem(TEASER_DISMISSED_SESSION_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markTeaserDismissedThisSession() {
+  try {
+    sessionStorage.setItem(TEASER_DISMISSED_SESSION_KEY, "1");
+  } catch {
+    /* storage blocked: a greeting may come back on the next page load */
+  }
+}
+
+// Resolves once What's New and the Meet Blobbo intro are out of the way. Each is considered done when
+// it is dismissed, was already seen, or has not appeared within FIRST_RUN_WAIT_LIMIT_MS; an open
+// dialog always holds the greeting back. Returns the wait and a cleanup for its timers and listeners.
+function waitForFirstRunModals(version) {
+  let whatsNewPending = Boolean(version) && shouldWaitForWhatsNew(version);
+  let meetPending = Boolean(version) && shouldOfferMeetBlobbo(version);
+  const onWhatsNew = () => { whatsNewPending = false; };
+  const onMeet = () => { meetPending = false; };
+  window.addEventListener(WHATS_NEW_DISMISSED_EVENT, onWhatsNew);
+  window.addEventListener(MEET_BLOBBO_DISMISSED_EVENT, onMeet);
+  let timer = null;
+  const cleanup = () => {
+    if (timer) clearTimeout(timer);
+    window.removeEventListener(WHATS_NEW_DISMISSED_EVENT, onWhatsNew);
+    window.removeEventListener(MEET_BLOBBO_DISMISSED_EVENT, onMeet);
+  };
+  const startedAt = Date.now();
+  const ready = new Promise((resolve) => {
+    const check = () => {
+      const modalOpen = Boolean(document.querySelector(FIRST_RUN_MODAL_SELECTOR));
+      const timedOut = Date.now() - startedAt > FIRST_RUN_WAIT_LIMIT_MS;
+      if (!modalOpen && (timedOut || (!whatsNewPending && !meetPending))) {
+        // A short pause after a dialog closes so the greeting does not pop in on the same frame. A dialog
+        // reopened during the pause (What's New from the menu) sends it back to waiting.
+        timer = setTimeout(() => {
+          if (document.querySelector(FIRST_RUN_MODAL_SELECTOR)) check();
+          else resolve();
+        }, 600);
+        return;
+      }
+      timer = setTimeout(check, 500);
+    };
+    check();
+  });
+  return { ready, cleanup };
+}
+
 export default function Blobbo({ enabled = true, defaultOpen = false }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -109,6 +168,7 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
   const [moreTopics, setMoreTopics] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const [teaser, setTeaser] = useState(null);
+  const greetingConsumedRef = useRef(false);
   const [mood, setMood] = useState(null);
   const [reaction, setReaction] = useState(null);
   const sessionKeysRef = useRef(null);
@@ -140,9 +200,13 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
   }, []);
 
   // First greeting: welcome back after an upgrade, a tour for new installs, or the tip of the day.
+  // It waits its turn behind What's New and the Meet Blobbo intro, and once "Not now" is pressed
+  // no other greeting appears for the rest of this browser session.
   useEffect(() => {
     if (!enabled || hidden) return undefined;
+    if (teaserDismissedThisSession()) return undefined;
     let cancelled = false;
+    let cleanupWait = () => {};
     (async () => {
       let version = null;
       try {
@@ -151,6 +215,11 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
         /* version check is optional */
       }
       if (cancelled) return;
+      const wait = waitForFirstRunModals(version);
+      cleanupWait = wait.cleanup;
+      await wait.ready;
+      cleanupWait();
+      if (cancelled || greetingConsumedRef.current) return;
       const lastVersion = getFlag("lastVersion");
       if (version) setFlag("lastVersion", version);
       const today = new Date().toISOString().slice(0, 10);
@@ -163,7 +232,10 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
         setTeaser({ kind: "tip", text: `Tip of the day: ${tipText(tip).text}` });
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      cleanupWait();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, hidden]);
 
@@ -257,6 +329,8 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
   function openChat() {
     setOpen(true);
     setTeaser(null);
+    // Opening chat answers the greeting: one still waiting behind a dialog must not appear afterwards.
+    greetingConsumedRef.current = true;
     setMessages((m) => (m.length ? m : [{ from: "blobbo", ...greeting() }]));
   }
 
@@ -358,7 +432,7 @@ export default function Blobbo({ enabled = true, defaultOpen = false }) {
             {teaser.kind === "tour" && <button type="button" className="blobbo-btn blobbo-btn--primary" onClick={() => { openChat(); startTour(0); }}>Take the tour</button>}
             {teaser.kind === "tour" && <button type="button" className="blobbo-btn" onClick={() => { openChat(); startQuiz(0); }}>Quick quiz</button>}
             {teaser.kind === "tip" && <button type="button" className="blobbo-btn blobbo-btn--primary" onClick={openChat}>Ask Blobbo</button>}
-            <button type="button" className="blobbo-btn blobbo-btn--ghost" onClick={() => { setTeaser(null); if (teaser.kind === "tour") setFlag("tourDone", true); }}>Not now</button>
+            <button type="button" className="blobbo-btn blobbo-btn--ghost" onClick={() => { setTeaser(null); markTeaserDismissedThisSession(); if (teaser.kind === "tour") setFlag("tourDone", true); }}>Not now</button>
           </div>
         </div>
       )}

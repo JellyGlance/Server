@@ -7,6 +7,7 @@ import {
   displayUrl,
   failingInstanceIds,
   filterApps,
+  appDisplayName,
   matchesQuery,
   recentChecks,
   groupArrApps,
@@ -189,5 +190,15 @@ describe("recentChecks", () => {
     assert.equal(list.length, 4);
     assert.ok(new Date(list[0].checkedAt) >= new Date(list[3].checkedAt));
     assert.deepEqual(recentChecks(undefined), []);
+  });
+});
+
+describe("appDisplayName", () => {
+  test("shows Overseerr as Seerr/Overseerr and finds it by that name", () => {
+    const overseerr = { name: "Overseerr", slug: "overseerr", purpose: "Request management" };
+    assert.equal(appDisplayName(overseerr), "Seerr/Overseerr");
+    assert.equal(appDisplayName({ name: "Sonarr", slug: "sonarr" }), "Sonarr");
+    assert.equal(matchesQuery(overseerr, "Seerr/Overseerr"), true);
+    assert.equal(matchesQuery(overseerr, "overseerr"), true);
   });
 });
