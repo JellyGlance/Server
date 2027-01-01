@@ -78,7 +78,8 @@ jobs:
           BOT_LOGIN: jellyglance-security-bot[bot]
           SELF_JOB_NAME: Auto-merge Security Bot PRs
           SELF_WORKFLOW_PATH: .github/workflows/automerge-security-bot.yml
-          REQUIRED_WORKFLOWS: CI,JellyGlance Check Bot
+          # Workflow names separated by "|" (names can contain commas).
+          REQUIRED_WORKFLOWS: CI|JellyGlance Check Bot
           MERGE_METHOD: merge
         with:
           script: |
@@ -86,7 +87,7 @@ jobs:
             const botLogin = process.env.BOT_LOGIN;
             const selfJob = process.env.SELF_JOB_NAME;
             const selfPath = process.env.SELF_WORKFLOW_PATH;
-            const requiredWorkflows = process.env.REQUIRED_WORKFLOWS.split(',').map((s) => s.trim()).filter(Boolean);
+            const requiredWorkflows = process.env.REQUIRED_WORKFLOWS.split('|').map((s) => s.trim()).filter(Boolean);
             const titleRe = /^chore(\(.+\))?!?:/;
             const okConclusions = new Set(['success', 'neutral', 'skipped']);
 
@@ -161,6 +162,12 @@ jobs:
               const seen = new Set();
               for (const r of latest.values()) {
                 seen.add(r.name);
+                // A workflow that failed to start ran no tests (often one that does not apply to bot PRs).
+                // It only blocks when it is one of the required workflows.
+                if (r.conclusion === 'startup_failure' && !requiredWorkflows.includes(r.name)) {
+                  core.info(`ignoring workflow "${r.name}": it failed to start and is not required`);
+                  continue;
+                }
                 if (r.status !== 'completed') problems.push(`workflow "${r.name}" is ${r.status}`);
                 else if (!okConclusions.has(r.conclusion)) problems.push(`workflow "${r.name}" concluded ${r.conclusion}`);
               }
