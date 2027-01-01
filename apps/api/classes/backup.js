@@ -332,7 +332,9 @@ async function backup(refLog, options = {}) {
     );
     // Remember which schedule made each backup that is still there.
     const remaining = fs.readdirSync(backuppath).filter((name) => classifyBackupFile(name));
-    await admin.mergeSettings({ BackupOrigins: scheduleList.tidyOrigins(origins, remaining) });
+    await admin.updateSettings((stored) => {
+      stored.BackupOrigins = scheduleList.tidyOrigins({ ...(stored.BackupOrigins || {}), ...made }, remaining);
+    });
   } catch (error) {
     console.log(error);
     refLog.logData.push({

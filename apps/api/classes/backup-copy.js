@@ -7,6 +7,11 @@ const { createAdapters, describeError, testLocation, toolStatus } = require("./b
 function createLocationStore(deps = {}) {
   const getSettings = deps.getSettings || (() => require("./admin-history").getSettings());
   const mergeSettings = deps.mergeSettings || ((patch) => require("./admin-history").mergeSettings(patch));
+  // Locked read-modify-write (see app-settings.js), so the list is changed as stored now: a
+  // saved-key unlock or a copy finishing in the meantime is not undone.
+  const updateSettings =
+    deps.updateSettings ||
+    (deps.getSettings || deps.mergeSettings ? require("./app-settings").updateVia(getSettings, mergeSettings) : (mutate) => require("./admin-history").updateSettings(mutate));
   const encrypt = deps.encrypt || ((value) => require("./integration-store").encryptSecret(value));
   const decrypt = deps.decrypt || ((value) => require("./integration-store").decryptSecret(value));
   const adapters = deps.adapters || createAdapters();
@@ -21,11 +26,11 @@ function createLocationStore(deps = {}) {
     return run;
   }
 
-  async function load() {
-    const settings = (await getSettings().catch(() => ({}))) || {};
+  // Moves an old single destination into the list, in place. Call inside updateSettings.
+  function migrate(settings) {
     const migrated = locations.migrateLegacy(settings, { encrypt });
     if (migrated.changed) {
-      await mergeSettings({
+      Object.assign(settings, {
         [locations.SETTINGS_KEY]: migrated.locations,
         [locations.COPIES_KEY]: migrated.copies,
         [locations.LEGACY_KEY]: null,
@@ -35,31 +40,41 @@ function createLocationStore(deps = {}) {
     return { list: migrated.locations, copies: migrated.copies };
   }
 
+  async function load() {
+    const settings = (await getSettings().catch(() => ({}))) || {};
+    if (!locations.migrateLegacy(settings, { encrypt }).changed) return migrate(settings);
+    return updateSettings(migrate);
+  }
+
   async function list() {
     return serial(load);
   }
 
   async function save(input, id = null) {
-    return serial(async () => {
-      const { list: current } = await load();
-      const saved = id ? current.find((item) => item.id === id) : null;
-      if (id && !saved) return { ok: false, status: 404, errors: ["id"] };
-      if (!id && current.length >= locations.MAX_LOCATIONS) return { ok: false, status: 400, errors: ["limit"] };
-      const result = locations.normalizeLocation(input, { saved, encrypt, backupDir: backupDir() });
-      if (result.errors.length) return { ok: false, status: 400, errors: result.errors };
-      const next = saved ? current.map((item) => (item.id === id ? result.location : item)) : [...current, result.location];
-      await mergeSettings({ [locations.SETTINGS_KEY]: next });
-      return { ok: true, location: result.location };
-    });
+    return serial(() =>
+      updateSettings((settings) => {
+        const { list: current } = migrate(settings);
+        const saved = id ? current.find((item) => item.id === id) : null;
+        if (id && !saved) return { ok: false, status: 404, errors: ["id"] };
+        if (!id && current.length >= locations.MAX_LOCATIONS) return { ok: false, status: 400, errors: ["limit"] };
+        const result = locations.normalizeLocation(input, { saved, encrypt, backupDir: backupDir() });
+        if (result.errors.length) return { ok: false, status: 400, errors: result.errors };
+        settings[locations.SETTINGS_KEY] = saved ? current.map((item) => (item.id === id ? result.location : item)) : [...current, result.location];
+        return { ok: true, location: result.location };
+      })
+    );
   }
 
   async function remove(id) {
-    return serial(async () => {
-      const { list: current, copies } = await load();
-      if (!current.some((item) => item.id === id)) return { ok: false, status: 404 };
-      await mergeSettings({ [locations.SETTINGS_KEY]: current.filter((item) => item.id !== id), [locations.COPIES_KEY]: locations.forgetLocation(copies, id) });
-      return { ok: true };
-    });
+    return serial(() =>
+      updateSettings((settings) => {
+        const { list: current, copies } = migrate(settings);
+        if (!current.some((item) => item.id === id)) return { ok: false, status: 404 };
+        settings[locations.SETTINGS_KEY] = current.filter((item) => item.id !== id);
+        settings[locations.COPIES_KEY] = locations.forgetLocation(copies, id);
+        return { ok: true };
+      })
+    );
   }
 
   // Tests the form as typed; blank secrets fall back to the saved location with that id.
@@ -74,11 +89,11 @@ function createLocationStore(deps = {}) {
   }
 
   async function record(filename, location, result) {
-    await serial(async () => {
-      const settings = (await getSettings().catch(() => ({}))) || {};
-      const copies = locations.recordCopy(settings[locations.COPIES_KEY] || {}, filename, location, result, now().toISOString());
-      await mergeSettings({ [locations.COPIES_KEY]: copies });
-    });
+    await serial(() =>
+      updateSettings((settings) => {
+        settings[locations.COPIES_KEY] = locations.recordCopy(settings[locations.COPIES_KEY] || {}, filename, location, result, now().toISOString());
+      })
+    );
   }
 
   async function prune(location, plain, refLog) {
@@ -91,10 +106,11 @@ function createLocationStore(deps = {}) {
         refLog?.logData?.push({ color: "orange", Message: `Could not remove old copy ${filename} from ${location.name}: ${locations.scrubMessage(describeError(error), plain)}` });
         continue;
       }
-      await serial(async () => {
-        const fresh = (await getSettings().catch(() => ({}))) || {};
-        await mergeSettings({ [locations.COPIES_KEY]: locations.forgetCopy(fresh[locations.COPIES_KEY] || {}, filename, location.id) });
-      });
+      await serial(() =>
+        updateSettings((fresh) => {
+          fresh[locations.COPIES_KEY] = locations.forgetCopy(fresh[locations.COPIES_KEY] || {}, filename, location.id);
+        })
+      );
       refLog?.logData?.push({ color: "yellow", Message: `Removed old copy ${filename} from ${location.name}` });
     }
   }

@@ -1,4 +1,4 @@
-const { getSettings, mergeSettings } = require("./admin-history");
+const { getSettings, updateSettings } = require("./admin-history");
 
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 const DEFAULT_THEME = {
@@ -49,21 +49,22 @@ async function getUserPreferences(user) {
 }
 
 async function saveUserTheme(user, theme) {
-  const { key, preferences } = await getUserPreferenceRecord(user);
+  const { key } = await getUserPreferenceRecord(user);
   if (!key) {
     const error = new Error("Unable to identify the current user");
     error.statusCode = 401;
     throw error;
   }
   const nextTheme = normalizeTheme(theme);
-  const settings = await getSettings();
-  const map = { ...(settings.UserPreferences && typeof settings.UserPreferences === "object" ? settings.UserPreferences : {}) };
-  map[key] = {
-    ...preferences,
-    theme: nextTheme,
-    updatedAt: new Date().toISOString(),
-  };
-  await mergeSettings({ UserPreferences: map });
+  await updateSettings((settings) => {
+    const map = { ...(settings.UserPreferences && typeof settings.UserPreferences === "object" ? settings.UserPreferences : {}) };
+    map[key] = {
+      ...(map[key] && typeof map[key] === "object" ? map[key] : {}),
+      theme: nextTheme,
+      updatedAt: new Date().toISOString(),
+    };
+    settings.UserPreferences = map;
+  });
   return nextTheme;
 }
 
