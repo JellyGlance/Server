@@ -3,6 +3,7 @@
 const axios = require("axios");
 const timers = require("./timers");
 const db = require("../db");
+const { updateSettings } = require("./app-settings");
 const configClass = require("./config");
 const API = require("./api-loader");
 const { getIntegrations } = require("./integration-store");
@@ -115,13 +116,13 @@ async function getStatusConfig() {
 }
 
 async function saveStatusConfig(next = {}) {
-  const settings = await readSettings();
-  const current = normalizeConfig(settings.PublicStatus || {});
-  const merged = normalizeConfig({ ...current, ...next });
-  merged.maintenanceSince = merged.maintenanceActive ? (current.maintenanceActive && current.maintenanceSince) || new Date().toISOString() : null;
-  settings.PublicStatus = merged;
-  await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
-  return merged;
+  return updateSettings((settings) => {
+    const current = normalizeConfig(settings.PublicStatus || {});
+    const merged = normalizeConfig({ ...current, ...next });
+    merged.maintenanceSince = merged.maintenanceActive ? (current.maintenanceActive && current.maintenanceSince) || new Date().toISOString() : null;
+    settings.PublicStatus = merged;
+    return merged;
+  }, db);
 }
 
 // ---- uptime checks ----

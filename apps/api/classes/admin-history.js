@@ -1,4 +1,5 @@
 const db = require("../db");
+const { updateSettings } = require("./app-settings");
 
 const defaultAuditEntries = 100;
 const maxWebhookDeliveryEntries = 100;
@@ -31,8 +32,6 @@ async function mergeSettings(settings) {
 
 async function addAuditEntry(req, action, details = {}) {
   try {
-    const settings = await getSettings();
-    const current = Array.isArray(settings.AdminAuditLog) ? settings.AdminAuditLog : [];
     const entry = {
       action,
       actor: getActor(req),
@@ -40,8 +39,12 @@ async function addAuditEntry(req, action, details = {}) {
       details,
       timestamp: new Date().toISOString(),
     };
-    const retention = Math.min(2000, Math.max(20, Number(settings.AdminAuditRetention || defaultAuditEntries)));
-    await mergeSettings({ AdminAuditLog: [entry, ...current].slice(0, retention) });
+    // Prepended to the log as stored now, so two entries written at once are both kept.
+    await updateSettings((settings) => {
+      const current = Array.isArray(settings.AdminAuditLog) ? settings.AdminAuditLog : [];
+      const retention = Math.min(2000, Math.max(20, Number(settings.AdminAuditRetention || defaultAuditEntries)));
+      settings.AdminAuditLog = [entry, ...current].slice(0, retention);
+    }, db);
     return entry;
   } catch (error) {
     console.error("Unable to write admin audit log:", error.message);
@@ -56,19 +59,16 @@ async function getAuditLog() {
 
 async function addWebhookDelivery(entry) {
   try {
-    const settings = await getSettings();
-    const current = Array.isArray(settings.WebhookDeliveryHistory) ? settings.WebhookDeliveryHistory : [];
     const destination = redactDestination(entry.destination);
-    await mergeSettings({
-      WebhookDeliveryHistory: [
-        {
-          ...entry,
-          destination,
-          timestamp: entry.timestamp || new Date().toISOString(),
-        },
-        ...current,
-      ].slice(0, maxWebhookDeliveryEntries),
-    });
+    const delivery = {
+      ...entry,
+      destination,
+      timestamp: entry.timestamp || new Date().toISOString(),
+    };
+    await updateSettings((settings) => {
+      const current = Array.isArray(settings.WebhookDeliveryHistory) ? settings.WebhookDeliveryHistory : [];
+      settings.WebhookDeliveryHistory = [delivery, ...current].slice(0, maxWebhookDeliveryEntries);
+    }, db);
   } catch (error) {
     console.error("Unable to write webhook delivery history:", error.message);
   }

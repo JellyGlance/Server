@@ -3,6 +3,7 @@ const { mediaServerAuthHeaders, chooseServerType, withServerType, saveServerType
 const { publicAuth } = require("../classes/client-config");
 const { createHash, randomUUID } = require("crypto");
 const db = require("../db");
+const { mergeSettings, updateSettings } = require("../classes/app-settings");
 const jwt = require("jsonwebtoken");
 const configClass = require("../classes/config");
 const packageJson = require("../package.json");
@@ -569,20 +570,21 @@ async function completeMediaServerLogin(req, res, config, jellyfinUser, method, 
   }
 
   const defaultLabel = config.serverType === "emby" ? "Emby login" : "Jellyfin Quick Connect";
-  settings.auth = {
-    ...(settings.auth || {}),
-    mode: isFirstRunApproval ? "quick-connect" : settings.auth?.mode || "quick-connect",
-    label: isFirstRunApproval ? defaultLabel : settings.auth?.label || defaultLabel,
-  };
+  const withAuthMode = (current) => ({
+    ...(current.auth || {}),
+    mode: isFirstRunApproval ? "quick-connect" : current.auth?.mode || "quick-connect",
+    label: isFirstRunApproval ? defaultLabel : current.auth?.label || defaultLabel,
+  });
+  settings.auth = withAuthMode(settings);
 
   if (isFirstRunApproval) {
     settings.firstRunExtrasPending = true;
-    await db.query('UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3, settings=$4 where "ID"=1', [
-      "jellyfin-quick-connect",
-      null,
-      true,
-      settings,
-    ]);
+    // Written from the settings as stored now; `settings` came from the cached config.
+    await updateSettings(async (stored, { client }) => {
+      stored.auth = withAuthMode(stored);
+      stored.firstRunExtrasPending = true;
+      await client.query('UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3 where "ID"=1', ["jellyfin-quick-connect", null, true]);
+    }, db);
     console.log(`[SETUP-AUTH] ${method} saved first-run admin auth`);
   }
 
@@ -1030,22 +1032,21 @@ router.post("/setup-auth", async (req, res) => {
       return;
     }
 
-    const settings = config.settings || {};
-    let query = "";
-    let params = [];
+    // Applied to the settings as stored when saving, not to the cached config.
+    let applySettings = null;
+    let appUser = null;
     let tokenUsername = username || mode;
 
     if (mode === "quick-connect") {
-      settings.auth = {
-        ...(settings.auth || {}),
-        mode: "quick-connect",
-        label: "Jellyfin Login / Quick Connect",
+      applySettings = (settings) => {
+        settings.auth = {
+          ...(settings.auth || {}),
+          mode: "quick-connect",
+          label: "Jellyfin Login / Quick Connect",
+        };
+        settings.firstRunExtrasPending = true;
       };
-      settings.firstRunExtrasPending = true;
-
-      query =
-        'UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3, settings=$4 where "ID"=1';
-      params = ["jellyfin-quick-connect", null, true, settings];
+      appUser = "jellyfin-quick-connect";
       tokenUsername = "jellyfin-quick-connect";
     } else if (mode === "local") {
       if (!username || isEmptyPassword(password)) {
@@ -1053,26 +1054,23 @@ router.post("/setup-auth", async (req, res) => {
         return;
       }
 
-      settings.auth = {
-        mode: "local",
-        label: "Local JellyGlance login",
+      const localUser = {
+        id: randomUUID(),
+        username,
+        password: hashPassword(password),
+        role: "Admin",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
-      settings.firstRunExtrasPending = true;
-      settings.localUsers = [
-        ...(settings.localUsers || []).filter((user) => user.username !== username),
-        {
-          id: randomUUID(),
-          username,
-          password: hashPassword(password),
-          role: "Admin",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      ];
-
-      query =
-        'UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3, settings=$4 where "ID"=1';
-      params = ["local-auth", null, true, settings];
+      applySettings = (settings) => {
+        settings.auth = {
+          mode: "local",
+          label: "Local JellyGlance login",
+        };
+        settings.firstRunExtrasPending = true;
+        settings.localUsers = [...(settings.localUsers || []).filter((user) => user.username !== username), localUser];
+      };
+      appUser = "local-auth";
     } else if (mode === "oidc") {
       if (!clientId) {
         res.status(400).json({ errorMessage: "OIDC client ID is required" });
@@ -1085,7 +1083,7 @@ router.post("/setup-auth", async (req, res) => {
         return;
       }
 
-      settings.auth = {
+      const auth = {
         mode: "oidc",
         label: "OIDC / Authentik",
         issuerUrl: oidcTest.issuerUrl,
@@ -1095,18 +1093,21 @@ router.post("/setup-auth", async (req, res) => {
         discovery: oidcTest.discovery,
         ...pickOidcOptions(req.body),
       };
-      settings.firstRunExtrasPending = true;
-
-      query =
-        'UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3, settings=$4 where "ID"=1';
-      params = ["oidc", null, true, settings];
+      applySettings = (settings) => {
+        settings.auth = auth;
+        settings.firstRunExtrasPending = true;
+      };
+      appUser = "oidc";
       tokenUsername = "oidc";
     } else {
       res.status(400).json({ errorMessage: "Invalid authentication mode" });
       return;
     }
 
-    await db.query(query, params);
+    await updateSettings(async (settings, { client }) => {
+      applySettings(settings);
+      await client.query('UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3 where "ID"=1', [appUser, null, true]);
+    }, db);
     console.log(`[SETUP-AUTH] setup-auth saved mode=${mode}`);
     const token = await signSetupToken(tokenUsername);
     res.json({ token, mode });
@@ -1223,17 +1224,7 @@ router.post("/configSetup", async (req, res) => {
       const systemInfo = await API.systemInfo();
 
       if (systemInfo && systemInfo != {}) {
-        const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-        if (settingsjson.length > 0) {
-          const settings = settingsjson[0].settings || {};
-
-          settings.Tasks = systemInfo?.Id || null;
-
-          let query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-          await db.query(query, [settings]);
-        }
+        await mergeSettings({ Tasks: systemInfo?.Id || null }, db);
       }
 
       res.send(rows);
