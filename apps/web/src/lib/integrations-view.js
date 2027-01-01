@@ -124,10 +124,19 @@ export function configuredFirst(apps = []) {
 
 // Search text and status filter for the list tabs. The query matches the name, the label the user
 // gave it, the address and what the app does; "all" keeps every status.
+// Display names that differ from the stored name. Saved integrations keep their original name (it is
+// matched on), so renames happen only here: Overseerr is shown as Seerr/Overseerr since Seerr took over.
+const APP_DISPLAY_NAMES = { overseerr: "Seerr/Overseerr" };
+
+export function appDisplayName(app) {
+  const key = String(app?.slug || app?.name || "").toLowerCase();
+  return APP_DISPLAY_NAMES[key] || app?.name || "";
+}
+
 export function matchesQuery(app, query) {
   const needle = String(query || "").trim().toLowerCase();
   if (!needle) return true;
-  const haystack = [app?.name, app?.values?.label, app?.values?.url, app?.purpose, app?.protocol, app?.description, app?.slug]
+  const haystack = [app?.name, appDisplayName(app), app?.values?.label, app?.values?.url, app?.purpose, app?.protocol, app?.description, app?.slug]
     .map((part) => String(part || "").toLowerCase())
     .join(" ");
   return needle.split(/\s+/).every((word) => haystack.includes(word));

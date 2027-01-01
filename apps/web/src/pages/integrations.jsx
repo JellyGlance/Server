@@ -33,6 +33,7 @@ import {
   credentialState,
   displayUrl,
   filterApps,
+  appDisplayName,
   groupArrApps,
   healthSummary,
   healthTimeline,
@@ -111,14 +112,8 @@ function normalizeIntegrationTabSlug(value = "") {
   return aliases[normalized] || (integrationTabKeys.includes(normalized) ? normalized : "");
 }
 
-// Display names that differ from the stored name. Saved integrations keep their original name (it is
-// matched on), so renames happen only here (defined before the option lists below use it): Overseerr is shown as Seerr/Overseerr since Seerr took over.
-const APP_DISPLAY_NAMES = { overseerr: "Seerr/Overseerr" };
-
-function appName(app) {
-  const key = String(app?.slug || app?.name || "").toLowerCase();
-  return APP_DISPLAY_NAMES[key] || app?.name || "";
-}
+// Shown names come from the shared helper, so the cards and the search agree (Seerr/Overseerr).
+const appName = appDisplayName;
 
 const automationApps = [
   { name: "Sonarr", slug: "sonarr", purpose: "Series automation", accent: "#35c5f4" },

@@ -151,6 +151,14 @@ function Login() {
 
   function startOidcLogin() {
     setProcessing(true);
+    // OIDC leaves the page and returns to the app root, so keep a wizard step (?step=imports) for this
+    // tab; the first-run wizard reads it back when the address no longer carries it.
+    try {
+      const step = new URLSearchParams(window.location.search).get("step");
+      if (step && /^[a-z]+$/.test(step)) sessionStorage.setItem("jellyglance-first-run-step", step);
+    } catch {
+      /* storage blocked: the wizard starts at its first step */
+    }
     setOidcStatus("");
     window.location.href = `${baseUrl}/auth/oidc/login`.replace(/\/{2,}/g, "/");
   }

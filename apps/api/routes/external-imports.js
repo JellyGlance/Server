@@ -196,9 +196,20 @@ async function fetchJellyfinUsers() {
   return Array.isArray(users) ? users : [];
 }
 
+// Users JellyGlance has synced. On a fresh install (the setup wizard runs imports before the first
+// sync) that table is still empty, so ask the media server directly rather than offer no one.
 async function getKnownUsers() {
   const { rows } = await db.query('SELECT "Id", "Name" FROM jf_users ORDER BY "Name"');
-  return rows || [];
+  if (rows?.length) return rows;
+  try {
+    const users = await fetchJellyfinUsers();
+    return users
+      .filter((user) => user?.Id && user?.Name)
+      .map((user) => ({ Id: user.Id, Name: user.Name }))
+      .sort((a, b) => a.Name.localeCompare(b.Name));
+  } catch {
+    return [];
+  }
 }
 
 // Rows that would double count: same Id, or the same user already has a play of the same item
