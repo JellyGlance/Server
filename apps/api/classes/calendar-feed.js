@@ -1,7 +1,7 @@
 // Calendar extras: a private iCal feed of synced releases, and a once-a-day "airing today" digest
 // sent through the webhooks that subscribe to the calendar_digest event.
 const { randomBytes } = require("crypto");
-const { getSettings, saveSettings, getIntegrationData } = require("./integration-store");
+const { getSettings, saveSettings, updateSettings, getIntegrationData } = require("./integration-store");
 const { timingSafeEqualString } = require("../utils/security");
 
 const DEFAULT_DIGEST = { enabled: false, hour: 8, includeMissing: true, lastSentDate: null };
@@ -133,16 +133,17 @@ async function getDigestSettings() {
 }
 
 async function saveDigestSettings(input = {}) {
-  const current = await getDigestSettings();
-  const hour = Number.parseInt(input.hour ?? current.hour, 10);
-  const next = {
-    ...current,
-    enabled: input.enabled === undefined ? current.enabled : Boolean(input.enabled),
-    hour: Number.isFinite(hour) ? Math.min(23, Math.max(0, hour)) : current.hour,
-    includeMissing: input.includeMissing === undefined ? current.includeMissing : Boolean(input.includeMissing),
-  };
-  await saveSettings({ CalendarDigest: next });
-  return next;
+  return updateSettings((settings) => {
+    const current = { ...DEFAULT_DIGEST, ...(settings.CalendarDigest || {}) };
+    const hour = Number.parseInt(input.hour ?? current.hour, 10);
+    settings.CalendarDigest = {
+      ...current,
+      enabled: input.enabled === undefined ? current.enabled : Boolean(input.enabled),
+      hour: Number.isFinite(hour) ? Math.min(23, Math.max(0, hour)) : current.hour,
+      includeMissing: input.includeMissing === undefined ? current.includeMissing : Boolean(input.includeMissing),
+    };
+    return settings.CalendarDigest;
+  });
 }
 
 function localDayKey(date) {
@@ -196,7 +197,11 @@ async function sendDigest({ now = new Date(), force = false } = {}) {
   const manager = new WebhookManager();
   await manager.triggerEventWebhooks("calendar_digest", payload);
   if (typeof manager.flushCoalescedWebhooks === "function") await manager.flushCoalescedWebhooks();
-  if (!force) await saveSettings({ CalendarDigest: { ...settings, lastSentDate: localDayKey(now) } });
+  if (!force) {
+    await updateSettings((stored) => {
+      stored.CalendarDigest = { ...DEFAULT_DIGEST, ...(stored.CalendarDigest || {}), lastSentDate: localDayKey(now) };
+    });
+  }
   return payload;
 }
 

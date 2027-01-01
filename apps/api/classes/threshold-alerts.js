@@ -6,6 +6,7 @@ const axios = require("axios");
 const { arrLabel, kindOf } = require("./arr-instances");
 const { mediaServerAuthHeaders } = require("./server-type");
 const db = require("../db");
+const { mergeSettings, updateSettings } = require("./app-settings");
 const configClass = require("./config");
 const { getIntegrations, getIntegrationData } = require("./integration-store");
 const { sendUpdate } = require("../ws");
@@ -36,9 +37,16 @@ async function readSettings() {
 }
 
 async function writeSettingsKey(key, value) {
-  const settings = await readSettings();
-  settings[key] = value;
-  await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+  await mergeSettings({ [key]: value }, db);
+}
+
+// Adds entries (newest first) to the stored log as it is now, not as it was when delivery began.
+async function prependAlertLog(entries) {
+  if (!entries.length) return;
+  await updateSettings((settings) => {
+    const log = Array.isArray(settings.ThresholdAlertLog) ? settings.ThresholdAlertLog : [];
+    settings.ThresholdAlertLog = [...entries, ...log].slice(0, 60);
+  }, db);
 }
 
 function normalize(rules = {}) {
@@ -78,12 +86,13 @@ function withActionSecrets(nextRules = [], savedRules = []) {
 }
 
 async function saveAlertSettings(next = {}) {
-  const current = await getAlertSettings();
-  const merged = { ...current, ...next };
-  if (next.customRules) merged.customRules = withActionSecrets(next.customRules, current.customRules);
-  const saved = normalize(merged);
-  await writeSettingsKey("ThresholdAlerts", saved);
-  return saved;
+  return updateSettings((settings) => {
+    const current = normalize(settings.ThresholdAlerts);
+    const merged = { ...current, ...next };
+    if (next.customRules) merged.customRules = withActionSecrets(next.customRules, current.customRules);
+    settings.ThresholdAlerts = normalize(merged);
+    return settings.ThresholdAlerts;
+  }, db);
 }
 
 async function getAlertState() {
@@ -108,7 +117,7 @@ async function deliver(alerts, { rules = [] } = {}) {
   if (!alerts.length) return;
   const WebhookManager = require("./webhook-manager");
   const manager = new WebhookManager();
-  const log = await getAlertLog();
+  const log = [];
   const rulesById = new Map(rules.map((rule) => [rule.id, rule]));
   for (const alert of alerts) {
     const entry = { ...alert, at: new Date().toISOString() };
@@ -123,7 +132,7 @@ async function deliver(alerts, { rules = [] } = {}) {
       .catch((error) => console.error("[ALERTS] Webhook delivery failed:", error.message));
     console.log(`[ALERTS] ${alert.title}: ${alert.message}`);
   }
-  await writeSettingsKey("ThresholdAlertLog", log.slice(0, 60));
+  await prependAlertLog(log);
 }
 
 // ---- checks -------------------------------------------------------------
@@ -383,9 +392,7 @@ async function sendRuleTest(draft = {}) {
     at: new Date().toISOString(),
   };
   const results = rule.actions.length ? await Promise.all(rule.actions.map((action) => alertActions.sendAction(action, alert, { decrypt: decryptSecret }))) : [];
-  const log = await getAlertLog();
-  log.unshift({ ...alert, delivery: results });
-  await writeSettingsKey("ThresholdAlertLog", log.slice(0, 60));
+  await prependAlertLog([{ ...alert, delivery: results }]);
   sendUpdate("ThresholdAlert", { type: "Warning", title: alert.title, message: alert.message, alertType: "test" });
   return results;
 }

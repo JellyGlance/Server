@@ -1,5 +1,6 @@
 const { randomUUID } = require("crypto");
 const db = require("../db");
+const { mergeSettings, updateSettings } = require("./app-settings");
 const { hashPassword, isEmptyPassword } = require("../utils/security");
 const API = require("./api-loader");
 const { chooseServerType, withServerType, saveServerType } = require("./server-type");
@@ -59,12 +60,7 @@ async function bootstrapJellyfinFromEnv(row) {
   try {
     const systemInfo = await API.systemInfo();
     if (systemInfo && Object.keys(systemInfo).length > 0) {
-      const current = (await readAppConfigRow()) || {};
-      const settings = {
-        ...(current.settings || {}),
-        Tasks: systemInfo.Id || (current.settings || {}).Tasks,
-      };
-      await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+      if (systemInfo.Id) await mergeSettings({ Tasks: systemInfo.Id }, db);
     }
   } catch (error) {
     console.warn("[BOOTSTRAP] Unable to store Jellyfin system info:", error.message);
@@ -90,15 +86,14 @@ async function bootstrapLocalAuthFromEnv(row) {
   }
   const password = hashLocalPassword(rawPassword);
 
-  const settings = {
-    ...(row?.settings || {}),
-    auth: {
+  await updateSettings(async (settings, { client }) => {
+    settings.auth = {
       mode: "local",
       label: "Local JellyGlance login",
-    },
-    firstRunExtrasPending: true,
-    localUsers: [
-      ...((row?.settings || {}).localUsers || []).filter((user) => user.username !== username),
+    };
+    settings.firstRunExtrasPending = true;
+    settings.localUsers = [
+      ...(settings.localUsers || []).filter((user) => user.username !== username),
       {
         id: randomUUID(),
         username,
@@ -107,13 +102,9 @@ async function bootstrapLocalAuthFromEnv(row) {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       },
-    ],
-  };
-
-  await db.query(
-    'UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3, settings=$4 where "ID"=1',
-    ["local-auth", null, true, settings]
-  );
+    ];
+    await client.query('UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3 where "ID"=1', ["local-auth", null, true]);
+  }, db);
 
   return { applied: true };
 }
@@ -123,18 +114,17 @@ async function skipFirstRunExtras() {
   if (!row) return { applied: false };
 
   const completedAt = new Date().toISOString();
-  const settings = {
-    ...(row.settings || {}),
+  const patch = {
     firstRunExtrasPending: false,
     firstRunExtrasCompleted: true,
     firstRunExtrasCompletedAt: completedAt,
   };
 
   if (envFlag("JS_AUTO_START_SYNC")) {
-    settings.firstRunSyncStartedAt = completedAt;
+    patch.firstRunSyncStartedAt = completedAt;
   }
 
-  await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+  await mergeSettings(patch, db);
   return { applied: true, completedAt };
 }
 

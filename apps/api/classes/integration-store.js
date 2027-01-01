@@ -1,4 +1,5 @@
 const db = require("../db");
+const appSettings = require("./app-settings");
 const { normalizeArrApps, arrAppsChanged, matchExistingIntegration } = require("./arr-instances");
 const { createCipheriv, createDecipheriv, createHash, randomBytes } = require("crypto");
 
@@ -151,39 +152,51 @@ async function getSettings() {
   return settings;
 }
 
+// Replaces the given top-level keys. Only for values that don't come from what is stored now;
+// otherwise use updateSettings so a change committed since the read is not undone.
 async function saveSettings(settings) {
-  await db.query(
-    `
-      UPDATE app_config
-      SET settings = (COALESCE(settings, '{}'::json)::jsonb || $1::jsonb)::json
-      WHERE "ID" = 1
-    `,
-    [settings]
-  );
+  await appSettings.mergeSettings(settings, db);
 }
 
-async function getIntegrations() {
-  const settings = await getSettings();
-  const integrations = {
+// Changes settings in place under the row lock (see app-settings.js).
+function updateSettings(mutate) {
+  return appSettings.updateSettings(mutate, db);
+}
+
+function withDefaultIntegrations(settings) {
+  return {
     ...defaultIntegrations,
     ...(settings.Integrations || {}),
   };
+}
+
+async function getIntegrations() {
+  const integrations = withDefaultIntegrations(await getSettings());
   // Ids are fixed on the stored form, so a key that cannot be decrypted is written back as it was
   // instead of as an empty string. encryptSecret leaves already-encrypted values untouched.
-  const unique = normalizeArrApps(integrations);
+  let unique = normalizeArrApps(integrations);
   if (arrAppsChanged(integrations, unique)) {
     // Persist uniqued ids and stored kinds so a later read does not assign different ones.
-    await saveSettings({ Integrations: mapIntegrationSecrets(unique, encryptSecret) });
+    // Repeated under the lock so a save committed since the read above is not undone.
+    unique = await updateSettings((settings) => {
+      const current = withDefaultIntegrations(settings);
+      const repaired = normalizeArrApps(current);
+      if (arrAppsChanged(current, repaired)) settings.Integrations = mapIntegrationSecrets(repaired, encryptSecret);
+      return repaired;
+    });
   }
   return decryptIntegrations(unique);
 }
 
 async function saveIntegrations(integrations) {
-  const settings = await getSettings();
-  const currentIntegrations = {
-    ...defaultIntegrations,
-    ...(settings.Integrations || {}),
-  };
+  const savedIntegrations = await updateSettings((settings) => {
+    settings.Integrations = mergeIncomingIntegrations(withDefaultIntegrations(settings), integrations);
+    return settings.Integrations;
+  });
+  return decryptIntegrations(savedIntegrations);
+}
+
+function mergeIncomingIntegrations(currentIntegrations, integrations) {
   const nextIntegrations = {
     ...defaultIntegrations,
     ...(integrations || {}),
@@ -211,12 +224,10 @@ async function saveIntegrations(integrations) {
     });
   }
 
-  const savedIntegrations = mapIntegrationSecrets(
+  return mapIntegrationSecrets(
     normalizeArrApps(nextIntegrations),
     encryptSecret
   );
-  await saveSettings({ Integrations: savedIntegrations });
-  return decryptIntegrations(savedIntegrations);
 }
 
 async function getIntegrationData() {
@@ -249,14 +260,14 @@ async function getIntegrationData() {
 }
 
 async function saveIntegrationData(partialData) {
-  const settings = await getSettings();
-  const integrationData = {
-    ...defaultData,
-    ...(settings.IntegrationData || {}),
-    ...(partialData || {}),
-  };
-  await saveSettings({ IntegrationData: integrationData });
-  return integrationData;
+  return updateSettings((settings) => {
+    settings.IntegrationData = {
+      ...defaultData,
+      ...(settings.IntegrationData || {}),
+      ...(partialData || {}),
+    };
+    return settings.IntegrationData;
+  });
 }
 
 async function getIntegrationHealthHistory() {
@@ -265,15 +276,15 @@ async function getIntegrationHealthHistory() {
 }
 
 async function saveIntegrationHealthResults(results = []) {
-  const settings = await getSettings();
-  const currentHistory = Array.isArray(settings.IntegrationHealthHistory) ? settings.IntegrationHealthHistory : [];
   const historyEntries = results.map((result) => ({
     ...result,
     checkedAt: result.checkedAt || new Date().toISOString(),
   }));
-  const nextHistory = [...historyEntries, ...currentHistory].slice(0, maxHealthHistoryEntries);
-  await saveSettings({ IntegrationHealthHistory: nextHistory });
-  return nextHistory;
+  return updateSettings((settings) => {
+    const currentHistory = Array.isArray(settings.IntegrationHealthHistory) ? settings.IntegrationHealthHistory : [];
+    settings.IntegrationHealthHistory = [...historyEntries, ...currentHistory].slice(0, maxHealthHistoryEntries);
+    return settings.IntegrationHealthHistory;
+  });
 }
 
 module.exports = {
@@ -287,4 +298,5 @@ module.exports = {
   decryptSecret,
   getSettings,
   saveSettings,
+  updateSettings,
 };

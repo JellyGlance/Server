@@ -1,6 +1,6 @@
 // External list sources for collection builders: Trakt lists (API, needs a Trakt Client ID)
 // and public Letterboxd lists (read from the public list pages).
-const { getSettings, saveSettings } = require("./integration-store");
+const { getSettings, updateSettings } = require("./integration-store");
 
 const TRAKT_API = "https://api.trakt.tv";
 const MAX_LIST_ITEMS = 1000;
@@ -39,9 +39,10 @@ async function saveTraktClientId(value) {
       throw httpError(status === 403 || status === 401 ? "Trakt rejected that Client ID" : `Could not reach Trakt (${error.message})`, 400, "TRAKT_INVALID");
     }
   }
-  const settings = await getSettings();
-  const imports = settings.ExternalImports || {};
-  await saveSettings({ ExternalImports: { ...imports, trakt: { ...(imports.trakt || {}), clientId } } });
+  await updateSettings((settings) => {
+    const imports = settings.ExternalImports || {};
+    settings.ExternalImports = { ...imports, trakt: { ...(imports.trakt || {}), clientId } };
+  });
   return traktStatus();
 }
 

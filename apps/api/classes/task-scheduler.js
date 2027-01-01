@@ -1,6 +1,7 @@
 const timers = require("./timers");
 const TaskManager = require("./task-manager-singleton");
 const db = require("../db");
+const { updateSettings } = require("./app-settings");
 const TaskList = require("../global/task-list");
 const { sendUpdate } = require("../ws");
 const triggertype = require("../logging/triggertype");
@@ -155,10 +156,8 @@ class TaskScheduler {
 
   async updateIntervalsFromDB() {
     try {
-      const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-      if (settingsjson.length > 0) {
-        const settings = settingsjson[0].settings || {};
+      await updateSettings((settings, { exists }) => {
+        if (!exists) return;
 
         for (const taskEnumKey in this.defaultIntervals) {
           const taskSettings = settings.Tasks?.[taskEnumKey] || {};
@@ -181,10 +180,7 @@ class TaskScheduler {
           }
           settings.Tasks[taskEnumKey] = taskSettings;
         }
-
-        let query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-        await db.query(query, [settings]);
-      }
+      }, db);
     } catch (error) {
       console.log("Sync Task Settings Error: " + error);
     }

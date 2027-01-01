@@ -237,41 +237,46 @@ async function getUpgradeSchedule() {
 }
 
 async function saveUpgradeSchedule(input = {}) {
-  const { getSettings, saveSettings } = require("./integration-store");
-  const settings = await getSettings();
-  const current = { ...DEFAULT_UPGRADE_SCHEDULE, ...(settings.UpgradeSearchSchedule || {}) };
-  const perNight = Number.parseInt(input.perNight ?? current.perNight, 10);
-  const hour = Number.parseInt(input.hour ?? current.hour, 10);
-  const next = {
-    ...current,
-    enabled: input.enabled === undefined ? current.enabled : Boolean(input.enabled),
-    perNight: Number.isFinite(perNight) ? Math.min(50, Math.max(1, perNight)) : current.perNight,
-    minResolution: ["720p", "1080p", "4K"].includes(input.minResolution) ? input.minResolution : current.minResolution,
-    hour: Number.isFinite(hour) ? Math.min(23, Math.max(0, hour)) : current.hour,
-  };
-  await saveSettings({ UpgradeSearchSchedule: next });
+  const { updateSettings } = require("./integration-store");
+  await updateSettings((settings) => {
+    const current = { ...DEFAULT_UPGRADE_SCHEDULE, ...(settings.UpgradeSearchSchedule || {}) };
+    const perNight = Number.parseInt(input.perNight ?? current.perNight, 10);
+    const hour = Number.parseInt(input.hour ?? current.hour, 10);
+    settings.UpgradeSearchSchedule = {
+      ...current,
+      enabled: input.enabled === undefined ? current.enabled : Boolean(input.enabled),
+      perNight: Number.isFinite(perNight) ? Math.min(50, Math.max(1, perNight)) : current.perNight,
+      minResolution: ["720p", "1080p", "4K"].includes(input.minResolution) ? input.minResolution : current.minResolution,
+      hour: Number.isFinite(hour) ? Math.min(23, Math.max(0, hour)) : current.hour,
+    };
+  });
   return getUpgradeSchedule();
 }
 
 // Called by the background scheduler. Searches a few of the worst files each night,
 // skipping anything searched in the last 60 days so the whole list is worked through over time.
 async function maybeRunUpgradeBatch({ now = new Date(), force = false } = {}) {
-  const { getSettings, saveSettings } = require("./integration-store");
+  const { getSettings, updateSettings } = require("./integration-store");
   const settings = await getSettings();
   const schedule = { ...DEFAULT_UPGRADE_SCHEDULE, ...(settings.UpgradeSearchSchedule || {}) };
   if (!force && (!schedule.enabled || now.getHours() < schedule.hour || schedule.lastRunDate === localDay(now))) return null;
   // Automatic runs follow the same switch as other automatic Arr/Jellyfin jobs.
   if (!force && process.env.JG_DISABLE_SERVER_AUTOMATION === "1") return null;
-  const history = { ...(schedule.history || {}) };
   const cutoff = now.getTime() - RESEARCH_AFTER_DAYS * 86400000;
   const { items } = await findUpgrades({ minResolution: schedule.minResolution, limit: 2000 });
-  const due = items.filter((item) => !history[item.id] || new Date(history[item.id]).getTime() < cutoff).slice(0, schedule.perNight);
+  const seen = schedule.history || {};
+  const due = items.filter((item) => !seen[item.id] || new Date(seen[item.id]).getTime() < cutoff).slice(0, schedule.perNight);
   const result = await searchUpgrades(due.map((item) => item.id));
-  for (const row of [...result.searched, ...result.failed]) history[row.id] = now.toISOString();
-  // Keep the history bounded: drop entries older than the re-search window.
-  for (const [id, when] of Object.entries(history)) if (new Date(when).getTime() < cutoff) delete history[id];
   const lastResult = { at: now.toISOString(), searched: result.searched.length, failed: result.failed.length, titles: result.searched.slice(0, 10).map((row) => row.name) };
-  await saveSettings({ UpgradeSearchSchedule: { ...schedule, history, lastRunDate: force ? schedule.lastRunDate : localDay(now), lastResult } });
+  // The searches took a while: record them on the schedule as stored now, not as read above.
+  await updateSettings((stored) => {
+    const current = { ...DEFAULT_UPGRADE_SCHEDULE, ...(stored.UpgradeSearchSchedule || {}) };
+    const history = { ...(current.history || {}) };
+    for (const row of [...result.searched, ...result.failed]) history[row.id] = now.toISOString();
+    // Keep the history bounded: drop entries older than the re-search window.
+    for (const [id, when] of Object.entries(history)) if (new Date(when).getTime() < cutoff) delete history[id];
+    stored.UpgradeSearchSchedule = { ...current, history, lastRunDate: force ? current.lastRunDate : localDay(now), lastResult };
+  });
   return lastResult;
 }
 

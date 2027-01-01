@@ -5,6 +5,7 @@ const { randomUUID } = require("crypto");
 const axios = require("axios");
 
 const db = require("../db");
+const appSettings = require("../classes/app-settings");
 const configClass = require("../classes/config");
 const { encryptSecret, decryptSecret } = require("../classes/integration-store");
 
@@ -77,7 +78,10 @@ function finishJob(job, { result = null, error = null } = {}) {
 
 async function readSettings() {
   const { rows } = await db.query('SELECT settings FROM app_config WHERE "ID" = 1');
-  const settings = rows[0]?.settings || {};
+  return importSettings(rows[0]?.settings || {});
+}
+
+function importSettings(settings) {
   const imports = settings.ExternalImports || {};
   return {
     jellyfin: {
@@ -102,22 +106,16 @@ async function readSettings() {
   };
 }
 
-async function writeSettings(next) {
-  await db.query(
-    `
-      UPDATE app_config
-      SET settings = (COALESCE(settings, '{}'::json)::jsonb || jsonb_build_object('ExternalImports', $1::jsonb))::json
-      WHERE "ID" = 1
-    `,
-    [JSON.stringify(next)]
-  );
-  new configClass().clearCache();
-}
-
+// Runs the mutator on the import settings as stored now, under the row lock, so a sync that
+// finishes while the settings are being saved can't undo them (or the other way round).
 async function updateSettings(mutator) {
-  const current = await readSettings();
-  const next = (await mutator(current)) || current;
-  await writeSettings(next);
+  const next = await appSettings.updateSettings(async (settings) => {
+    const current = importSettings(settings);
+    const updated = (await mutator(current)) || current;
+    settings.ExternalImports = updated;
+    return updated;
+  }, db);
+  new configClass().clearCache();
   return next;
 }
 

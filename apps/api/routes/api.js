@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const db = require("../db");
+const { mergeSettings, updateSettings } = require("../classes/app-settings");
 const dbHelper = require("../classes/db-helper");
 
 const { randomUUID } = require("crypto");
@@ -5826,34 +5827,14 @@ router.post("/setconfig", async (req, res) => {
     const systemInfo = await API.systemInfo();
 
     if (systemInfo && systemInfo != {}) {
-      const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-      if (settingsjson.length > 0) {
-        const settings = settingsjson[0].settings || {};
-
-        settings.ServerID = systemInfo?.Id || null;
-
-        const query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-        await db.query(query, [settings]);
-      }
+      await mergeSettings({ ServerID: systemInfo?.Id || null }, db);
     }
 
     const admins = await API.getAdmins(true);
     const preferredAdmin = await new configClass().getPreferedAdmin();
     if (admins && admins.length > 0 && preferredAdmin && !admins.map((item) => item.Id).includes(preferredAdmin)) {
       const newAdmin = admins[0];
-      const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-      if (settingsjson.length > 0) {
-        const settings = settingsjson[0].settings || {};
-
-        settings.preferred_admin = { userid: newAdmin.Id, username: newAdmin.Name };
-
-        const query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-        await db.query(query, [settings]);
-      }
+      await mergeSettings({ preferred_admin: { userid: newAdmin.Id, username: newAdmin.Name } }, db);
     }
     res.send(rows);
   } catch (error) {
@@ -5871,7 +5852,7 @@ router.post("/setExternalUrl", async (req, res) => {
 
     const ExternalUrl = typeof req.body.ExternalUrl === "string" ? req.body.ExternalUrl.trim() : "";
     const config = await new configClass().getConfig();
-    const settings = config.settings || {};
+    let externalUrl = null;
 
     if (ExternalUrl) {
       const validation = await API.validateSettings(ExternalUrl, config.JF_API_KEY);
@@ -5883,16 +5864,16 @@ router.post("/setExternalUrl", async (req, res) => {
         });
         return;
       }
-      settings.EXTERNAL_URL = validation.cleanedUrl || ExternalUrl;
-    } else {
-      delete settings.EXTERNAL_URL;
+      externalUrl = validation.cleanedUrl || ExternalUrl;
     }
 
     try {
-      const query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-      await db.query(query, [settings]);
-      config.settings = settings;
+      // config.settings is cached: change only EXTERNAL_URL on the settings as stored now.
+      config.settings = await updateSettings((settings) => {
+        if (externalUrl) settings.EXTERNAL_URL = externalUrl;
+        else delete settings.EXTERNAL_URL;
+        return settings;
+      }, db);
       res.send(config);
     } catch (error) {
       res.status(503);
@@ -5915,17 +5896,12 @@ router.post("/setPreferredAdmin", async (req, res) => {
       return;
     }
 
-    const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-    if (settingsjson.length > 0) {
-      const settings = settingsjson[0].settings || {};
-
+    const exists = await updateSettings((settings, { exists }) => {
       settings.preferred_admin = { userid: userid, username: username };
+      return exists;
+    }, db);
 
-      let query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-      await db.query(query, [settings]);
-
+    if (exists) {
       res.send("Settings updated succesfully");
     } else {
       res.status(404);
@@ -5933,6 +5909,7 @@ router.post("/setPreferredAdmin", async (req, res) => {
     }
   } catch (error) {
     console.log(error);
+    if (!res.headersSent) res.status(503).send("Unable to save settings");
   }
 
   console.log(`ENDPOINT CALLED: /setconfig: `);
@@ -5968,33 +5945,32 @@ router.post("/setAuthMode", async (req, res) => {
       return;
     }
 
-    const settings = config.settings || {};
     const primaryLocalUser = ["jellyfin-quick-connect", "oidc", "local-auth"].includes(config.APP_USER) ? null : config.APP_USER;
-    let query = "";
-    let params = [];
+    // Run on the settings as stored when saving (config.settings is cached). Returns an error
+    // message to refuse the change.
+    let applyMode = null;
 
     if (mode === "quick-connect") {
-      settings.auth = {
-        ...(settings.auth || {}),
-        mode: "quick-connect",
-        label: "Jellyfin Login / Quick Connect",
+      applyMode = async (settings, client) => {
+        settings.auth = {
+          ...(settings.auth || {}),
+          mode: "quick-connect",
+          label: "Jellyfin Login / Quick Connect",
+        };
+        await client.query('UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3 where "ID"=1', ["jellyfin-quick-connect", null, true]);
       };
-
-      query = 'UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3, settings=$4 where "ID"=1';
-      params = ["jellyfin-quick-connect", null, true, settings];
     } else if (mode === "local") {
-      if (!(settings.localUsers || []).length && !primaryLocalUser) {
-        res.status(400).json({ errorMessage: "Create a local admin user on the Users page before enabling local login" });
-        return;
-      }
+      applyMode = async (settings, client) => {
+        if (!(settings.localUsers || []).length && !primaryLocalUser) {
+          return "Create a local admin user on the Users page before enabling local login";
+        }
 
-      settings.auth = {
-        mode: "local",
-        label: "Local JellyGlance login",
+        settings.auth = {
+          mode: "local",
+          label: "Local JellyGlance login",
+        };
+        await client.query('UPDATE app_config SET "APP_USER"=$1, "REQUIRE_LOGIN"=$2 where "ID"=1', [primaryLocalUser || "local-auth", true]);
       };
-
-      query = 'UPDATE app_config SET "APP_USER"=$1, "REQUIRE_LOGIN"=$2, settings=$3 where "ID"=1';
-      params = [primaryLocalUser || "local-auth", true, settings];
     } else if (mode === "oidc") {
       if (!clientId) {
         res.status(400).json({ errorMessage: "OIDC client ID is required" });
@@ -6007,30 +5983,34 @@ router.post("/setAuthMode", async (req, res) => {
         return;
       }
 
-      // The saved secret is never sent to the browser, so a blank field means "keep it".
-      // req.body.clearClientSecret switches a confidential client to a public (PKCE only) one.
-      const keptSecret =
-        !req.body.clearClientSecret && settings.auth?.mode === "oidc" && settings.auth?.clientId === clientId ? settings.auth.clientSecret : null;
-      settings.auth = {
-        mode: "oidc",
-        label: "OIDC / Authentik",
-        issuerUrl: oidcTest.issuerUrl,
-        clientId,
-        clientSecret: clientSecret ? encryptSecret(clientSecret) : keptSecret ? encryptSecret(keptSecret) : null,
-        redirectUri: redirectUri || null,
-        discovery: oidcTest.discovery,
-        ...(settings.auth?.mode === "oidc" ? authRouter.pickOidcOptions(settings.auth) : {}),
-        ...authRouter.pickOidcOptions(req.body),
+      applyMode = async (settings, client) => {
+        // The saved secret is never sent to the browser, so a blank field means "keep it".
+        // req.body.clearClientSecret switches a confidential client to a public (PKCE only) one.
+        const keptSecret =
+          !req.body.clearClientSecret && settings.auth?.mode === "oidc" && settings.auth?.clientId === clientId ? settings.auth.clientSecret : null;
+        settings.auth = {
+          mode: "oidc",
+          label: "OIDC / Authentik",
+          issuerUrl: oidcTest.issuerUrl,
+          clientId,
+          clientSecret: clientSecret ? encryptSecret(clientSecret) : keptSecret ? encryptSecret(keptSecret) : null,
+          redirectUri: redirectUri || null,
+          discovery: oidcTest.discovery,
+          ...(settings.auth?.mode === "oidc" ? authRouter.pickOidcOptions(settings.auth) : {}),
+          ...authRouter.pickOidcOptions(req.body),
+        };
+        await client.query('UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3 where "ID"=1', ["oidc", null, true]);
       };
-
-      query = 'UPDATE app_config SET "APP_USER"=$1, "APP_PASSWORD"=$2, "REQUIRE_LOGIN"=$3, settings=$4 where "ID"=1';
-      params = ["oidc", null, true, settings];
     } else {
       res.status(400).json({ errorMessage: "Invalid authentication mode" });
       return;
     }
 
-    await db.query(query, params);
+    const { settings, refused } = await updateSettings(async (settings, { client }) => ({ settings, refused: await applyMode(settings, client) }), db);
+    if (refused) {
+      res.status(400).json({ errorMessage: refused });
+      return;
+    }
     await addAuditEntry(req, "auth.mode.updated", { mode });
     res.json({ isValid: true, mode, settings: clientSettings(settings) });
   } catch (error) {
@@ -6126,7 +6106,9 @@ router.get("/userAccess", async (req, res) => {
     const roles = normalizeAccessRoles(settings);
     if (JSON.stringify(roles) !== JSON.stringify(settings.roles || [])) {
       settings.roles = roles;
-      await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+      await updateSettings((stored) => {
+        stored.roles = normalizeAccessRoles(stored);
+      }, db);
     }
     res.json({
       roles,
@@ -6153,21 +6135,21 @@ router.post("/roles", async (req, res) => {
       return;
     }
 
-    const config = await new configClass().getConfig();
-    const settings = config.settings || {};
-    const roles = normalizeAccessRoles(settings);
+    const settings = await updateSettings((settings) => {
+      const roles = normalizeAccessRoles(settings);
+      if (roles.some((existingRole) => existingRole.toLowerCase() === cleanRole.toLowerCase())) return null;
+      assertSafeObjectKey(cleanRole);
+      settings.roles = [...roles, cleanRole];
+      settings.rolePermissions = mutateSafeRecord(settings.rolePermissions, (map) => {
+        safeAssign(map, cleanRole, { ...DEFAULT_ROLE_PERMISSIONS.Viewer });
+      });
+      return settings;
+    }, db);
 
-    if (roles.some((existingRole) => existingRole.toLowerCase() === cleanRole.toLowerCase())) {
+    if (!settings) {
       res.status(409).json({ errorMessage: "That role already exists" });
       return;
     }
-
-    assertSafeObjectKey(cleanRole);
-    settings.roles = [...roles, cleanRole];
-    settings.rolePermissions = mutateSafeRecord(settings.rolePermissions, (map) => {
-      safeAssign(map, cleanRole, { ...DEFAULT_ROLE_PERMISSIONS.Viewer });
-    });
-    await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
     await addAuditEntry(req, "role.created", { role: cleanRole });
     res.status(201).json({ roles: settings.roles, rolePermissions: mergeRolePermissionMap(settings.rolePermissions) });
   } catch (error) {
@@ -6185,28 +6167,27 @@ router.delete("/roles/:role", async (req, res) => {
       return;
     }
 
-    const config = await new configClass().getConfig();
-    const settings = config.settings || {};
-    const roles = normalizeAccessRoles(settings);
-    settings.roles = roles.filter((existingRole) => existingRole !== role);
-    if (isSafeObjectKey(role)) {
-      settings.rolePermissions = mutateSafeRecord(settings.rolePermissions, (map) => {
-        safeDelete(map, role);
-      });
-    } else {
-      settings.rolePermissions = { ...(settings.rolePermissions || {}) };
-    }
+    const settings = await updateSettings((settings) => {
+      const roles = normalizeAccessRoles(settings);
+      settings.roles = roles.filter((existingRole) => existingRole !== role);
+      if (isSafeObjectKey(role)) {
+        settings.rolePermissions = mutateSafeRecord(settings.rolePermissions, (map) => {
+          safeDelete(map, role);
+        });
+      } else {
+        settings.rolePermissions = { ...(settings.rolePermissions || {}) };
+      }
 
-    settings.userRoles = Object.fromEntries(
-      Object.entries(settings.userRoles || {}).map(([userid, assignedRole]) => [userid, assignedRole === role ? "Viewer" : assignedRole])
-    );
-    settings.localUsers = (settings.localUsers || []).map((user) => ({
-      ...user,
-      role: user.role === role ? "Viewer" : user.role,
-      updatedAt: user.role === role ? new Date().toISOString() : user.updatedAt,
-    }));
-
-    await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+      settings.userRoles = Object.fromEntries(
+        Object.entries(settings.userRoles || {}).map(([userid, assignedRole]) => [userid, assignedRole === role ? "Viewer" : assignedRole])
+      );
+      settings.localUsers = (settings.localUsers || []).map((user) => ({
+        ...user,
+        role: user.role === role ? "Viewer" : user.role,
+        updatedAt: user.role === role ? new Date().toISOString() : user.updatedAt,
+      }));
+      return settings;
+    }, db);
     await addAuditEntry(req, "role.deleted", { role });
     res.json({ roles: settings.roles, rolePermissions: mergeRolePermissionMap(settings.rolePermissions) });
   } catch (error) {
@@ -6225,11 +6206,20 @@ router.patch("/roles/:role/permissions", async (req, res) => {
       return;
     }
 
-    const config = await new configClass().getConfig();
-    const settings = config.settings || {};
-    const roles = normalizeAccessRoles(settings);
+    const found = await updateSettings((settings) => {
+      const roles = normalizeAccessRoles(settings);
+      if (!roles.includes(role)) return false;
+      if (role === "Owner" || role === "Disabled") return true;
 
-    if (!roles.includes(role)) {
+      assertSafeObjectKey(role);
+      settings.roles = roles;
+      settings.rolePermissions = mutateSafeRecord(settings.rolePermissions, (map) => {
+        safeAssign(map, role, persistRolePermissions(role, permissions, map.get(role)));
+      });
+      return settings;
+    }, db);
+
+    if (!found) {
       res.status(404).json({ errorMessage: "Role not found" });
       return;
     }
@@ -6244,13 +6234,7 @@ router.patch("/roles/:role/permissions", async (req, res) => {
       return;
     }
 
-    assertSafeObjectKey(role);
-    settings.roles = roles;
-    settings.rolePermissions = mutateSafeRecord(settings.rolePermissions, (map) => {
-      safeAssign(map, role, persistRolePermissions(role, permissions, map.get(role)));
-    });
-
-    await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+    const settings = found;
     await addAuditEntry(req, "role.permissions.updated", { role, permissions: settings.rolePermissions[role] });
     res.json({ role, permissions: settings.rolePermissions[role] });
   } catch (error) {
@@ -6268,20 +6252,7 @@ router.post("/localUsers", async (req, res) => {
     }
 
     const config = await new configClass().getConfig();
-    const settings = config.settings || {};
-    const localUsers = settings.localUsers || [];
     const cleanRole = role || "Viewer";
-
-    if (!roleExists(settings, cleanRole)) {
-      res.status(400).json({ errorMessage: "Role not found" });
-      return;
-    }
-
-    if (config.APP_USER === username || localUsers.some((user) => user.username === username)) {
-      res.status(409).json({ errorMessage: "A local user with that username already exists" });
-      return;
-    }
-
     const nextUser = {
       id: randomUUID(),
       username,
@@ -6291,8 +6262,20 @@ router.post("/localUsers", async (req, res) => {
       updatedAt: new Date().toISOString(),
     };
 
-    settings.localUsers = [...localUsers, nextUser];
-    await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+    const refused = await updateSettings((settings) => {
+      const localUsers = settings.localUsers || [];
+      if (!roleExists(settings, cleanRole)) return [400, "Role not found"];
+      if (config.APP_USER === username || localUsers.some((user) => user.username === username)) {
+        return [409, "A local user with that username already exists"];
+      }
+      settings.localUsers = [...localUsers, nextUser];
+      return null;
+    }, db);
+
+    if (refused) {
+      res.status(refused[0]).json({ errorMessage: refused[1] });
+      return;
+    }
     await addAuditEntry(req, "local_user.created", { username, role: nextUser.role });
     res.status(201).json({ ...nextUser, password: undefined });
   } catch (error) {
@@ -6305,32 +6288,29 @@ router.patch("/localUsers/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const { role, password } = req.body;
-    const config = await new configClass().getConfig();
-    const settings = config.settings || {};
-    const localUsers = settings.localUsers || [];
-    const userIndex = localUsers.findIndex((user) => user.id === id);
+    const passwordHash = password ? hashPassword(password) : null;
+    const { refused, user } = await updateSettings((settings) => {
+      const localUsers = settings.localUsers || [];
+      const userIndex = localUsers.findIndex((user) => user.id === id);
+      if (userIndex === -1) return { refused: [404, "Local user not found"] };
+      if (role && !roleExists(settings, role)) return { refused: [400, "Role not found"] };
 
-    if (userIndex === -1) {
-      res.status(404).json({ errorMessage: "Local user not found" });
+      localUsers[userIndex] = {
+        ...localUsers[userIndex],
+        role: role || localUsers[userIndex].role,
+        password: passwordHash || localUsers[userIndex].password,
+        updatedAt: new Date().toISOString(),
+      };
+      settings.localUsers = localUsers;
+      return { user: localUsers[userIndex] };
+    }, db);
+
+    if (refused) {
+      res.status(refused[0]).json({ errorMessage: refused[1] });
       return;
     }
-
-    if (role && !roleExists(settings, role)) {
-      res.status(400).json({ errorMessage: "Role not found" });
-      return;
-    }
-
-    localUsers[userIndex] = {
-      ...localUsers[userIndex],
-      role: role || localUsers[userIndex].role,
-      password: password ? hashPassword(password) : localUsers[userIndex].password,
-      updatedAt: new Date().toISOString(),
-    };
-
-    settings.localUsers = localUsers;
-    await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
-    await addAuditEntry(req, "local_user.updated", { username: localUsers[userIndex].username, role: localUsers[userIndex].role, passwordChanged: Boolean(password) });
-    res.json({ ...localUsers[userIndex], password: undefined });
+    await addAuditEntry(req, "local_user.updated", { username: user.username, role: user.role, passwordChanged: Boolean(password) });
+    res.json({ ...user, password: undefined });
   } catch (error) {
     console.log(error);
     res.status(500).json({ errorMessage: "Unable to update local user" });
@@ -6357,12 +6337,9 @@ router.patch("/primaryLocalPassword", async (req, res) => {
 router.delete("/localUsers/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const config = await new configClass().getConfig();
-    const settings = config.settings || {};
-    const localUsers = settings.localUsers || [];
-    settings.localUsers = localUsers.filter((user) => user.id !== id);
-
-    await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
+    await updateSettings((settings) => {
+      settings.localUsers = (settings.localUsers || []).filter((user) => user.id !== id);
+    }, db);
     await addAuditEntry(req, "local_user.deleted", { id });
     res.json({ isValid: true });
   } catch (error) {
@@ -6381,20 +6358,19 @@ router.patch("/userRoles/:userid", async (req, res) => {
       return;
     }
 
-    const config = await new configClass().getConfig();
-    const settings = config.settings || {};
+    const saved = await updateSettings((settings) => {
+      if (!roleExists(settings, role)) return false;
+      assertSafeObjectKey(userid);
+      settings.userRoles = mutateSafeRecord(settings.userRoles, (map) => {
+        safeAssign(map, userid, role);
+      });
+      return true;
+    }, db);
 
-    if (!roleExists(settings, role)) {
+    if (!saved) {
       res.status(400).json({ errorMessage: "Role not found" });
       return;
     }
-
-    assertSafeObjectKey(userid);
-    settings.userRoles = mutateSafeRecord(settings.userRoles, (map) => {
-      safeAssign(map, userid, role);
-    });
-
-    await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
     await addAuditEntry(req, "jellyfin_user.role.updated", { userid, role });
     res.json({ userid, role });
   } catch (error) {
@@ -6465,11 +6441,7 @@ router.post("/setExcludedLibraries", async (req, res) => {
     return;
   }
 
-  const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-  if (settingsjson.length > 0) {
-    const settings = settingsjson[0].settings || {};
-
+  const exists = await updateSettings((settings, { exists }) => {
     let libraries = settings.ExcludedLibraries || [];
     if (libraries.includes(libraryID)) {
       libraries = libraries.filter((item) => item !== libraryID);
@@ -6477,11 +6449,10 @@ router.post("/setExcludedLibraries", async (req, res) => {
       libraries.push(libraryID);
     }
     settings.ExcludedLibraries = libraries;
+    return exists;
+  }, db).catch(() => false);
 
-    let query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-    await db.query(query, [settings]);
-
+  if (exists) {
     res.send("Settings updated succesfully");
   } else {
     res.status(404);
@@ -6491,16 +6462,14 @@ router.post("/setExcludedLibraries", async (req, res) => {
 
 router.post("/library-display-settings", async (req, res) => {
   const { showLibraryCardNames } = req.body || {};
-  const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
+  const { rows: found } = await db.query('SELECT 1 FROM app_config where "ID"=1');
 
-  if (settingsjson.length > 0) {
-    const settings = settingsjson[0].settings || {};
-    settings.ShowLibraryCardNames = showLibraryCardNames !== false;
+  if (found?.length > 0) {
+    const ShowLibraryCardNames = showLibraryCardNames !== false;
+    await mergeSettings({ ShowLibraryCardNames }, db);
+    await addAuditEntry(req, "library.display_settings.updated", { showLibraryCardNames: ShowLibraryCardNames });
 
-    await db.query('UPDATE app_config SET settings=$1 where "ID"=1', [settings]);
-    await addAuditEntry(req, "library.display_settings.updated", { showLibraryCardNames: settings.ShowLibraryCardNames });
-
-    res.send({ showLibraryCardNames: settings.ShowLibraryCardNames });
+    res.send({ showLibraryCardNames: ShowLibraryCardNames });
   } else {
     res.status(404);
     res.send({ error: "Settings not found" });
@@ -6532,11 +6501,8 @@ router.post("/setUntrackedUsers", async (req, res) => {
     return res.send("No Valid User ID provided");
   }
 
-  const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-  if (settingsjson.length > 0) {
-    const settings = settingsjson[0].settings || {};
-
+  const excludedUsers = await updateSettings((settings, { exists }) => {
+    if (!exists) return null;
     let excludedUsers = settings.ExcludedUsers || [];
     if (excludedUsers.includes(userId)) {
       excludedUsers = excludedUsers.filter((item) => item !== userId);
@@ -6544,11 +6510,10 @@ router.post("/setUntrackedUsers", async (req, res) => {
       excludedUsers.push(userId);
     }
     settings.ExcludedUsers = excludedUsers;
+    return excludedUsers;
+  }, db).catch(() => null);
 
-    let query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-    await db.query(query, [settings]);
-
+  if (excludedUsers) {
     res.json(excludedUsers);
   } else {
     res.status(404);
@@ -6707,10 +6672,8 @@ router.post("/setTaskSettings", async (req, res) => {
   }
 
   try {
-    const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-    if (settingsjson.length > 0) {
-      const settings = settingsjson[0].settings || {};
+    const settings = await updateSettings((settings, { exists }) => {
+      if (!exists) return null;
       if (!settings.Tasks) {
         settings.Tasks = {};
       }
@@ -6721,10 +6684,10 @@ router.post("/setTaskSettings", async (req, res) => {
         current.Interval = Interval;
         safeAssign(map, taskname, current);
       });
+      return settings;
+    }, db);
 
-      let query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-      await db.query(query, [settings]);
+    if (settings) {
       const taskScheduler = new TaskScheduler().getInstance();
       await taskScheduler.updateIntervalsFromDB();
       await taskScheduler.getTaskHistory();
@@ -6792,21 +6755,17 @@ router.post("/setActivityMonitorSettings", async (req, res) => {
   }
 
   try {
-    const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
+    const { rows: found } = await db.query('SELECT 1 FROM app_config where "ID"=1');
 
-    if (settingsjson.length > 0) {
-      const settings = settingsjson[0].settings || {};
-
-      settings.ActivityMonitorPolling = {
+    if (found?.length > 0) {
+      const ActivityMonitorPolling = {
         activeSessionsInterval: activeSessionsInterval,
         idleInterval: idleInterval,
       };
-
-      let query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-      await db.query(query, [settings]);
+      await mergeSettings({ ActivityMonitorPolling }, db);
 
       res.status(200);
-      res.send(settings.ActivityMonitorPolling);
+      res.send(ActivityMonitorPolling);
     } else {
       res.status(404);
       res.send({ error: "Settings Not Found" });
@@ -7191,11 +7150,8 @@ router.post("/setExcludedBackupTable", async (req, res) => {
     return;
   }
 
-  const settingsjson = await db.query('SELECT settings FROM app_config where "ID"=1').then((res) => res.rows);
-
-  if (settingsjson.length > 0) {
-    const settings = settingsjson[0].settings || {};
-
+  const excludedTables = await updateSettings((settings, { exists }) => {
+    if (!exists) return null;
     let excludedTables = settings.ExcludedTables || [];
     if (excludedTables.includes(table)) {
       excludedTables = excludedTables.filter((item) => item !== table);
@@ -7203,15 +7159,14 @@ router.post("/setExcludedBackupTable", async (req, res) => {
       excludedTables.push(table);
     }
     settings.ExcludedTables = excludedTables;
+    return excludedTables;
+  }, db).catch(() => null);
 
-    let query = 'UPDATE app_config SET settings=$1 where "ID"=1';
-
-    await db.query(query, [settings]);
-
+  if (excludedTables) {
     let backupTables = tables.map((table) => {
       return {
         ...table,
-        Excluded: settings.ExcludedTables.includes(table.value),
+        Excluded: excludedTables.includes(table.value),
       };
     });
 
