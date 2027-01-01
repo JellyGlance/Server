@@ -1577,6 +1577,24 @@ export default function Integrations({
   useEffect(() => {
     async function loadIntegrations() {
       if (firstRun && !loadedSavedIntegrations) {
+        // Setup can restore a backup or settings file before this step. If the server already has
+        // configured integrations, start from those: the blank templates below would be saved over
+        // them on the first change, erasing every address (only the encrypted keys survived).
+        try {
+          const response = await axios.get("/api/integrations", {
+            headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+          });
+          const saved = response.data || {};
+          const configured = ["arrApps", "clients", "thirdParty"]
+            .flatMap((list) => (Array.isArray(saved[list]) ? saved[list] : []))
+            .some((item) => item?.connected || String(item?.values?.url || "").trim());
+          if (configured) {
+            setLoadedSavedIntegrations(true);
+            return;
+          }
+        } catch {
+          /* nothing saved or not reachable: start from the blank templates */
+        }
         setArrApps(initialAutomationApps);
         setClients([]);
         setThirdParty(initialThirdPartyApps);
